@@ -1,6 +1,6 @@
 // Runs a fleet against one goal. Agents pull work; nothing here decides who does what.
 import { spawn } from 'node:child_process'
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs'
+import { accessSync, closeSync, constants, existsSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -199,6 +199,10 @@ export function windowsFinds(command: string, cwd: string, env: Record<string, s
   const endings = ['', ...(get('PATHEXT') || '.COM;.EXE;.BAT;.CMD').split(';')]
   return folders.some(f => endings.some(e => existsSync(resolve(cwd, f, command + e))))
 }
+
+/** Which of the agents Anest knows can be started here, for a first choice. */
+export const installedAgents = () => ['claude', 'codex', 'opencode'].filter(name => process.platform === 'win32' ? windowsFinds(name, homedir())
+  : (process.env.PATH ?? '').split(':').some(f => { try { accessSync(join(f || '.', name), constants.X_OK); return true } catch { return false } }))
 
 /** Trying again won't help until the owner does something. */
 class Unavailable extends Error {}

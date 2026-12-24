@@ -4,7 +4,7 @@ import {
 } from 'orca'
 import type { GoalView, MemoryView } from '../src/panel.ts'
 import type { State } from './protocol'
-import { words } from './words'
+import { say, words } from './words'
 
 const state = atom<State | null>(null)
 const error = atom('')
@@ -18,7 +18,10 @@ const query = atom('query', '')
 const found = atom<MemoryView[] | null>(null)
 const tell = atom('tell', '')
 
-const time = (at: number) => new Date(at).toLocaleTimeString(env.locale, { hour: '2-digit', minute: '2-digit' })
+const time = (at: number) => {
+  const d = new Date(at), clock = { hour: '2-digit', minute: '2-digit' } as const
+  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(env.locale, clock) : d.toLocaleString(env.locale, { month: 'short', day: 'numeric', ...clock })
+}
 
 /** One thing at a time, with what went wrong shown in the panel. */
 async function run(name: string, work: () => Promise<unknown>) {
@@ -97,7 +100,7 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
         {goal.paused.map((p) => (
           <Text key={p.model} size="sm" tone="warning">{p.model} {t.paused} {time(p.until)}</Text>
         ))}
-        {goal.problem && !complete ? <Callout tone="danger" title={t.gaveUp}><Text size="sm">{goal.problem}</Text></Callout> : null}
+        {goal.problem && !complete ? <Callout tone="danger" title={t.gaveUp}><Text size="sm">{say(goal.problem)}</Text></Callout> : null}
         {goal.fleets.map((f) => (
           <Row key={f.name} justify="between">
             <Text size="sm" truncate>{f.agents}</Text>
@@ -175,7 +178,7 @@ function Memory() {
 
 export default function Panel() {
   const t = words(), s = read(state)
-  const wrong = read(error) ? <Callout tone="danger" title={read(error)} /> : null
+  const wrong = read(error) ? <Callout tone="danger" title={say(read(error))} /> : null
   if (!s) return wrong ?? <Spinner label="Anest" labelHidden />
   if (s.problem === 'node') return <EmptyState icon="warning" title={t.node} description={t.nodeHint} />
   if (s.problem === 'elsewhere') return <EmptyState icon="cloud" title={t.elsewhere} description={t.elsewhereHint} />
@@ -189,10 +192,19 @@ export default function Panel() {
       <Stack gap="xs">
         <Textarea label={t.newGoal} placeholder={t.goalHint} rows={3} value={read(goalText)} onChange={(v) => set(goalText, v)} onSubmit={() => void plan(false)} />
         <Input label={t.agents} placeholder="claude:2,codex" value={chosen()} onChange={(v) => set(agents, v)} />
-        {chosen().trim() ? null : <Text size="sm" muted>{t.agentsHint}</Text>}
+        {chosen().trim() ? null : (
+          <Stack gap="xs">
+            <Text size="sm" muted>{t.agentsHint}</Text>
+            <Row gap="xs">
+              {s.project.installed.filter((name) => name !== 'opencode').map((name) => (
+                <Button key={name} size="sm" variant="outline" onPress={() => set(agents, `${name}:2`)}>{`${name}:2`}</Button>
+              ))}
+            </Row>
+          </Stack>
+        )}
         <PlanButtons ready={!!read(goalText).trim()} plan={(go) => void plan(go)} />
         {wait || (planning && planning.problem === null) ? <Text size="sm" muted>{t[wait?.words ?? 'planned']}</Text> : null}
-        {!wait && planning?.problem ? <Callout tone="danger" title={t.planFailed}><Text size="sm">{planning.problem}</Text></Callout> : null}
+        {!wait && planning?.problem ? <Callout tone="danger" title={t.planFailed}><Text size="sm">{say(planning.problem)}</Text></Callout> : null}
       </Stack>
       {goals.length ? goals.map((g, i) => <Goal key={g.id} goal={g} open={i === 0} />) : wait || planning ? null : <EmptyState icon="flag" title={t.noGoals} description={t.noGoalsHint} />}
       <Memory />

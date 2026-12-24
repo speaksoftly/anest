@@ -35,6 +35,8 @@ orca plugin install /path/to/anest      # 或者从文件夹安装
 /path/to/anest/bin/anest ui        # 看进度，回答问题
 ```
 
+其他能从标准输入接任务的命令行智能体也能加入。在 `.anest/agents.json` 里起个名字，例如 `{"mine": ["my-agent", "--some-option"]}`，然后像别的智能体一样写 `claude:1,mine:2`。用 `anest trial claude mine` 可以检查两者能不能真正共享记忆。
+
 Windows 上请安装 Git for Windows，并改用 `bin\anest.cmd`。
 
 ## 使用前要知道

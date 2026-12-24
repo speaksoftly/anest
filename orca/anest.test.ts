@@ -82,7 +82,7 @@ test('the panel plans, starts, and answers', async () => {
   const goal = { id: 'g', title: 'Page', tokens: 0, branch: 'b', problem: '', recent: [], results: [], fleets: [], paused: [], questions: [{ id: 'q', gap: 'A', text: 'Red or blue?' }], gaps: [], summary: { total: 1, done: 0, human: 1, ready: 0, working: 0, waiting: 0, owed: 0 } }
   const sent: any[] = [], note = (name: string) => (input: any) => { sent.push([name, input]); return null }
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: {
-    state: { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, planning: null, goals: [goal] } },
+    state: { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, installed: ['claude'], planning: null, goals: [goal] } },
     plan: note('plan'), start: note('start'), answer: note('answer') } as any }) })
   await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: '开始规划' })
   await view.type({ label: '你的回答' }, '蓝色'); await view.press({ role: 'button', text: '发送' })
@@ -90,6 +90,20 @@ test('the panel plans, starts, and answers', async () => {
   assert.deepEqual(sent, [['plan', { text: '做一个网站', agents: 'claude:2', go: false }], ['answer', { id: 'q', text: '蓝色' }], ['start', { goal: 'g', agents: 'claude:2' }]])
   assert.deepEqual(view.errors, []); assert.deepEqual(view.warnings, [])
   await view.unmount()
+})
+test('a first user picks a found agent, and reads what is wrong in their language', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'anest-orca-')); git(root, 'init', '-q')
+  const w = await mountWorker(worker, { host: host(root) })
+  const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: {
+    state: { problem: 'none', detail: '', agents: '', project: { root, name: 'site', joined: false, installed: ['claude', 'opencode'], planning: null, goals: [] } },
+    plan: (input: any) => w.request('plan', input) } as any }) })
+  try {
+    await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: 'claude:2' })
+    assert.equal(view.valueOf({ label: '智能体' }), 'claude:2')
+    await view.press({ role: 'button', text: '开始规划' }); await until(() => view.find({ text: /这个项目还没有提交/ }))
+    await view.type({ label: '智能体' }, 'foo', { replace: true }); writeFileSync(join(root, 'f'), ''); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'x')
+    await view.press({ role: 'button', text: '开始规划' }); await until(() => view.find({ text: /看不懂“foo”/ }))
+  } finally { await view.unmount(); await w.deactivate() }
 })
 test('planning can go on into work, with the planner of the settings, and continue a goal', async () => {
   const root = project(), h = host(root), w = await mountWorker(worker, { host: h })
@@ -102,7 +116,7 @@ test('planning can go on into work, with the planner of the settings, and contin
 })
 test('what the owner wrote stays until the plan is there', async () => {
   const goal = (id: string) => ({ id, title: id, tokens: 0, branch: 'b', problem: '', recent: [], results: [], fleets: [], paused: [], questions: [], gaps: [], summary: { total: 1, done: 0, human: 0, ready: 1, working: 0, waiting: 0, owed: 0 } })
-  const state = (...goals: string[]) => ({ problem: 'none' as const, detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, planning: null, goals: goals.map(goal) } })
+  const state = (...goals: string[]) => ({ problem: 'none' as const, detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, installed: ['claude'], planning: null, goals: goals.map(goal) } })
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: { state: state('one'), plan: () => null } as any }) })
   await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: '开始规划' })
   assert.equal(view.valueOf({ label: '新目标' }), '做一个网站')

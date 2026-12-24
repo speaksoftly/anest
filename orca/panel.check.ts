@@ -8,20 +8,21 @@ const goal = (o: Partial<GoalView>): GoalView => ({ id: 'goal_1', title: 'A webs
   summary: { total: 9, done: 5, human: 1, ready: 0, working: 2, waiting: 1, owed: 0 },
   gaps: [{ key: 'o', title: 'Cake orders', state: 'human', failures: 0 }, { key: 'a', title: 'Opening hours', state: 'working', failures: 0 }, { key: 'c', title: 'Photo gallery', state: 'working', failures: 1 }, { key: 'b', title: 'Order emails', state: 'waiting', failures: 0 }], ...o })
 const state = (goals: GoalView[], o: Partial<State> = {}) => {
-  const s: State = { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'bakery', joined: false, planning: null, goals }, ...o }
+  const s: State = { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'bakery', joined: false, installed: ['claude', 'codex'], planning: null, goals }, ...o }
   return { requests: { state: s } }
 }
 
 export default defineCheck({
   'no goals': state([]),
+  'first use': state([], { agents: '' }),
   ready: state([goal({})]),
   'running, with a question': state([goal({ fleets: [{ name: 'f', agents: 'claude:2,codex', stopping: false }], 
     questions: [{ id: 'q', gap: 'Cake orders', text: 'How many days ahead must a cake be ordered?' }] })]),
   'at a usage limit': state([goal({ fleets: [{ name: 'f', agents: 'claude:2,codex', stopping: false }], paused: [{ model: 'claude', until: 1 }] })]),
   complete: state([goal({ gaps: [], summary: { total: 4, done: 4, human: 0, ready: 0, working: 0, waiting: 0, owed: 0 } })]),
   'last checks': state([goal({ gaps: [], summary: { total: 4, done: 4, human: 0, ready: 0, working: 0, waiting: 0, owed: 1 } })]),
-  'planning failed': state([], { project: { root: '/p', name: 'bakery', joined: false, goals: [], planning: { id: 'p', words: 'A page', problem: 'A check must fail now' } } }),
+  'planning failed': state([], { project: { root: '/p', name: 'bakery', joined: false, installed: ['claude', 'codex'], goals: [], planning: { id: 'p', words: 'A page', problem: 'A check must fail now' } } }),
   'no Node.js': state([], { problem: 'node', project: null }),
   'no project': state([], { problem: 'no-project', project: null }),
-  'joined folder': state([], { project: { root: '/p', name: 'bakery', joined: true, planning: null, goals: [] } }),
+  'joined folder': state([], { project: { root: '/p', name: 'bakery', joined: true, installed: [], planning: null, goals: [] } }),
 })

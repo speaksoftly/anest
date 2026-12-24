@@ -162,7 +162,13 @@ export class GoalMap {
 
   close() { this.db.close() }
 
-  private tx<T>(fn: () => T): T {
+  private synced = true
+  /**
+   * lazy: don't wait for the disk. A power cut may then undo it, but only together with everything after it,
+   * and never harms the file. Good enough for claims and leases, which agents simply take again.
+   */
+  private tx<T>(fn: () => T, lazy = false): T {
+    if (this.synced === lazy) { this.db.exec(`PRAGMA synchronous=${lazy ? 'NORMAL' : 'FULL'}`); this.synced = !lazy }
     this.db.exec('BEGIN IMMEDIATE')
     try {
       const out = fn()
@@ -337,7 +343,7 @@ export class GoalMap {
             .map(r => `Question: ${r.text}\nAnswer from the owner: ${r.answer}`),
         ],
       }
-    })
+    }, true)
   }
 
   private static MEMORY = `SELECT m.id, m.kind, m.text, m.source, m.attempt_id, coalesce(g.title,'the project') gap
@@ -419,7 +425,7 @@ export class GoalMap {
     for (const a of this.all(`SELECT id FROM attempts WHERE status='active' AND lease_until<=?`, this.now()))
       this.end(a.id, 'expired', '')
   }
-  reapExpired() { this.tx(() => this.reap()) }
+  reapExpired() { this.tx(() => this.reap(), true) }
 
   private live(attemptId: string): { attempt: Attempt; gap: Gap } {
     const attempt = this.attempt(attemptId)
@@ -436,7 +442,7 @@ export class GoalMap {
       const { status } = this.attempt(attemptId)
       if (status !== 'active') throw new MapError('claim_lost', `This claim is ${status}. Stop and claim another gap.`)
       this.run('UPDATE attempts SET lease_until=max(lease_until,?) WHERE id=?', this.now() + ms, attemptId)
-    })
+    }, true)
   }
 
   private end(attemptId: string, status: AttemptStatus, note: string) {

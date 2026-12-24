@@ -1,12 +1,28 @@
 // Simulated agents against the real map: how many can one computer schedule? No models, no Git.
 // Each agent claims, renews, records, then submits, with random crashes and failed checks.
 // usage: node bench/fleet.ts [agents] [gaps] [seconds of simulated work per gap]
+// MAPS=4 splits agents and gaps over four maps, each with its own process, as separate goals would be.
+import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { GoalMap } from '../src/map.ts'
 
 const [agents, gaps, work] = [process.argv[2] ?? 10_000, process.argv[3] ?? 30_000, process.argv[4] ?? 600].map(Number)
+const maps = Number(process.env.MAPS ?? 1)
+if (maps > 1) {
+  const outs = await Promise.all(Array.from({ length: maps }, () => new Promise<string>((ok, bad) => {
+    let out = ''
+    spawn(process.execPath, [fileURLToPath(import.meta.url), ...[agents / maps, gaps / maps].map(n => String(Math.ceil(n))), String(work)],
+      { env: { ...process.env, MAPS: '1' }, stdio: ['ignore', 'pipe', 'inherit'] })
+      .on('close', code => code ? bad(new Error(out)) : ok(out)).stdout.on('data', d => { out += d })
+  })))
+  const sum = (what: RegExp) => outs.reduce((n, o) => n + Number(what.exec(o)![1]), 0)
+  console.log(outs[0])
+  console.log(`${maps} maps together: ${sum(/(\d+) done/)} done, peak ${sum(/peak (\d+)/)} working, ${sum(/(\d+) operations/)} operations/s`)
+  process.exit()
+}
 const dir = mkdtempSync(join(tmpdir(), 'anest-bench-'))
 let clock = 1_700_000_000_000 // simulated time, so a run doesn't wait for the work itself
 const map = new GoalMap(join(dir, 'map.db'), () => clock)

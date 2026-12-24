@@ -47,6 +47,9 @@ git init -b main && git add -A && git commit -m start
 /path/to/anest/bin/anest ui                 # progress, and questions only you can answer
 ```
 
+Any other command-line agent that reads its task from standard input can join too. Name it in `.anest/agents.json`,
+for example `{"mine": ["my-agent", "--some-option"]}`, and use it like the others: `claude:1,mine:2`. `anest trial claude mine` checks that the two really share memory.
+
 The result lands on `anest/<goal>/result`. Your own branches are never changed.
 
 Agents started by `anest run` run commands without asking you each time: Claude Code in its auto mode,
