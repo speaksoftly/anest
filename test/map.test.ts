@@ -26,6 +26,11 @@ test('a gap opens only after everything it needs is accepted', () => {
   map.accept(a.attempt.id, '', yes)
   assert.equal(map.claim(goal, 'y')!.gap.key, 'b')
 })
+test('what others wait for is taken first, the longest chain before the rest', () => {
+  const { map, goal } = setup([{ key: 'alone' }, { key: 'mid', needs: ['base'] }, { key: 'side' }, { key: 'last', needs: ['mid', 'side'] }, { key: 'base' }])
+  const order = Array.from({ length: 5 }, () => { const c = map.claim(goal, 'x')!; map.accept(c.attempt.id, '', yes); return c.gap.key })
+  assert.equal(order[0], 'base'); assert.ok(order.indexOf('alone') > order.indexOf('side') && order.indexOf('alone') > order.indexOf('mid'))
+})
 test('an expired claim is freed and its old holder cannot publish', () => {
   const { map, goal, tick } = setup([{ key: 'a' }])
   const old = map.claim(goal, 'x')!

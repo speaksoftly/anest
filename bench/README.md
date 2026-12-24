@@ -57,4 +57,24 @@ Fixed before its first run:
   them. Then the map stays the default for goals that are split. If one agent wins again, one agent becomes the default
   for goals like this too. Tokens are published next to the time, whatever they are.
 
-No run of the second experiment has counted yet.
+### Result, 24 December 2026
+
+9 runs on Windows, all of them counted. Every run is in `results/large-claude.jsonl`.
+
+| | hidden tests | finished | seconds (each run) | tokens |
+|---|---|---|---|---|
+| one agent | 100% | 3/3 | 216 (219, 194, 235) | 98,405 |
+| manager and five workers | 100% | 3/3 | 133 (138, 126, 135) | 373,396 |
+| goal map, five agents | 100% | 3/3 | 144 (139, 156, 137) | 350,823 |
+
+**Several agents were faster than one, and the goal map did not beat the manager.** Five agents around the map took a
+third less time than one agent, in every run, for about 3.6 times the tokens. The manager was as fast or a little faster
+than the map in every pair; most of the difference comes from one run, and three runs are too few to call it. By the
+rule the map had to be faster than the better of the other two. It was not. All results were right again, so there is
+still nothing to say about quality.
+
+What changed because of it: agents now take first what other work waits for, the longest chain before the rest. In this
+experiment they took pieces in the order they were listed. Whether that helps has not been measured.
+
+The pieces were alike in size and nobody failed or was cut off, so claiming, trying again and taking over never
+mattered. The next experiment has to include them.

@@ -291,7 +291,8 @@ export class GoalMap {
         this.rank(priority))
       ids.set(g.key, id)
     }
-    for (const g of gaps) for (const need of new Set(g.needs ?? [])) {
+    // Last first: a plan names what is built on before what builds on it, so each gap is raised once.
+    for (const g of [...gaps].reverse()) for (const need of new Set(g.needs ?? [])) {
       const needId = ids.get(need) ?? this.get('SELECT id FROM gaps WHERE goal_id=? AND key=?', goalId, need)?.id
       if (!needId) throw new MapError('unknown_need', `Gap "${g.key}" needs unknown gap "${need}"`)
       this.link(ids.get(g.key)!, needId)
@@ -307,6 +308,15 @@ export class GoalMap {
     if (cycle) throw new MapError('cycle', 'These gaps would wait for each other forever')
     this.run('INSERT INTO needs(gap_id,needs_id) VALUES(?,?)', gapId, needsId)
     if (this.gap(needsId).status !== 'done') this.run('UPDATE gaps SET blockers=blockers+1 WHERE id=?', gapId)
+    this.raise(needsId, this.gap(gapId).priority + 1)
+  }
+  /** What others wait for comes before them, so that a long chain of work is started first and not last. */
+  private raise(gapId: string, priority: number) {
+    for (const todo = [{ id: gapId, priority }]; todo.length;) {
+      const { id, priority } = todo.pop()!
+      const up = this.run(`UPDATE gaps SET rank=rank+(?-priority)*${LIMITS.msPerPriority}, priority=? WHERE id=? AND priority<? AND status<>'done'`, priority, priority, id, priority)
+      if (Number(up.changes)) for (const n of this.all('SELECT needs_id FROM needs WHERE gap_id=?', id)) todo.push({ id: n.needs_id, priority: priority + 1 })
+    }
   }
 
   goal(id: string): Goal {
