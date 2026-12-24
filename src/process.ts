@@ -38,7 +38,9 @@ export function runCheck(cmd: string, cwd: string, timeoutMs: number): Promise<{
 
 /** Windows PowerShell writes UTF-16, or its old local encoding, unless told otherwise. The first is read, the second can't be. */
 export function readText(file: string): string {
-  const b = readFileSync(file)
+  let b: Buffer
+  try { b = readFileSync(file) }
+  catch (e: any) { throw new MapError('file', `Nothing was done: can't read ${file} (${e.code === 'ENOENT' ? 'there is no such file' : e.message})`) }
   if (b[0] === 0xff && b[1] === 0xfe) return b.subarray(2).toString('utf16le')
   try { return new TextDecoder('utf-8', { fatal: true }).decode(b) }
   catch { throw new MapError('encoding', `Nothing was done: ${file} is not UTF-8. In PowerShell, write it with -Encoding utf8.`) }

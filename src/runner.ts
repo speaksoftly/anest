@@ -97,6 +97,7 @@ export function brief(c: Next, cli = CLI, installed = false): string {
       `  ${cli} decide ${id} NAME "<value>"`,
       '- Change such a choice when your work makes it wrong. Give the value it has now, word for word:',
       `  ${cli} decide ${id} NAME "<new value>" --instead-of "<value now>"`,
+      '  With quotes or several lines in the value it has now, put that value in a file and give --instead-of-file FILE.',
       '- Split the gap when it is too big. The file holds [{"key","title","spec","check","needs":[]}]:',
       `  ${cli} split ${id} FILE.json`,
       '- Ask the owner, only for something they alone can decide or that can\'t be undone:',

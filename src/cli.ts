@@ -64,7 +64,7 @@ For agents:
   anest mcp                         the shared memory and map as tools, for any agent that supports MCP`
 
 let [cmd, ...a] = process.argv.slice(2)
-const need = (i: number, what: string) => { if (!a[i]) throw new MapError('usage', `Missing ${what}\n\n${HELP}`); return a[i] }
+const need = (i: number, what: string) => { if (!a[i]) throw new MapError('usage', `Missing ${what}. All commands: ${CLI} help`); return a[i] }
 const print = (x: unknown) => console.log(typeof x === 'string' ? x : JSON.stringify(x, null, 2))
 
 async function main() {
@@ -224,7 +224,11 @@ async function sharedRepo(root: string, name = 'origin') {
 }
 
 /** Take an option and its value out of the command. */
-const take = (flag: string) => { const i = a.indexOf(flag); return i < 0 ? undefined : (need(i + 1, flag.slice(2)), a.splice(i, 2)[1]) }
+const take = (flag: string) => {
+  const i = a.indexOf(flag)
+  if (i >= 0 && (!a[i + 1] || a[i + 1].startsWith('--'))) throw new MapError('usage', `Nothing was done: ${flag} needs a value after it`)
+  return i < 0 ? undefined : a.splice(i, 2)[1]
+}
 /** Where the owner wants a run to end, whatever is left to do. */
 function lines() {
   const number = (flag: string, most: number) => {
@@ -341,10 +345,10 @@ async function worker(ws: Workspace | JoinedWorkspace) {
     }
     case 'recall': return print(showMemory(await map.recall(a[0] ?? '', a.slice(1).join(' '))) || 'Nothing recorded about that.')
     case 'decide': {
-      const claim = need(0, 'claim'), instead = take('--instead-of'), file = take('--file'), [, name, value = file && readText(file).trim(), ...more] = a
+      const claim = need(0, 'claim'), was = take('--instead-of-file'), instead = was ? readText(was) : take('--instead-of'), file = take('--file'), [, name, value = file && readText(file).trim(), ...more] = a
       // A wrong value would mislead every agent, so nothing that looks like a mistake is settled.
       if (!name || !value || more.length || (file && a[2]) || [name, value].some(x => x.startsWith('--')))
-        throw new MapError('usage', `Nothing was settled. Use: ${CLI} decide ${claim} NAME "<value>", or --file FILE in place of the value. Quotes that your shell cuts up need the file.`)
+        throw new MapError('usage', `Nothing was settled. Use: ${CLI} decide ${claim} NAME "<value>", or --file FILE in place of the value. To change a choice, add --instead-of "<value now>" or --instead-of-file FILE. Quotes that your shell cuts up need a file.`)
       return print(await map.decide(claim, name, value, instead))
     }
     case 'split': await map.split(need(0, 'claim'), JSON.parse(readText(need(1, 'gaps file')))); await ws.cleanup(a[0]); return print('Split. Claim the next gap.')
