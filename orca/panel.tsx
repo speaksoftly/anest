@@ -65,7 +65,7 @@ function PlanButtons({ ready, plan }: { ready: boolean; plan: (go: boolean) => v
 }
 
 function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
-  const t = words(), s = goal.summary, complete = s.done === s.total
+  const t = words(), s = goal.summary, complete = s.done === s.total && !s.owed
   const chosen = read(agents) ?? read(state)!.agents
   return (
     <Card title={goal.title}>
@@ -81,6 +81,7 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
             </Stack>
           </Callout>
         ))}
+        {s.done === s.total && s.owed ? <Text size="sm" muted>{t.last}</Text> : null}
         {goal.paused.map((p) => (
           <Text key={p.model} size="sm" tone="warning">{p.model} {t.paused} {time(p.until)}</Text>
         ))}

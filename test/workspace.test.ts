@@ -173,7 +173,11 @@ test('a note can come from a file, and one that a shell cut into pieces is refus
   mkdirSync(join(c.dir, '.anest')); writeFileSync(join(c.dir, '.anest', 'note.txt'), 'say "hi"\nand more\n')
   cli('fact', c.attempt.id, '--file', '.anest/note.txt', '--all')
   assert.throws(() => cli('fact', c.attempt.id, 'say ', 'hi', ''), /pieces/)
-  assert.deepEqual(ws.map.recall(goal, '').map(m => m.text), ['say "hi"\nand more'])
+  // What Windows PowerShell writes: UTF-16, and a local encoding that can't be told from others.
+  const note = join(c.dir, '.anest', 'note.txt')
+  writeFileSync(note, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('记忆', 'utf16le')])); cli('deadend', c.attempt.id, '--file', note)
+  writeFileSync(note, Buffer.from([0xbc, 0xc7, 0xd2, 0xe4])); assert.throws(() => cli('fact', c.attempt.id, '--file', note), /not UTF-8/)
+  assert.deepEqual(ws.map.recall(goal, '').map(m => m.text), ['记忆', 'say "hi"\nand more'])
   assert.equal(git(c.dir, 'status', '--porcelain'), '')
 })
 test('another vendor continues from the files and notes an interrupted agent left', async () => {
@@ -390,4 +394,21 @@ test('a goal can go on after it is done, and finished work opens again when its 
   assert.equal((await runFleet(ws, id, [writer], { idleMs: 5 })).done, 3)
   assert.equal(git(root, 'show', `${ws.resultBranch(id)}:a`), 'two')
   await assert.rejects(ws.plan({ goal: id, title: '', gaps: [] }), /Nothing to add/)
+})
+test('with many slow checks only the likely ones hold up a result, and the full round still finds what broke', async () => {
+  const keys = Array.from({ length: 6 }, (_, i) => `k${i}`)
+  // The last gap breaks the first one without touching its files.
+  const { ws, goal, show } = setup([...keys.map(key => ({ key, check: `sleep 0.1; test -f ${key} && ! test -f poison${key}` })), { key: 'end', check: 'test -f end', needs: keys }])
+  ws.patienceMs = 100
+  const e: Executor = { name: 'e', route: '', async run(p, dir) {
+    const key = /gap: (\w+)/.exec(p)![1]
+    writeFileSync(join(dir, key), '')
+    if (key === 'end') writeFileSync(join(dir, 'poisonk0'), '')
+    if (/later work broke it/.test(p)) execSync('git rm -q -f poisonk0', { cwd: dir })
+    return { text: '', tokens: 1 }
+  } }
+  const r = await runFleet(ws, goal, fleet(2, e), { idleMs: 5 })
+  assert.deepEqual([r.done, r.owed, r.errors.length], [7, 0, 0])
+  assert.throws(() => show('poisonk0')); assert.equal(show('end'), '')
+  assert.ok(ws.map.events(goal).some(x => x.type === 'gap.reopened'))
 })

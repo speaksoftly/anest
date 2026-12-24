@@ -145,10 +145,11 @@ async function sideBySide<T>(items: T[], work: (item: T) => Promise<boolean | vo
  * Runs checks side by side and returns one that fails, if any. Checks may get in each other's way, by
  * a shared file or port, so one only counts as failed when it also fails with nothing next to it.
  */
-async function firstFailure(cmds: string[], dir: string): Promise<{ cmd: string; output: string } | null> {
+async function firstFailure(cmds: string[], dir: string, took: (cmd: string, ms: number) => void = () => {}): Promise<{ cmd: string; output: string } | null> {
   const suspects: { cmd: string; output: string }[] = []
   const left = await sideBySide(cmds, async cmd => {
-    const r = await runCheck(cmd, dir, CHECK_TIMEOUT_MS)
+    const start = Date.now(), r = await runCheck(cmd, dir, CHECK_TIMEOUT_MS)
+    took(cmd, Date.now() - start)
     if (!r.ok) suspects.push({ cmd, output: r.output })
     return !r.ok
   })
@@ -156,9 +157,9 @@ async function firstFailure(cmds: string[], dir: string): Promise<{ cmd: string;
     const r = cmds.length > 1 && SIDE_BY_SIDE > 1 ? await runCheck(cmd, dir, CHECK_TIMEOUT_MS) : { ok: false, output }
     if (!r.ok) return { cmd, output: r.output }
   }
-  return left.length ? firstFailure(left, dir) : null
+  return left.length ? firstFailure(left, dir, took) : null
 }
-interface Entry { attemptId: string; head: string; note: string; gap: Gap; ok: (r: SubmitResult) => void; bad: (e: unknown) => void }
+interface Entry { attemptId: string; head: string; note: string; gap: Gap; touched: string[]; ok: (r: SubmitResult) => void; bad: (e: unknown) => void }
 
 /** The host: holds the map, runs every check and publishes results. */
 export class Workspace extends GitSide {
@@ -282,7 +283,7 @@ export class Workspace extends GitSide {
     if (illegal.length) return this.failed(attemptId, `These files define what "done" means and can't be changed: ${illegal.join(', ')}. Restore them.`)
     return new Promise((ok, bad) => {
       const line = this.waiting.get(goal.id)
-      const entry = { attemptId, head, note, gap, ok, bad }
+      const entry = { attemptId, head, note, gap, touched, ok, bad }
       if (line) line.push(entry)
       else {
         const mine = [entry]
@@ -336,7 +337,9 @@ export class Workspace extends GitSide {
     const half = Math.ceil(taken.length / 2), halves = () => [taken.slice(0, half), taken.slice(half)]
     const own = new Set(taken.map(x => x.gap.check_cmd))
     // Every accepted check runs again too, so finishing one gap can't quietly break another.
-    const r = await firstFailure([...own], check) ?? await firstFailure(this.map.acceptedChecks(goalId).filter(c => !own.has(c)), check)
+    // When that would take long, the likely ones run now, and the full round follows beside the work.
+    const { now, all } = this.earlier(goalId, own, taken), took = (cmd: string, ms: number) => this.map.took(goalId, cmd, ms)
+    const r = await firstFailure([...own], check, took) ?? await firstFailure(now, check, took)
     if (r) {
       const cmd = r.cmd
       if (taken.length === 1) {
@@ -346,10 +349,46 @@ export class Workspace extends GitSide {
       const suspects = taken.filter(x => x.gap.check_cmd === cmd), rest = taken.filter(x => x.gap.check_cmd !== cmd)
       return { published: false, again: suspects.length && rest.length ? [rest, suspects] : halves() }
     }
-    const done = this.map.acceptAll(taken, () => this.ok(this.root, 'update-ref', result, taken.at(-1)!.commit, base))
+    const done = this.map.acceptAll(taken, () => this.ok(this.root, 'update-ref', result, taken.at(-1)!.commit, base), all ? '' : base)
     if (!done.length) return { published: false, again: [taken] } // Another process published first, or a claim was lost. Look again.
     for (const x of taken) x.ok({ result: 'accepted', commit: x.commit })
     return { published: true, again: [] }
+  }
+
+  /** Which earlier checks to run before publishing, and whether those are all of them. */
+  private earlier(goalId: string, own: Set<string>, taken: Entry[]): { now: string[]; all: boolean } {
+    const others = this.map.acceptedChecks(goalId).filter(c => !own.has(c)), times = this.map.timings(goalId)
+    const ms = (c: string) => (times.get(c) ?? 0) / SIDE_BY_SIDE
+    if (others.reduce((n, c) => n + ms(c), 0) <= this.patienceMs) return { now: others, all: true }
+    let left = this.patienceMs
+    const near = this.map.checksNear(goalId, taken.map(x => x.gap.id), taken.flatMap(x => x.touched)).filter(c => !own.has(c))
+    return { now: near.sort((a, b) => ms(a) - ms(b)).filter(c => (left -= ms(c)) >= 0), all: false }
+  }
+  /** Earlier checks run before every publication while a round of them takes no longer than this. */
+  patienceMs = 30_000
+
+  /**
+   * Run every finished check on the newest result, if some were left out when it was published. Returns
+   * false when there is nothing to do or another process is at it.
+   */
+  async sweep(goalId: string): Promise<boolean> {
+    const holder = `${process.pid}-${randomBytes(4).toString('hex')}`, hold = () => this.map.takeDebt(goalId, holder, 60_000)
+    if (!hold()) return false
+    const keep = setInterval(() => { try { hold() } catch {} }, 20_000)
+    try {
+      const result = `refs/heads/${this.resultBranch(goalId)}`, tip = this.git(this.root, 'rev-parse', result)
+      const broken = await this.prepared(tip, [], async dir => {
+        const out: { cmd: string; output: string }[] = []
+        for (let left = this.map.acceptedChecks(goalId); left.length;) {
+          const r = await firstFailure(left, dir, (cmd, ms) => this.map.took(goalId, cmd, ms))
+          if (!r) break
+          out.push(r); left = left.filter(c => c !== r.cmd)
+        }
+        return out
+      })
+      this.map.settleDebt(goalId, holder, tip, () => this.git(this.root, 'rev-parse', result) === tip, broken)
+      return true
+    } finally { clearInterval(keep) }
   }
 
   private failed(attemptId: string, detail: string): SubmitResult {

@@ -174,7 +174,7 @@ export class McpSession {
           const r = await this.inTime(work)
           if (!r) return 'Still checking. Call submit again with the same claim for the result.'
           this.checking.delete(id)
-          if (r.result === 'accepted') { this.drop(id); return `Accepted and merged as ${r.commit}.` }
+          if (r.result === 'accepted') { this.drop(id); if (ws instanceof Workspace) void ws.sweep(ws.map.gap(ws.map.attempt(id).gap_id).goal_id).catch(() => {}); return `Accepted and merged as ${r.commit}.` }
           if (r.result === 'conflict') return r.detail
           if (!r.submissionsLeft) this.drop(id)
           return `Not accepted. ${r.submissionsLeft ? `Fix it and submit again (${r.submissionsLeft} left).` : 'This claim is over.'}\n${r.detail}`

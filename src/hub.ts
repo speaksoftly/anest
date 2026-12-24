@@ -38,6 +38,9 @@ export const unframe = (data: Buffer): { head: any; body: Buffer } => {
   return { head: JSON.parse(data.subarray(4, 4 + n).toString()), body: data.subarray(4 + n) }
 }
 
+/** The host stays, so it also runs the checks that were left for later. */
+const sweepLater = (ws: Workspace, gapId: string) => void ws.sweep(ws.map.gap(gapId).goal_id).catch(() => {})
+
 /** What a joined computer may call directly. Goals, answers and invitations stay with the host. */
 const ALLOWED = new Set(['goal', 'summary', 'pausedUntil', 'pause', 'addTokens', 'renew', 'release',
   'remember', 'handoff', 'decide', 'split', 'ask', 'recall', 'note'])
@@ -78,7 +81,9 @@ async function handle(ws: Workspace, computer: string, request: Buffer): Promise
     case 'verify': {
       const id = own(args[0])
       ws.unpack(body, [ws.branch(id)])
-      return frame({ value: await ws.verify(id, ws.sha(ws.branch(id)), String(args[1] ?? '')) })
+      const value = await ws.verify(id, ws.sha(ws.branch(id)), String(args[1] ?? ''))
+      sweepLater(ws, map.attempt(id).gap_id)
+      return frame({ value })
     }
   }
   if (method === 'note') args[0] = `${computer}/${args[0]}`

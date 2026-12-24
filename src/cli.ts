@@ -70,7 +70,7 @@ async function main() {
   switch (cmd) {
     case 'goal': {
       let plan: any
-      try { plan = JSON.parse(readFileSync(need(0, 'plan file'), 'utf8')) } catch (e: any) { throw new MapError('bad_plan', `Can't read the plan: ${e.message}`) }
+      try { plan = JSON.parse(readText(need(0, 'plan file'))) } catch (e: any) { throw new MapError('bad_plan', `Can't read the plan: ${e.message}`) }
       const { id, reopened } = await ws.plan(plan, a.includes('--anyway'))
       if (reopened) console.error(`${reopened} finished checks no longer pass, so their gaps are open again.`)
       return print(id)
@@ -159,16 +159,24 @@ async function stoppable<T>(work: (stop: AbortController) => Promise<T>): Promis
 
 /** Notes are sent without waiting for the host, so a refusal only shows up at a later command. */
 function showRefused(ws: JoinedWorkspace) {
-  // An agent hears about its own notes. Whoever claims or runs next hears about what is left.
-  const own = ['next', 'run'].includes(cmd) ? undefined : a[0]
-  for (const r of ws.refused(own)) { print(`NOT RECORDED, the host refused an earlier note: ${r.why}\n  Its text: ${r.text}`); process.exitCode = 1 }
+  // An agent hears about its own notes. Commands that aren't about one claim report what is left.
+  const own = ['next', 'run', 'recall', 'note'].includes(cmd) ? undefined : a[0]
+  for (const r of ws.refused(own)) print(`NOT RECORDED, the host refused an earlier note: ${r.why}\n  Its text: ${r.text}`)
+}
+
+/** Windows PowerShell writes UTF-16, or its old local encoding, unless told otherwise. The first is read, the second can't be. */
+function readText(file: string): string {
+  const b = readFileSync(file)
+  if (b[0] === 0xff && b[1] === 0xfe) return b.subarray(2).toString('utf16le')
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b) }
+  catch { throw new MapError('encoding', `Nothing was done: ${file} is not UTF-8. In PowerShell, write it with -Encoding utf8.`) }
 }
 
 /** The text of a note. Shells differ in what they do to quotes, so a text that arrived in pieces is refused, and a file always works. */
 function noteText(what: string): string {
   const at = a.indexOf('--file')
   if (at >= 0) {
-    const text = readFileSync(need(at + 1, 'file'), 'utf8').trim()
+    const text = readText(need(at + 1, 'file')).trim()
     if (!text) throw new MapError('empty', 'That file is empty')
     return text
   }
@@ -188,8 +196,8 @@ async function worker(ws: Workspace | JoinedWorkspace) {
       const c = await ws.next(need(0, 'goal'), need(1, 'agent name'), '', a[2] ?? '')
       if (c) return print(`Claim: ${c.attempt.id}\n\n${brief(c)}\n\nWhen finished: ${CLI} submit ${c.attempt.id} "<what you did>"`)
       const s = await map.summary(a[0])
-      return print(s.working ? `Nothing to claim right now: ${s.working} being worked on, ${s.waiting} waiting for them. Try again shortly.`
-        : s.done === s.total ? 'The goal is complete. Nothing left to claim.'
+      return print(s.owed && !s.working ? 'Every gap is done, and a last full round of checks is running. Try again shortly.' : s.working ? `Nothing to claim right now: ${s.working} being worked on, ${s.waiting} waiting for them. Try again shortly.`
+        : s.done === s.total && !s.owed ? 'The goal is complete. Nothing left to claim.'
         : `Nothing to claim, and the goal is not complete: ${s.done}/${s.total} done, ${s.human} waiting for the owner. Stop here.`)
     }
     case 'renew': await map.renew(need(0, 'claim')); return print('Renewed')
@@ -197,6 +205,11 @@ async function worker(ws: Workspace | JoinedWorkspace) {
       const r = await ws.submit(need(0, 'claim'), a.slice(1).join(' '))
       print(r)
       if (r.result !== 'accepted') process.exitCode = 1
+      else if (ws instanceof Workspace) {
+        // Nobody may be left to run the checks that were put off, so the last agent does.
+        const goal = ws.map.gap(ws.map.attempt(a[0]).gap_id).goal_id, s = ws.map.summary(goal)
+        if (s.done === s.total && s.owed && await ws.sweep(goal) && ws.map.summary(goal).done < s.total) print('A full round of checks found finished work that no longer passes. It is open again.')
+      }
       return
     }
     case 'fact': case 'deadend': {
@@ -213,7 +226,7 @@ async function worker(ws: Workspace | JoinedWorkspace) {
     }
     case 'recall': return print(showMemory(await map.recall(a[0] ?? '', a.slice(1).join(' '))) || 'Nothing recorded about that.')
     case 'decide': return print(await map.decide(need(0, 'claim'), need(1, 'name'), need(2, 'value')))
-    case 'split': await map.split(need(0, 'claim'), JSON.parse(readFileSync(need(1, 'gaps file'), 'utf8'))); await ws.cleanup(a[0]); return print('Split. Claim the next gap.')
+    case 'split': await map.split(need(0, 'claim'), JSON.parse(readText(need(1, 'gaps file')))); await ws.cleanup(a[0]); return print('Split. Claim the next gap.')
     case 'ask': await map.ask(need(0, 'claim'), noteText('question')); await ws.cleanup(a[0]); return print('Asked. Claim the next gap.')
     case 'release': await ws.giveUp(need(0, 'claim'), a.slice(1).join(' ')); return print('Released')
     default: throw new MapError('usage', `Unknown command here: "${cmd}"\n\n${HELP}`)

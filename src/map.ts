@@ -44,7 +44,9 @@ export interface Claim {
 /** A running group of agents, on the host. */
 export interface Fleet { name: string; goal_id: string; agents: string; stopping: number }
 
-export interface Summary { total: number; done: number; human: number; ready: number; working: number; waiting: number }
+export interface Summary { total: number; done: number; human: number; ready: number; working: number; waiting: number
+  /** 1 while results were published that still have to pass every earlier check. The goal is not complete before that. */
+  owed: number }
 
 export class MapError extends Error {
   code: string
@@ -104,6 +106,9 @@ CREATE TABLE IF NOT EXISTS pauses(
   goal_id TEXT NOT NULL, model TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY(goal_id, model));
 CREATE TABLE IF NOT EXISTS replies(id TEXT PRIMARY KEY, body BLOB NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS blocked(word TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS timings(goal_id TEXT NOT NULL, cmd TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY(goal_id, cmd));
+CREATE TABLE IF NOT EXISTS touches(goal_id TEXT NOT NULL, path TEXT NOT NULL, gap_id TEXT NOT NULL, PRIMARY KEY(goal_id, path, gap_id));
+CREATE TABLE IF NOT EXISTS debts(goal_id TEXT PRIMARY KEY, checked TEXT NOT NULL, holder TEXT NOT NULL DEFAULT '', until INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS archived(goal_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS about(id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS computers(name TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE);
@@ -180,16 +185,23 @@ export class GoalMap {
       const goal = this.goal(goalId)
       this.run('DELETE FROM archived WHERE goal_id=?', goalId)
       this.run('UPDATE goals SET protect=? WHERE id=?', JSON.stringify([...new Set([...goal.protect, ...protect])]), goalId)
-      for (const cmd of broken) for (const { id } of this.all(`SELECT id FROM gaps WHERE goal_id=? AND check_cmd=? AND status='done'`, goalId, cmd)) {
-        this.run(`UPDATE gaps SET status='open', failures=0, tries=0, rank=? WHERE id=?`, this.rank(10), id)
-        this.run(`UPDATE gaps SET blockers=blockers+1 WHERE status<>'done' AND id IN (SELECT gap_id FROM needs WHERE needs_id=?)`, id)
-        this.log('gap.reopened', { goal: goalId, gap: id })
-      }
+      for (const cmd of broken) for (const id of this.reopen(goalId, cmd)) this.run('UPDATE gaps SET failures=0, tries=0 WHERE id=?', id)
       this.insertGaps(goalId, gaps, 0)
       if (!publish()) throw new MapError('moved', 'The shared result just moved')
       this.log('goal.extended', { goal: goalId })
     })
   }
+  /** Finished gaps with this check need work again. What waits for them waits again. */
+  private reopen(goalId: string, cmd: string): string[] {
+    const ids = this.all(`SELECT id FROM gaps WHERE goal_id=? AND check_cmd=? AND status='done'`, goalId, cmd).map(r => r.id as string)
+    for (const id of ids) {
+      this.run(`UPDATE gaps SET status='open', rank=? WHERE id=?`, this.rank(10), id)
+      this.run(`UPDATE gaps SET blockers=blockers+1 WHERE id IN (SELECT gap_id FROM needs WHERE needs_id=?)`, id)
+      this.log('gap.reopened', { goal: goalId, gap: id })
+    }
+    return ids
+  }
+
   /** Put a goal away. Its result and memory stay. */
   archive(goalId: string) {
     this.goal(goalId)
@@ -408,11 +420,15 @@ export class GoalMap {
    * Accept several results that were checked together, all or none. Returns the accepted attempts: none
    * when the shared result moved, or when a claim among them was lost, because its work is in there too.
    */
-  acceptAll(items: { attemptId: string; note: string }[], publish: () => boolean): string[] {
+  acceptAll(items: { attemptId: string; note: string; touched?: string[] }[], publish: () => boolean, owedSince = ''): string[] {
     return this.tx(() => {
       const gaps = items.map(({ attemptId }) => { try { return this.live(attemptId).gap } catch { return null } })
       if (gaps.includes(null) || !publish()) return []
-      items.forEach(({ attemptId, note }, i) => this.finish(attemptId, gaps[i]!, note))
+      items.forEach(({ attemptId, note, touched = [] }, i) => {
+        this.finish(attemptId, gaps[i]!, note)
+        for (const path of touched) this.run('INSERT OR IGNORE INTO touches VALUES(?,?,?)', gaps[i]!.goal_id, path, gaps[i]!.id)
+      })
+      if (owedSince) this.run('INSERT OR IGNORE INTO debts(goal_id,checked) VALUES(?,?)', gaps[0]!.goal_id, owedSince)
       return items.map(x => x.attemptId)
     })
   }
@@ -428,6 +444,36 @@ export class GoalMap {
   /** The checks of everything finished so far. */
   acceptedChecks(goalId: string): string[] {
     return this.all(`SELECT DISTINCT check_cmd FROM gaps WHERE goal_id=? AND status='done'`, goalId).map(r => r.check_cmd)
+  }
+
+  /** How long each check took last time, in milliseconds. */
+  timings(goalId: string): Map<string, number> { return new Map(this.all('SELECT cmd, ms FROM timings WHERE goal_id=?', goalId).map(r => [r.cmd, r.ms])) }
+  took(goalId: string, cmd: string, ms: number) { this.run('INSERT INTO timings VALUES(?,?,?) ON CONFLICT DO UPDATE SET ms=excluded.ms', goalId, cmd, Math.round(ms)) }
+  /** Finished checks that these changes are most likely to break: those of gaps they build on, and of gaps whose files they touch. */
+  checksNear(goalId: string, gapIds: string[], paths: string[]): string[] {
+    return this.all(`SELECT DISTINCT check_cmd FROM gaps WHERE goal_id=?1 AND status='done' AND (
+      id IN (SELECT needs_id FROM needs WHERE gap_id IN (SELECT value FROM json_each(?2))) OR
+      id IN (SELECT gap_id FROM touches WHERE goal_id=?1 AND path IN (SELECT value FROM json_each(?3))))`, goalId, JSON.stringify(gapIds), JSON.stringify(paths)).map(r => r.check_cmd)
+  }
+
+  /** Take on the full round of checks a goal still owes. One at a time; a holder that vanished is replaced. */
+  takeDebt(goalId: string, holder: string, holdMs: number): boolean {
+    return Number(this.run('UPDATE debts SET holder=?, until=? WHERE goal_id=? AND (until<? OR holder=?)', holder, this.now() + holdMs, goalId, this.now(), holder).changes) > 0
+  }
+  /** The full round ran on this commit. What broke is work again, and tells the next agent why. */
+  settleDebt(goalId: string, holder: string, commit: string, stillThere: () => boolean, broken: { cmd: string; output: string }[]) {
+    this.tx(() => {
+      const debt = this.get('SELECT checked FROM debts WHERE goal_id=? AND holder=?', goalId, holder)
+      if (!debt) return
+      for (const { cmd, output } of broken) for (const id of this.reopen(goalId, cmd)) {
+        this.run('UPDATE gaps SET failures=failures+1 WHERE id=?', id)
+        const gap = this.gap(id)
+        this.keep(goalId, gap.region, id, 'fact', `This was finished, and later work broke it between commits ${debt.checked.slice(0, 12)} and ${commit.slice(0, 12)}. Keep both working.\n${output.slice(-2500)}`, '', 'the full round of checks')
+        if (gap.failures >= LIMITS.failuresBeforeHuman) this.askHuman(gap, `"${gap.title}" keeps breaking when other work is finished. How should agents continue?`)
+      }
+      if (stillThere()) this.run('DELETE FROM debts WHERE goal_id=?', goalId)
+      else this.run(`UPDATE debts SET checked=?, holder='', until=0 WHERE goal_id=?`, commit, goalId)
+    })
   }
 
   /** Record a failed check. Returns how many more submissions this attempt may make. */
@@ -629,7 +675,7 @@ export class GoalMap {
   summary(goalId: string) {
     const n = this.get(`SELECT count(*) total, sum(status='done') done, sum(status='human') human,
       sum(status='open' AND blockers=0 AND active=0) ready, sum(status='open' AND active>0) working,
-      sum(status='open' AND blockers>0) waiting FROM gaps WHERE goal_id=?`, goalId)
+      sum(status='open' AND blockers>0) waiting, (SELECT count(*) FROM debts WHERE goal_id=?1) owed FROM gaps WHERE goal_id=?1`, goalId)
     for (const k in n) n[k] = Number(n[k] ?? 0)
     return n as Summary
   }

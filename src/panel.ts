@@ -11,7 +11,7 @@ import { Workspace, findRoot } from './workspace.ts'
 
 export interface GoalView {
   id: string; title: string
-  summary: { total: number; done: number; human: number; ready: number; working: number; waiting: number }
+  summary: { total: number; done: number; human: number; ready: number; working: number; waiting: number; owed: number }
   fleets: { name: string; agents: string; stopping: boolean }[]
   questions: { id: string; text: string; gap: string }[]
   gaps: { key: string; title: string; state: 'human' | 'working' | 'waiting' | 'ready'; failures: number }[]
