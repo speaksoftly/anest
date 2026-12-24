@@ -201,7 +201,7 @@ test('nothing is left lying around: merged branches go, and folders of crashed a
   assert.equal(git(root, 'branch', '--list', ws.branch(done.attempt.id)), '')
   writeFileSync(join(crashed.dir, 'half'), '1')
   ws.clearLeftovers(); assert.ok(existsSync(crashed.dir))
-  const now = (ws.map as any).now
+  const now = Date.now
   for (const minutes of [16, 32]) { (ws.map as any).now = () => now() + minutes * 60_000; ws.clearLeftovers() }
   assert.ok(!existsSync(crashed.dir)); assert.equal(git(root, 'show', `${ws.branch(crashed.attempt.id)}:half`), '1')
 })

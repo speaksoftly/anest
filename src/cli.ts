@@ -264,8 +264,8 @@ async function worker(ws: Workspace | JoinedWorkspace) {
       if (r.result !== 'accepted') process.exitCode = 1
       else if (ws instanceof Workspace) {
         // Nobody may be left to run the checks that were put off, so the last agent does.
-        const goal = ws.map.gap(ws.map.attempt(a[0]).gap_id).goal_id, s = ws.map.summary(goal)
-        if (s.done === s.total && s.owed && await ws.sweep(goal) && ws.map.summary(goal).done < s.total) print('A full round of checks found finished work that no longer passes. It is open again.')
+        const goal = ws.map.whole(ws.map.gap(ws.map.attempt(a[0]).gap_id).goal_id), s = ws.map.summary(goal)
+        if ((s.done === s.total || !s.working) && s.owed && await ws.sweep(goal) && ws.map.summary(goal).done < s.total) print('A full round of checks found finished work that no longer passes. It is open again.')
       }
       return
     }

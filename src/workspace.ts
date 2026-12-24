@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, appendFileSync, rmSyn
 import { dirname, join, resolve, sep } from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { availableParallelism } from 'node:os'
+import { joinAreas, spread } from './areas.ts'
 import { GoalMap, MapError, type Claim, type Gap, type Goal, type NewGoal } from './map.ts'
 import { runCheck } from './process.ts'
 
@@ -150,6 +151,9 @@ export class GitSide {
 
 const CONFLICT = (files: string[]) => `The shared result moved while you worked. It was merged into your directory. Resolve the conflict markers in: ${files.join(', ')}. You don't need any git commands.`
 
+/** The check of a gap that brings the rest of the goal into an area. */
+const JOINS = /^git merge-base --is-ancestor ([0-9a-f]{40,64}) HEAD$/
+
 /** Long enough to see that a check fails before any work. One that still runs by then has not passed. */
 const PROVE_TIMEOUT_MS = 60_000
 /** How many results are checked together at most. */
@@ -169,7 +173,7 @@ async function sideBySide<T>(items: T[], work: (item: T) => Promise<boolean | vo
  * Runs checks side by side and returns one that fails, if any. Checks may get in each other's way, by
  * a shared file or port, so one only counts as failed when it also fails with nothing next to it.
  */
-async function firstFailure(cmds: string[], dir: string, took: (cmd: string, ms: number) => void = () => {}): Promise<{ cmd: string; output: string } | null> {
+export async function firstFailure(cmds: string[], dir: string, took: (cmd: string, ms: number) => void = () => {}): Promise<{ cmd: string; output: string } | null> {
   const suspects: { cmd: string; output: string }[] = []
   const left = await sideBySide(cmds, async cmd => {
     const start = Date.now(), r = await runCheck(cmd, dir, CHECK_TIMEOUT_MS)
@@ -199,7 +203,7 @@ export class Workspace extends GitSide {
   map: GoalMap
   constructor(root: string, map?: GoalMap) {
     super(root)
-    this.map = map ?? new GoalMap(join(this.root, '.anest', 'anest.db'))
+    this.map = map ?? spread(new GoalMap(join(this.root, '.anest', 'anest.db')), join(this.root, '.anest', 'maps'))
   }
 
   /** Add a goal and the branch its results go to. The owner's current commit is where agents start. */
@@ -212,8 +216,13 @@ export class Workspace extends GitSide {
   startGoal(goalId: string, files: GoalFile[] = []) {
     const dir = join(this.root, '.anest', 'wt', `start-${goalId}`)
     if (files.length) this.git(this.root, 'worktree', 'add', '-q', '--detach', dir, 'HEAD')
-    try { this.addFiles(dir, files); this.git(this.root, 'branch', this.resultBranch(goalId), files.length ? this.head(dir) : 'HEAD') }
+    try { this.addFiles(dir, files); this.branches(goalId, files.length ? this.head(dir) : this.git(this.root, 'rev-parse', 'HEAD')) }
     finally { if (files.length) this.removeWorktree(dir) }
+  }
+
+  /** The branch for the result, and one for each map the goal is spread over. */
+  private branches(goalId: string, commit: string) {
+    for (const id of [goalId, ...this.map.areas(goalId).map(a => a.area_goal)]) this.git(this.root, 'branch', this.resultBranch(id), commit)
   }
 
   /**
@@ -241,7 +250,7 @@ export class Workspace extends GitSide {
       }
       if (!existing) {
         const id = this.map.addGoal({ ...plan, protect: [...new Set([...plan.protect ?? [], ...paths])] })
-        this.git(this.root, 'branch', this.resultBranch(id), commit)
+        this.branches(id, commit)
         return { id, reopened: 0 }
       }
       // A changed test can mean that finished work has to change too.
@@ -277,7 +286,7 @@ export class Workspace extends GitSide {
    * Work in a clean copy of a commit. Copies are kept and used again, because installing dependencies
    * for every check would take longer than the checks. A lock file keeps other processes out of one.
    */
-  private async copy<T>(goalId: string, commit: string, work: (dir: string) => Promise<T>): Promise<T> {
+  async copy<T>(goalId: string, commit: string, work: (dir: string) => Promise<T>): Promise<T> {
     let dir = '', lock = ''
     for (let n = 1; !dir; n++) {
       const at = join(this.root, '.anest', 'wt', `check-${goalId}-${n}`)
@@ -314,7 +323,7 @@ export class Workspace extends GitSide {
   }
 
   /** Install dependencies in a copy, unless the same ones are there already. Returns what went wrong. */
-  private async install(goal: Goal, dir: string): Promise<{ cmd: string; output: string } | null> {
+  async install(goal: Goal, dir: string): Promise<{ cmd: string; output: string } | null> {
     const cmd = setupCommand(goal, dir)
     if (!cmd) return null
     const lists = this.git(dir, 'ls-files', '-s', '--', '*package.json', '*lock*', '*requirements*.txt', '*pyproject.toml', '*go.sum', '.npmrc', '.yarnrc.yml')
@@ -331,8 +340,12 @@ export class Workspace extends GitSide {
   next(goalId: string, agent: string, role = '', model = ''): Next | null {
     const claim = this.claim(goalId, agent, role, model)
     if (!claim) return null
-    try { const dir = this.open(claim.attempt.id, goalId); return { ...claim, dir, setup: setupCommand(claim.goal, dir) } }
-    catch (e) { this.map.release(claim.attempt.id); throw e }
+    try {
+      const dir = this.open(claim.attempt.id, claim.gap.goal_id), rest = JOINS.exec(claim.gap.check_cmd)
+      // The agent only has to edit files.
+      if (rest) this.ok(dir, 'merge', '-q', '--no-commit', '--no-ff', rest[1])
+      return { ...claim, dir, setup: setupCommand(claim.goal, dir) }
+    } catch (e) { this.map.release(claim.attempt.id); throw e }
   }
 
   /** Claim without a local directory, for an agent on another computer. */
@@ -368,9 +381,11 @@ export class Workspace extends GitSide {
    */
   async verify(attemptId: string, head: string, note: string): Promise<SubmitResult> {
     const { gap } = this.map.beginVerify(attemptId, CHECK_TIMEOUT_MS + 60_000)
-    const goal = this.map.goal(gap.goal_id)
+    const goal = this.map.goal(gap.goal_id), joins = JOINS.exec(gap.check_cmd)
     const touched = this.git(this.root, 'diff', '--name-only', '--no-renames', `${this.resultBranch(goal.id)}...${head}`).split('\n').filter(Boolean)
-    const illegal = touched.filter(f => goal.protect.some(p => f === p || f.startsWith(p.endsWith('/') ? p : `${p}/`)))
+    const illegal = touched.filter(f => goal.protect.some(p => f === p || f.startsWith(p.endsWith('/') ? p : `${p}/`))
+      // Bringing in the other areas also brings changes the owner made to these files.
+      && !(joins && this.ok(this.root, 'diff', '--quiet', joins[1], head, '--', f)))
     if (illegal.length) return this.failed(attemptId, `These files define what "done" means and can't be changed: ${illegal.join(', ')}. Restore them.`)
     return new Promise((ok, bad) => {
       const line = this.waiting.get(goal.id)
@@ -462,6 +477,7 @@ export class Workspace extends GitSide {
    * false when there is nothing to do or another process is at it.
    */
   async sweep(goalId: string): Promise<boolean> {
+    if (this.map.areas(goalId).length) return joinAreas(this, goalId)
     const holder = `${process.pid}-${randomBytes(4).toString('hex')}`, hold = () => this.map.takeDebt(goalId, holder, 60_000)
     if (!hold()) return false
     const keep = setInterval(() => { try { hold() } catch {} }, 20_000)

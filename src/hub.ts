@@ -39,7 +39,7 @@ export const unframe = (data: Buffer): { head: any; body: Buffer } => {
 }
 
 /** The host stays, so it also runs the checks that were left for later. */
-const sweepLater = (ws: Workspace, gapId: string) => void ws.sweep(ws.map.gap(gapId).goal_id).catch(() => {})
+const sweepLater = (ws: Workspace, gapId: string) => void ws.sweep(ws.map.whole(ws.map.gap(gapId).goal_id)).catch(() => {})
 
 /** What a joined computer may call directly. Goals, answers and invitations stay with the host. */
 const ALLOWED = new Set(['goal', 'summary', 'pausedUntil', 'pause', 'addTokens', 'renew', 'release', 'notTried',

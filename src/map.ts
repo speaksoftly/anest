@@ -32,6 +32,8 @@ export interface NewGap {
 }
 export interface NewGoal {
   title: string; gaps: NewGap[]; strategy?: Strategy; protect?: string[]; tokenBudget?: number; maxGaps?: number; setup?: string
+  /** Spread the goal over this many maps. Large goals are spread without asking. */
+  maps?: number
 }
 /**
  * Shared memory. Agents of any vendor read and write the same plain records, so work moves between
@@ -51,6 +53,9 @@ export interface Fleet { name: string; goal_id: string; agents: string; stopping
 export interface Summary { total: number; done: number; human: number; ready: number; working: number; waiting: number
   /** 1 while results were published that still have to pass every earlier check. The goal is not complete before that. */
   owed: number }
+
+/** One of the maps a goal is spread over: its name in ids, its own goal there, and what of it is in the whole. */
+export interface Area { tag: string; goal_id: string; area_goal: string; first_memory: number; joined: number }
 
 export class MapError extends Error {
   code: string
@@ -113,6 +118,12 @@ CREATE TABLE IF NOT EXISTS pauses(
 CREATE TABLE IF NOT EXISTS replies(id TEXT PRIMARY KEY, body BLOB NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS blocked(word TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS kept(vendor TEXT PRIMARY KEY, percent INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS areas(
+  tag TEXT PRIMARY KEY, goal_id TEXT NOT NULL, area_goal TEXT NOT NULL, first_memory INTEGER NOT NULL, joined INTEGER NOT NULL DEFAULT 0, helpers INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS areas_goal ON areas(goal_id);
+CREATE TABLE IF NOT EXISTS wholes(goal_id TEXT PRIMARY KEY, checked TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS outside(gap_id TEXT NOT NULL, tag TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY(gap_id, tag, key));
+CREATE TABLE IF NOT EXISTS mends(gap_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS setups(goal_id TEXT PRIMARY KEY, cmd TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS timings(goal_id TEXT NOT NULL, cmd TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY(goal_id, cmd));
 CREATE TABLE IF NOT EXISTS touches(goal_id TEXT NOT NULL, path TEXT NOT NULL, gap_id TEXT NOT NULL, PRIMARY KEY(goal_id, path, gap_id));
@@ -133,8 +144,6 @@ CREATE TABLE IF NOT EXISTS events(
 CREATE INDEX IF NOT EXISTS events_type ON events(goal_id, type, id);
 `
 
-const newId = (prefix: string) => `${prefix}_${randomBytes(6).toString('hex')}`
-
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 
 /** Words of a text for comparing. Chinese, Japanese and Korean have no spaces, so pairs of characters stand in for words. */
@@ -153,14 +162,19 @@ export class GoalMap {
   private db: DatabaseSync
   private now: () => number
 
-  constructor(path: string, now: () => number = Date.now) {
+  private area?: { tag: string; first_memory: number }
+
+  /** area: this map holds a part of a goal, and its ids say which. */
+  constructor(path: string, now: () => number = Date.now, area?: { tag: string; first_memory: number }) {
     this.db = new DatabaseSync(path)
     this.now = now
+    this.area = area
     this.db.exec('PRAGMA busy_timeout=10000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA cache_size=-65536;')
     this.db.exec(SCHEMA)
   }
 
   close() { this.db.close() }
+  private newId(prefix: string) { return `${prefix}_${this.area ? `${this.area.tag}_` : ''}${randomBytes(6).toString('hex')}` }
 
   private synced = true
   /**
@@ -199,7 +213,7 @@ export class GoalMap {
   addGoal(g: NewGoal): string {
     if (!g.title?.trim() || !Array.isArray(g.gaps) || !g.gaps.length) throw new MapError('bad_goal', 'A goal needs a title and at least one gap')
     return this.tx(() => {
-      const id = newId('goal')
+      const id = this.newId('goal')
       this.run(`INSERT INTO goals(id,title,strategy,protect,token_budget,max_gaps,created_at)
         VALUES(?,?,?,?,?,?,?)`, id, g.title, g.strategy ?? 'map', JSON.stringify(g.protect ?? []),
         g.tokenBudget ?? 0, g.maxGaps ?? Math.max(1000, 4 * g.gaps.length), this.now())
@@ -260,7 +274,7 @@ export class GoalMap {
       if (!g.check?.trim()) throw new MapError('no_check', `Gap "${g.key}" has no check, so nobody could tell when it is done`)
       if (this.get('SELECT 1 FROM gaps WHERE goal_id=? AND key=?', goalId, g.key))
         throw new MapError('duplicate_gap', `Gap "${g.key}" already exists`)
-      const id = newId('gap')
+      const id = this.newId('gap')
       const priority = g.priority ?? 0
       this.run(`INSERT INTO gaps(id,goal_id,key,title,spec,check_cmd,region,priority,parallel,depth,assignee,rank)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, id, goalId, g.key, g.title, g.spec ?? '', g.check,
@@ -328,7 +342,7 @@ export class GoalMap {
       // What one model could not solve goes to another when there is a choice. A second look by the same one often fails the same way.
       const failedHere = (gap: Gap) => gap.failures > 0 && this.get(`SELECT model FROM attempts WHERE gap_id=? AND status='rejected' ORDER BY rowid DESC LIMIT 1`, gap.id)?.model === model
       if (model && failedHere(row)) row = rows(20).find(g => !failedHere(g)) ?? row
-      const id = newId('try')
+      const id = this.newId('try')
       this.run(`INSERT INTO attempts(id,gap_id,agent,role,model,status,lease_until,started_at) VALUES(?,?,?,?,?,'active',?,?)`,
         id, row.id, agent, role, model, this.now() + LIMITS.leaseMs, this.now())
       this.run('UPDATE gaps SET active=active+1, tries=tries+1 WHERE id=?', row.id)
@@ -384,8 +398,8 @@ export class GoalMap {
     if (!text.trim()) throw new MapError('empty', 'There is nothing to remember')
     if (SECRET.test(text)) throw new MapError('secret', 'Not recorded: this looks like a password or key. Every agent and every joined computer can read the memory. Say where it is kept instead.')
     if (text.length > 4000) throw new MapError('too_long', 'Keep a memory under 4000 characters, and point to files for the rest')
-    return Number(this.run('INSERT INTO memory(goal_id,region,gap_id,kind,text,attempt_id,source,at) VALUES(?,?,?,?,?,?,?,?)',
-      goal, region, gap, kind, text, attempt, source, this.now()).lastInsertRowid)
+    return Number(this.run('INSERT INTO memory(id,goal_id,region,gap_id,kind,text,attempt_id,source,at) VALUES((SELECT coalesce(max(id),?)+1 FROM memory),?,?,?,?,?,?,?,?)',
+      this.area?.first_memory ?? 0, goal, region, gap, kind, text, attempt, source, this.now()).lastInsertRowid)
   }
 
   /**
@@ -522,11 +536,12 @@ export class GoalMap {
   /** How long each check took last time, in milliseconds. */
   timings(goalId: string): Map<string, number> { return new Map(this.all('SELECT cmd, ms FROM timings WHERE goal_id=?', goalId).map(r => [r.cmd, r.ms])) }
   took(goalId: string, cmd: string, ms: number) { this.run('INSERT INTO timings VALUES(?,?,?) ON CONFLICT DO UPDATE SET ms=excluded.ms', goalId, cmd, Math.round(ms)) }
-  /** Finished checks that these changes are most likely to break: those of gaps they build on, and of gaps whose files they touch. */
-  checksNear(goalId: string, gapIds: string[], paths: string[]): string[] {
+  /** Finished checks that these changes are most likely to break: those of gaps they build on, and of gaps whose files they touch. With rev only of work accepted by then. */
+  checksNear(goalId: string, gapIds: string[], paths: string[], rev = Number.MAX_SAFE_INTEGER): string[] {
     return this.all(`SELECT DISTINCT check_cmd FROM gaps WHERE goal_id=? AND status='done' AND (
       id IN (SELECT needs_id FROM needs WHERE gap_id IN (SELECT value FROM json_each(?))) OR
-      id IN (SELECT gap_id FROM touches WHERE goal_id=? AND path IN (SELECT value FROM json_each(?))))`, goalId, JSON.stringify(gapIds), goalId, JSON.stringify(paths)).map(r => r.check_cmd)
+      id IN (SELECT gap_id FROM touches WHERE goal_id=? AND path IN (SELECT value FROM json_each(?))))
+      AND id NOT IN (SELECT gap_id FROM events WHERE goal_id=? AND type='attempt.accepted' AND id>?)`, goalId, JSON.stringify(gapIds), goalId, JSON.stringify(paths), goalId, rev).map(r => r.check_cmd)
   }
 
   /** Take on the full round of checks a goal still owes. One at a time; a holder that vanished is replaced. */
@@ -620,6 +635,121 @@ export class GoalMap {
     })
   }
 
+  // ---- a goal on several maps, see areas.ts ---------------------------------------------------
+
+  /** On the project's own map: a goal whose gaps are on other maps. */
+  addSpread(g: NewGoal, areas: { tag: string; area_goal: string; first_memory: number }[]): string {
+    return this.tx(() => {
+      const id = this.newId('goal')
+      this.run('INSERT INTO goals(id,title,strategy,protect,token_budget,max_gaps,created_at) VALUES(?,?,?,?,?,?,?)',
+        id, g.title, 'map', JSON.stringify(g.protect ?? []), g.tokenBudget ?? 0, g.maxGaps ?? 0, this.now())
+      if (typeof g.setup === 'string') this.run('INSERT INTO setups VALUES(?,?)', id, g.setup.trim())
+      for (const a of areas) this.run('INSERT INTO areas(tag,goal_id,area_goal,first_memory) VALUES(?,?,?,?)', a.tag, id, a.area_goal, a.first_memory)
+      // Whoever joins the areas holds this for as long as it takes.
+      this.run(`INSERT INTO debts(goal_id,checked) VALUES(?,'')`, id)
+      this.log('goal.added', { goal: id }, g.title)
+      return id
+    })
+  }
+  areas(goalId: string): Area[] { return this.all('SELECT * FROM areas WHERE goal_id=? ORDER BY rowid', goalId) as Area[] }
+  areaOf(tag: string): Area | null { return this.get('SELECT * FROM areas WHERE tag=?', tag) ?? null }
+  /** Where a process that starts to help looks first. They take turns, so that each area gets its own. */
+  settleIn(goalId: string): string { return this.get('UPDATE areas SET helpers=helpers+1 WHERE tag=(SELECT tag FROM areas WHERE goal_id=? ORDER BY helpers, rowid LIMIT 1) RETURNING tag', goalId).tag }
+  /** The goal the owner knows, for a goal that is only a part of it. */
+  whole(goalId: string): string { return goalId }
+  firstFreeMemory(): number { return (this.get('SELECT max(first_memory) n FROM areas').n ?? 0) + 10_000_000 }
+  joined(tag: string, rev: number) { this.run('UPDATE areas SET joined=? WHERE tag=?', rev, tag) }
+  checkedWhole(goalId: string): string { return this.get('SELECT checked FROM wholes WHERE goal_id=?', goalId)?.checked ?? '' }
+  setCheckedWhole(goalId: string, revs: string) { this.run('INSERT INTO wholes VALUES(?,?) ON CONFLICT DO UPDATE SET checked=excluded.checked', goalId, revs) }
+  putDown(goalId: string, holder: string) { this.run(`UPDATE debts SET holder='', until=0 WHERE goal_id=? AND holder=?`, goalId, holder) }
+  setProtect(goalId: string, protect: string[]) {
+    this.run('UPDATE goals SET protect=? WHERE id=?', JSON.stringify(protect), goalId)
+    this.run('DELETE FROM archived WHERE goal_id=?', goalId)
+  }
+  /** Settle a choice for every area. */
+  settle(goalId: string, key: string, value: string, attemptId: string, source: string): { value: string; mine: boolean } {
+    return this.tx(() => {
+      if (Number(this.run('INSERT OR IGNORE INTO decisions VALUES(?,?,?,?)', goalId, key, value, attemptId).changes))
+        this.keep(goalId, 'all', '', 'decision', `${key}: ${value}`, attemptId, source)
+      const d = this.get('SELECT * FROM decisions WHERE goal_id=? AND key=?', goalId, key)
+      return { value: d.value, mine: d.by_attempt === attemptId }
+    })
+  }
+  /** Something every area should know, or a correction of it. */
+  announce(goalId: string, text: string, kind: 'fact' | 'dead-end', attemptId: string, source: string, replaces?: number): number {
+    return this.tx(() => {
+      if (replaces !== undefined) {
+        const old = this.get('SELECT kind FROM memory WHERE id=? AND goal_id=? AND replaced_by IS NULL', replaces, goalId)
+        if (!old) throw new MapError('not_found', `No current memory ${replaces}`)
+        if (old.kind === 'decision') throw new MapError('decided', 'A decision is shared by everyone and stays as it is. Ask the owner to change it.')
+      }
+      const id = this.keep(goalId, 'all', '', kind, text, attemptId, source)
+      if (replaces !== undefined) this.run('UPDATE memory SET replaced_by=? WHERE id=?', id, replaces)
+      return id
+    })
+  }
+  /** What holds for every area, newest first: decisions, then the rest. */
+  common(goalId: string): Memory[] {
+    return this.all(`${GoalMap.MEMORY} WHERE m.goal_id IN (?,'') AND m.replaced_by IS NULL ORDER BY m.kind='decision' DESC, m.id DESC LIMIT 60`, goalId)
+  }
+  source(attemptId: string): string { return GoalMap.source(this.attempt(attemptId)) }
+
+  /** In an area: the gap also waits for work of other areas. */
+  waitOutside(goalId: string, items: { gap: string; tag: string; key: string }[]) {
+    this.tx(() => {
+      for (const { gap, tag, key } of items) {
+        const { id } = this.get('SELECT id FROM gaps WHERE goal_id=? AND key=?', goalId, gap)
+        if (Number(this.run('INSERT OR IGNORE INTO outside VALUES(?,?,?)', id, tag, key).changes)) this.run('UPDATE gaps SET blockers=blockers+1 WHERE id=?', id)
+      }
+    })
+  }
+  outside(goalId: string): { gap_id: string; tag: string; key: string }[] {
+    return this.all('SELECT o.* FROM outside o JOIN gaps g ON g.id=o.gap_id WHERE g.goal_id=?', goalId) as { gap_id: string; tag: string; key: string }[]
+  }
+  /** What a gap waited for is in this area now, with what was recorded about it. */
+  arrived(items: { gap_id: string; tag: string; key: string; notes: Memory[] }[]) {
+    this.tx(() => {
+      for (const { gap_id, tag, key, notes } of items) {
+        if (!Number(this.run('DELETE FROM outside WHERE gap_id=? AND tag=? AND key=?', gap_id, tag, key).changes)) continue
+        this.run(`UPDATE gaps SET blockers=blockers-1, rank=CASE WHEN blockers=1 THEN priority*${LIMITS.msPerPriority}-? ELSE rank END WHERE id=?`, this.now(), gap_id)
+        const gap = this.gap(gap_id)
+        for (const n of notes) this.keep(gap.goal_id, gap.region, gap_id, n.kind === 'dead-end' ? 'dead-end' : 'fact', `About "${n.gap}", which this builds on: ${n.text}`.slice(0, 4000), '', n.source)
+      }
+    })
+  }
+  /** Grows with every accepted result. */
+  rev(goalId: string): number { return this.get(`SELECT max(id) n FROM events WHERE goal_id=? AND type='attempt.accepted'`, goalId).n ?? 0 }
+  /** Which of these keys were finished by then, with the newest notes about each. */
+  finished(goalId: string, keys: string[], rev: number): Map<string, Memory[]> {
+    return new Map(this.all(`SELECT id, key FROM gaps WHERE goal_id=? AND status='done' AND key IN (SELECT value FROM json_each(?))
+      AND id NOT IN (SELECT gap_id FROM events WHERE goal_id=? AND type='attempt.accepted' AND id>?)`, goalId, JSON.stringify(keys), goalId, rev)
+      .map(g => [g.key, this.all(`${GoalMap.MEMORY} WHERE m.gap_id=? AND m.replaced_by IS NULL ORDER BY m.id DESC LIMIT 5`, g.id).reverse()]))
+  }
+  has(goalId: string, key: string): boolean { return !!this.get('SELECT 1 FROM gaps WHERE goal_id=? AND key=?', goalId, key) }
+  /**
+   * This area does not go together with the rest: finished work opens again, or a new gap says what to
+   * repair. Until that is done, nothing of the area goes into the whole.
+   */
+  mend(goalId: string, gap: NewGap, why: string, publish: () => boolean): boolean {
+    try {
+      this.tx(() => {
+        let ids = this.reopen(goalId, gap.check)
+        if (!ids.length) ids = this.all(`SELECT id FROM gaps WHERE goal_id=? AND check_cmd=? AND status<>'done'`, goalId, gap.check).map(r => r.id)
+        if (!ids.length) {
+          this.run('UPDATE goals SET max_gaps=max_gaps+1 WHERE id=?', goalId)
+          ids = this.insertGaps(goalId, [gap], 0)
+        }
+        for (const id of ids) {
+          this.run('INSERT OR IGNORE INTO mends VALUES(?)', id)
+          this.keep(goalId, this.gap(id).region, id, 'fact', why.slice(0, 4000), '', 'joining the areas')
+        }
+        if (!publish()) throw new MapError('moved', 'The shared result just moved')
+      })
+      return true
+    } catch (e) { if (e instanceof MapError && e.code === 'moved') return false; throw e }
+  }
+  mending(goalId: string): boolean { return !!this.get(`SELECT 1 FROM mends m JOIN gaps g ON g.id=m.gap_id WHERE g.goal_id=? AND g.status<>'done' LIMIT 1`, goalId) }
+
   // ---- other computers --------------------------------------------------------------------
 
   /** Tells this map apart from others that use the same repository. */
@@ -656,7 +786,7 @@ export class GoalMap {
   // ---- the person -------------------------------------------------------------------------
 
   private askHuman(gap: Gap, text: string): string {
-    const id = newId('ask')
+    const id = this.newId('ask')
     this.run('INSERT INTO questions(id,goal_id,gap_id,text,asked_at) VALUES(?,?,?,?,?)', id, gap.goal_id, gap.id, text, this.now())
     this.run(`UPDATE gaps SET status='human' WHERE id=?`, gap.id)
     this.log('human.asked', { goal: gap.goal_id, gap: gap.id }, text)
@@ -780,7 +910,7 @@ export class GoalMap {
     }
   }
 
-  summary(goalId: string) {
+  summary(goalId: string): Summary {
     const n = this.get(`SELECT count(*) total, sum(status='done') done, sum(status='human') human,
       sum(status='open' AND blockers=0 AND active=0) ready, sum(status='open' AND active>0) working,
       sum(status='open' AND blockers>0) waiting, (SELECT count(*) FROM debts WHERE goal_id=?) owed FROM gaps WHERE goal_id=?`, goalId, goalId)
