@@ -149,7 +149,7 @@ else writeFileSync(/test -f (\\w+)/.exec(p)[1], '')`)
   assert.throws(() => run('plan', 'never', 'gone'), /gone: /)
   assert.ok(new PanelDesk().view({ path: root })!.planning!.problem)
   const out = run('plan', 'A page', 'me', 'me:1')
-  assert.match(out, /not good enough yet[\s\S]*A page \(goal_\w+\): 1 gaps[\s\S]*accepted[\s\S]*"done": 1/)
+  assert.match(out, /not good enough yet[\s\S]*A page \(goal_\w+\): 1 gaps[\s\S]*accepted[\s\S]*1 of 1 pieces done. The goal is complete/)
   // The way the panel does it: the words in a file, for a goal that goes on.
   const ask = join(root, '.anest', 'ask-0123abcd.txt'); writeFileSync(ask, 'With "quotes"\nand lines')
   assert.match(run('plan', '--file', ask, 'me', '--goal', /goal_\w+/.exec(out)![0]), /A page \(goal_\w+\): 2 gaps/)

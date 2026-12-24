@@ -1,5 +1,7 @@
 # Anest
 
+![The Anest panel in Orca, with an example project](assets/panel.png)
+
 One person leading a self-organising fleet of agents. Early alpha.
 
 Agents have no fixed roles and no manager. They share a **goal map**: what is wanted, what is known,

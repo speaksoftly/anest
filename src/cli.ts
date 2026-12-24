@@ -110,7 +110,8 @@ async function main() {
       const goal = map.goal(need(0, 'goal')).id, name = randomBytes(2).toString('hex')
       const spec = a[1] ?? 'claude:2', fleet = parseFleet(spec, customAgents(root))
       entitle(map.goal(goal).title)
-      return print(await stoppable(stop => {
+      print(`${fleet.length} ${fleet.length === 1 ? 'agent' : 'agents'} on: ${map.goal(goal).title}`)
+      return report(await stoppable(stop => {
         const beat = () => { try { if (map.fleetSeen(name, goal, spec)) stop.abort() } catch { /* The map was busy. Try again next time. */ } }
         beat()
         ws.clearLeftovers()
@@ -210,6 +211,12 @@ function showRefused(ws: JoinedWorkspace) {
   for (const r of ws.refused(own)) print(`NOT RECORDED, the host refused an earlier note: ${r.why}\n  Its text: ${r.text}`)
 }
 
+/** How a run ended, in words. */
+function report(r: Awaited<ReturnType<typeof runFleet>>) {
+  print(`\n${r.done} of ${r.total} pieces done.${r.done === r.total && !r.owed ? ' The goal is complete.' : ''}${r.human ? ` ${r.human} need your answer.` : ''}`)
+  for (const e of new Set(r.errors)) print(`Problem: ${e}`)
+  if (r.done < r.total && !r.human) print('Start the agents again to go on. Unfinished files are kept.')
+}
 /** Names the terminal, which a shell may have named after itself. */
 const entitle = (what: string) => { if (process.stdout.isTTY) process.stdout.write(`\x1b]0;Anest: ${what.replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ').slice(0, 60)}\x07`) }
 const checkout = () => execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
@@ -231,7 +238,7 @@ function noteText(what: string): string {
 async function worker(ws: Workspace | JoinedWorkspace) {
   const map = ws.map
   switch (cmd) {
-    case 'run': return print(await stoppable(stop => runFleet(ws, need(0, 'goal'), parseFleet(a[1] ?? 'claude:2', customAgents(ws.root)),
+    case 'run': return report(await stoppable(stop => runFleet(ws, need(0, 'goal'), parseFleet(a[1] ?? 'claude:2', customAgents(ws.root)),
       { log: print, waitForOwner: true, stop: stop.signal })))
     case 'note': return print(`Recorded as #${await map.note('owner', a.join(' ') || need(0, 'text'))}`)
     case 'next': {
