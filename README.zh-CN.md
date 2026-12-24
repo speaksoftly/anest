@@ -39,6 +39,7 @@ Windows 上请安装 Git for Windows，并改用 `bin\anest.cmd`。
 
 ## 使用前要知道
 
+- 由 Anest 启动的 Claude Code 不会连接你的邮箱、聊天等外部服务。
 - 成果放在 `anest/<目标>/result` 分支。你自己的分支不会被改动。
 - 智能体会自己运行命令，不会逐项问你。独立文件夹只是把文件分开，不是安全沙箱。只运行你信得过的目标。
 - 它使用你自己安装并登录的 Claude Code、Codex 或 OpenCode，会消耗你自己的额度。可以用 `anest budget <目标> <tokens>` 设上限。

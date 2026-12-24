@@ -34,9 +34,10 @@ test('an agent that keeps failing frees its gap and stops instead of looping', a
   assert.equal(out.done, 0); assert.equal(out.ready, 1); assert.equal(out.errors.length, 3)
 })
 test('Claude Code output is read for result, usage and errors', async () => {
-  const { dir, command, say } = fakeCli()
+  const { dir, command, say, args } = fakeCli()
   say({ type: 'result', is_error: false, session_id: 's1', result: 'done', usage: { input_tokens: 2, output_tokens: 3 } })
   assert.deepEqual(await new ClaudeCodeExecutor(command).run('hi', dir), { text: 'done', tokens: 5, session: 's1' })
+  assert.match(args(), /--strict-mcp-config/, 'the connected services of the owner stay out of reach')
   say({ type: 'result', is_error: true, result: 'not signed in' })
   await assert.rejects(new ClaudeCodeExecutor(command).run('hi', dir), /not signed in/)
 })

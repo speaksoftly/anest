@@ -107,6 +107,8 @@ export class ClaudeCodeExecutor implements Executor {
     let result: any, resetsAt: number | undefined
     const err = await runJson(this.command, ['-p', '--output-format', 'stream-json', '--verbose',
       '--permission-mode', 'auto', '--permission-prompts', 'none',
+      // Nobody is watching, so the owner's mail, chat and other connected services stay out of reach.
+      '--strict-mcp-config',
       ...(this.tune.model ? ['--model', this.tune.model] : []), ...(this.tune.effort ? ['--effort', this.tune.effort] : []), ...(resume ? ['--resume', resume] : [])], prompt, dir, stop, m => {
       if (m.type === 'result') result = m
       const limit = m.type === 'rate_limit_event' && m.rate_limit_info

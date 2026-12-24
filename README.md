@@ -50,7 +50,7 @@ git init -b main && git add -A && git commit -m start
 The result lands on `anest/<goal>/result`. Your own branches are never changed.
 
 Agents started by `anest run` run commands without asking you each time: Claude Code in its auto mode,
-Codex in its workspace sandbox with automatic review. Checks in a plan run with your permissions. A worktree separates their files, but it is not a sandbox. Only run goals you trust.
+Codex in its workspace sandbox with automatic review. Claude Code runs without your connected services, such as mail and chat. Checks in a plan run with your permissions. A worktree separates their files, but it is not a sandbox. Only run goals you trust.
 
 To work on one map from two computers, run `anest host git`. The shared memory and unfinished work pass through that
 repository, so it must be private. For a public project, make a separate private one: `anest host git <address>`.
