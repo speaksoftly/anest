@@ -10,6 +10,7 @@ import { fakeCli } from './fake.ts'
 import { trial } from '../src/trial.ts'
 import { PanelDesk } from '../src/panel.ts'
 import { sign } from '../src/hub.ts'
+import { planGoal, weakChecks } from '../src/plan.ts'
 import { ClaudeCodeExecutor, CodexExecutor, OpenCodeExecutor, UsageLimitError, parseFleet, runFleet, type Executor } from '../src/runner.ts'
 
 test('model and effort can be chosen, and Codex never falls back to this computer\'s effort', async () => {
@@ -230,4 +231,25 @@ test('the owner can read what agents decided, left open and changed', async () =
   assert.match(out, /## Choices agents made\n\n- currency: euro \(.*for "Prices"\)/)
   assert.match(out, /\*\*Prices\*\* .*: Prices are\n  placeholders/); assert.doesNotMatch(out, /half done|Waiting for you/)
   assert.match(out, /## What changed: 2 files changed/); assert.match(out, new RegExp(`git merge ${ws.resultBranch(goal)}`))
+})
+
+test('checks an agent could get past without the work are pointed out, once', async () => {
+  const weak = (check: string, o = {}) => weakChecks({ gaps: [{ key: 'k', check }], ...o }, p => p === 'tests/old.test.js').map(w => w.replace(/^"k" /, ''))
+  assert.match(weak('test -f index.html && [ -s a.css ]')[0], /^only looks whether/)
+  assert.match(weak('node --test ./tests/new.test.js')[0], /^uses tests\/new.test.js, which doesn't exist/)
+  assert.match(weak('node --test tests/old.test.js')[0], /^uses tests\/old.test.js, which agents may change/)
+  assert.deepEqual(weak('node --test tests/new.test.js', { files: [{ path: './tests/new.test.js', content: '' }] }), [])
+  assert.deepEqual(weak('node --test tests/old.test.js', { protect: ['tests'] }), [])
+  assert.deepEqual([weak('npm test'), weak('test -f a && node a.js'), weak('grep -q latest index.html'), weakChecks(null, () => true), weakChecks({ gaps: 1 }, () => true)], [[], [], [], [], []])
+  // Told once, the planner may insist, also when a goal goes on.
+  const { ws, root } = setup([{ key: 'z', check: 'true' }])
+  const asked: string[] = []
+  const planner = (key: string): Executor => ({ name: 'p', route: '', async run(p, dir) {
+    asked.push(p); writeFileSync(join(dir, /\.anest\/plan-\w+\.json/.exec(p)![0]), JSON.stringify({ title: 'T', gaps: [{ key, title: key, check: `test -f ${key}` }] }))
+    return { text: 'planned', tokens: 1 }
+  } })
+  const { id } = await planGoal(ws, planner('one'), 'x', { dir: root })
+  assert.equal(asked.length, 2); assert.match(asked[1], /an empty file passes: test -f one/)
+  await planGoal(ws, planner('two'), 'y', { dir: root, goal: id })
+  assert.equal(asked.length, 4); assert.equal(ws.map.summary(id).total, 2)
 })

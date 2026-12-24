@@ -61,6 +61,7 @@ Agents leave the last 10% of your Claude or Codex plan to you. Change it with `a
 
 To work on one map from two computers, run `anest host git`. The shared memory and unfinished work pass through that
 repository, so it must be private. For a public project, make a separate private one: `anest host git <address>`.
+The host runs the checks on what a joined computer sends, so only invite computers you trust with the host itself.
 
 On Windows, use Git for Windows and run `bin\anest.cmd` instead of `bin/anest`.
 The core, real agents and the Orca panel have run on Windows. In Orca on Windows, only stand-in agents have been tried so far. It has not been run on a Mac yet.
