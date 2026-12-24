@@ -105,13 +105,13 @@ async function main() {
         return print(`Joined computers can reach this map at ${h.address}\nInvite one with: anest invite <name> ${h.address}\nPress Ctrl+C to stop.`)
       }
       const repo = sharedRepo(root, a[1]), h = hostGit(ws, repo, { log: print })
-      writeFileSync(resolve(root, '.anest', 'mailbox'), repo, { mode: 0o600 })
+      writeFileSync(resolve(root, '.anest', 'mailbox'), h.address.slice(4), { mode: 0o600 })
       for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(s, () => h.close().finally(() => process.exit()))
       return print('Answering joined computers through the shared repository.\nInvite one with: anest invite <name> git\nKeep this running. Press Ctrl+C to stop.')
     }
     case 'invite': {
       const name = need(0, 'computer name'), where = need(1, 'git or the address of this computer')
-      const host = where === 'git' ? `git+${sharedRepo(root, a[2])}` : where.replace(/\/$/, '')
+      const host = where === 'git' ? `git+${map.id()}+${sharedRepo(root, a[2])}` : where.replace(/\/$/, '')
       return print(`On the other computer, run:\n  anest join "${invitation(host, name, map.invite(name))}" <new folder>\nThis invitation is a password. It is shown only once.`)
     }
     case 'block': map.block(need(0, 'vendor')); return print(`Agents that use "${a[0]}" will not be started.`)

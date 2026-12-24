@@ -142,7 +142,14 @@ const STAMP = { GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z', GIT_COMMITTER_DATE: '20
 export class Mailbox {
   private root: string
   private remote: string
-  constructor(root: string, remote: string) { this.root = root; this.remote = remote }
+  private there: string
+  private here: string
+  /** address is the map's id and the repository, as in "3f9a…+https://…". Several maps can share one repository. */
+  constructor(root: string, address: string) {
+    const m = /^([0-9a-f]{12})\+(.+)$/.exec(address)
+    if (!m) throw new MapError('bad_address', 'This address is from an older version of Anest. Ask for a new invitation.')
+    this.root = root; this.remote = m[2]; this.there = `refs/anest/${m[1]}`; this.here = `refs/anest-in/${m[1]}`
+  }
 
   private git(args: string[], input?: Buffer, env: Record<string, string> = {}): Promise<Buffer> {
     return new Promise((ok, bad) => {
@@ -158,25 +165,25 @@ export class Mailbox {
    * step, because every trip to the repository takes a second or more. One * is allowed in a pattern.
    */
   async list(...patterns: string[]): Promise<Map<string, string>> {
-    await this.git(['fetch', '-q', '--no-tags', '--no-write-fetch-head', '--prune', this.remote, ...patterns.map(p => `+refs/anest/${p}:refs/anest-in/${p}`)])
-    const out = (await this.git(['for-each-ref', '--format=%(objectname) %(refname)', 'refs/anest-in'])).toString()
+    await this.git(['fetch', '-q', '--no-tags', '--no-write-fetch-head', '--prune', this.remote, ...patterns.map(p => `+${this.there}/${p}:${this.here}/${p}`)])
+    const out = (await this.git(['for-each-ref', '--format=%(objectname) %(refname)', this.here])).toString()
     const match = new RegExp(`^(${patterns.map(p => p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace('*', '.*')).join('|')})$`)
-    return new Map(out.split('\n').filter(Boolean).map(l => { const [sha, ref] = l.split(' '); return [ref.slice('refs/anest-in/'.length), sha] as const })
+    return new Map(out.split('\n').filter(Boolean).map(l => { const [sha, ref] = l.split(' '); return [ref.slice(this.here.length + 1), sha] as const })
       .filter(([name]) => match.test(name)).sort(([x], [y]) => x < y ? -1 : 1))
   }
   /** Put messages in the mailbox and take others out, in one push. */
   async put(messages: Record<string, Buffer>, remove: string[] = []) {
-    const specs = remove.map(r => `:refs/anest/${r}`)
+    const specs = remove.map(r => `:${this.there}/${r}`)
     for (const [name, data] of Object.entries(messages)) {
       const blob = (await this.git(['hash-object', '-w', '--stdin'], data)).toString().trim()
       const tree = (await this.git(['mktree'], Buffer.from(`100644 blob ${blob}\tmessage\n`))).toString().trim()
       const commit = (await this.git(['-c', 'user.name=Anest', '-c', 'user.email=anest@localhost', '-c', 'commit.gpgsign=false', 'commit-tree', tree, '-m', 'Anest message'], undefined, STAMP)).toString().trim()
-      specs.push(`${commit}:refs/anest/${name}`)
+      specs.push(`${commit}:${this.there}/${name}`)
     }
     await this.git(['push', '-q', this.remote, ...specs])
   }
   /** Drop local copies of messages. */
-  async forget(names: string[]) { for (const n of names) await this.git(['update-ref', '-d', `refs/anest-in/${n}`]) }
+  async forget(names: string[]) { for (const n of names) await this.git(['update-ref', '-d', `${this.here}/${n}`]) }
   read(sha: string): Promise<Buffer> { return this.git(['cat-file', 'blob', `${sha}:message`]) }
 }
 
@@ -187,7 +194,7 @@ const UNREAD_MS = 10 * 60_000
 
 /** Answer requests that arrive in a shared Git repository. Outages are waited out. */
 export function hostGit(ws: Workspace, remote: string, o: { pollMs?: number; unreadMs?: number; log?: (l: string) => void } = {}) {
-  const box = new Mailbox(ws.root, remote), desk = new Desk(ws)
+  const address = `${ws.map.id()}+${remote}`, box = new Mailbox(ws.root, address), desk = new Desk(ws)
   const busy = new Set<string>(), answered = new Map<string, number>(), turn = new Map<string, Promise<unknown>>()
   let stopped = false, down = false, last = 0
   const answer = async (name: string, sha: string) => {
@@ -238,7 +245,7 @@ export function hostGit(ws: Workspace, remote: string, o: { pollMs?: number; unr
       await new Promise(r => setTimeout(r, down ? 10_000 : o.pollMs ?? (Date.now() - last < 120_000 ? 500 : 3000)))
     }
   })()
-  return { close: async () => {
+  return { address: `git+${address}`, close: async () => {
     stopped = true; await loop
     while (busy.size) await new Promise(r => setTimeout(r, 20))
     try { await sweep(0) } catch (e: any) { o.log?.(`Some messages are still in the shared repository. They are removed at the next start: ${e.message}`) }
@@ -246,7 +253,7 @@ export function hostGit(ws: Workspace, remote: string, o: { pollMs?: number; unr
 }
 
 /** Remove everything one computer still has in the mailbox. */
-export async function clearMail(root: string, remote: string, computer: string) {
-  const box = new Mailbox(root, remote), left = [...(await box.list(`ask/${computer}/*`, `reply/${computer}/*`)).keys()]
+export async function clearMail(root: string, address: string, computer: string) {
+  const box = new Mailbox(root, address), left = [...(await box.list(`ask/${computer}/*`, `reply/${computer}/*`)).keys()]
   if (left.length) { await box.put({}, left); await box.forget(left) }
 }

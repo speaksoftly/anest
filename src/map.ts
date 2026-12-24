@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS pauses(
   goal_id TEXT NOT NULL, model TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY(goal_id, model));
 CREATE TABLE IF NOT EXISTS replies(id TEXT PRIMARY KEY, body BLOB NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS blocked(word TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS about(id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS computers(name TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS questions(
   id TEXT PRIMARY KEY, goal_id TEXT NOT NULL, gap_id TEXT NOT NULL, text TEXT NOT NULL,
@@ -466,6 +467,12 @@ export class GoalMap {
   }
 
   // ---- other computers --------------------------------------------------------------------
+
+  /** Tells this map apart from others that use the same repository. */
+  id(): string {
+    this.run('INSERT INTO about SELECT ? WHERE NOT EXISTS (SELECT 1 FROM about)', randomBytes(6).toString('hex'))
+    return this.get('SELECT id FROM about')!.id
+  }
 
   /** Let another computer join. The secret is returned once and only its hash is kept. */
   invite(name: string): string {

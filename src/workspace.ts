@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { randomBytes } from 'node:crypto'
+import { availableParallelism } from 'node:os'
 import { GoalMap, MapError, type Claim, type Gap, type NewGoal } from './map.ts'
 import { runCheck } from './process.ts'
 
@@ -127,6 +128,26 @@ const CONFLICT = (files: string[]) => `The shared result moved while you worked.
 
 /** How many results are checked together at most. */
 const BATCH = 32
+/** How many checks run side by side. The agents need the rest of the computer. */
+const SIDE_BY_SIDE = Math.min(8, Math.max(1, Math.floor(availableParallelism() / 2)))
+/**
+ * Runs checks side by side and returns one that fails, if any. Checks may get in each other's way, by
+ * a shared file or port, so one only counts as failed when it also fails with nothing next to it.
+ */
+async function firstFailure(cmds: string[], dir: string): Promise<{ cmd: string; output: string } | null> {
+  const left = [...cmds], suspects: { cmd: string; output: string }[] = []
+  await Promise.all(Array.from({ length: Math.min(SIDE_BY_SIDE, cmds.length) }, async () => {
+    while (left.length && !suspects.length) {
+      const cmd = left.shift()!, r = await runCheck(cmd, dir, CHECK_TIMEOUT_MS)
+      if (!r.ok) suspects.push({ cmd, output: r.output })
+    }
+  }))
+  for (const { cmd, output } of suspects) {
+    const r = cmds.length > 1 && SIDE_BY_SIDE > 1 ? await runCheck(cmd, dir, CHECK_TIMEOUT_MS) : { ok: false, output }
+    if (!r.ok) return { cmd, output: r.output }
+  }
+  return left.length ? firstFailure(left, dir) : null
+}
 interface Entry { attemptId: string; head: string; note: string; gap: Gap; ok: (r: SubmitResult) => void; bad: (e: unknown) => void }
 
 /** The host: holds the map, runs every check and publishes results. */
@@ -261,9 +282,9 @@ export class Workspace extends GitSide {
     const half = Math.ceil(taken.length / 2), halves = () => [taken.slice(0, half), taken.slice(half)]
     const own = new Set(taken.map(x => x.gap.check_cmd))
     // Every accepted check runs again too, so finishing one gap can't quietly break another.
-    for (const cmd of [...own, ...this.map.acceptedChecks(goalId).filter(c => !own.has(c))]) {
-      const r = await runCheck(cmd, check, CHECK_TIMEOUT_MS)
-      if (r.ok) continue
+    const r = await firstFailure([...own], check) ?? await firstFailure(this.map.acceptedChecks(goalId).filter(c => !own.has(c)), check)
+    if (r) {
+      const cmd = r.cmd
       if (taken.length === 1) {
         try { taken[0].ok(this.failed(taken[0].attemptId, `Check failed: ${cmd}\n${r.output}`)) } catch (e) { taken[0].bad(e) }
         return { published: false, again: [] }

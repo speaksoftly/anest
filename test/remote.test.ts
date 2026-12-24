@@ -28,7 +28,7 @@ async function twoComputers(way: Way, gaps: any[]) {
   const host = setup(gaps)
   const bare = mkdtempSync(join(tmpdir(), 'shared-'))
   git(bare, 'init', '-q', '--bare')
-  const open = async (port = 0) => way === 'http' ? hostHttp(host.ws, port) : { ...hostGit(host.ws, bare, { pollMs: 30, unreadMs: 2000 }), address: `git+${bare}` }
+  const open = async (port = 0) => way === 'http' ? hostHttp(host.ws, port) : hostGit(host.ws, bare, { pollMs: 30, unreadMs: 2000 })
   const server = await open()
   const quick = { pollMs: 30, waitMs: 20_000 }
   const joinAs = async (name: string) => {
@@ -149,5 +149,17 @@ test('nothing of a stopped host or a revoked computer stays in the mailbox, and 
   assert.match(mail(), /reply\/gone/)
   ws.map.revoke('gone')
   await other.close()
+  assert.equal(mail(), '')
+})
+test('two maps can use one repository without touching each other\'s messages', async () => {
+  const one = await twoComputers('git', [{ key: 'a', check: 'true' }]), two = setup([{ key: 'b', check: 'true' }])
+  await one.far.map.goal(one.goal)
+  const mail = () => git(one.bare, 'for-each-ref')
+  assert.match(mail(), /reply\/desk/)
+  const other = hostGit(two.ws, one.bare, { pollMs: 30, unreadMs: 1 })
+  await other.close()
+  assert.match(mail(), /reply\/desk/, 'the reply of the first map is still there')
+  assert.equal((await one.far.map.goal(one.goal)).id, one.goal)
+  await one.server.close()
   assert.equal(mail(), '')
 })

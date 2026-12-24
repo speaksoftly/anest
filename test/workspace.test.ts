@@ -345,3 +345,12 @@ test('work that only clashed with a failed result is still accepted', async () =
   assert.deepEqual(results.map(r => r.result), ['accepted', 'failed', 'accepted'])
   assert.equal(show('shared'), 'good')
 })
+test('checks that get in each other\'s way side by side are not blamed on the work', async () => {
+  // Both use the same folder, like two tests that share a port.
+  const busy = (n: string) => `mkdir lock && sleep 0.2 && rmdir lock && test -f ${n}`
+  const { ws, goal } = setup(['a', 'b', 'c'].map(key => ({ key, check: busy(key) })))
+  const claims = ['a', 'b', 'c'].map(() => ws.next(goal, 'x')!)
+  for (const c of claims) writeFileSync(join(c.dir, c.gap.key), '')
+  const r = await Promise.all(claims.map(c => ws.submit(c.attempt.id)))
+  assert.deepEqual(r.map(x => x.result), ['accepted', 'accepted', 'accepted'])
+})
