@@ -25,7 +25,36 @@ Changed on 24 December 2026, before any run counted:
 - The first real run (calc, hierarchy) does not count. Its agents were started in the wrong folder, and OpenCode waited
   in silence at the usage limit. Both were faults in Anest, fixed before the next run.
 
-No run has counted yet. Until there are results, nothing here shows that the goal
-map is better than the other two ways.
+## First result: small tasks, 24 December 2026
 
-These tasks are small. They say little about work with hundreds of gaps.
+18 runs with `claude@sonnet` on Windows, all of them counted. Every run is in `results/small-claude-sonnet.jsonl`.
+
+| | hidden tests | finished | seconds | tokens |
+|---|---|---|---|---|
+| one agent | 100% | 6/6 | 50 | 37,325 |
+| manager and three workers | 100% | 6/6 | 65 | 132,564 |
+| goal map, three agents | 100% | 6/6 | 63 | 109,240 |
+
+**The goal map did not win.** By the rule above it had to be faster than the better of the other two. On work this small
+one agent was faster and used about a third of the tokens. The map used about 18% fewer tokens than the manager, in all
+six pairs, and was not clearly faster. All three got everything right, so these tasks say nothing about quality.
+
+What changed because of it: planning now gives a small goal to a single agent, and only splits work into pieces that are
+each worth an agent of their own.
+
+## Second experiment: one large task
+
+`node bench/compare.ts claude@sonnet large.jsonl 3 30 large 5`
+
+Fixed before its first run:
+
+- One task, `large/toolkit`: ten modules that don't need each other, and a command built on four of them. It is there to
+  see if working side by side pays off when the work allows it, so it was **chosen to suit several agents**. It says
+  nothing about work that is hard to split, and the split is given: planning is not measured.
+- One agent, a manager with five workers, and five agents around the goal map. Three runs each, 30 minutes at most.
+- 75 hidden tests, `claude@sonnet` for everything, and otherwise the rules of the first experiment.
+- The same rule decides: hidden tests at least as good as both others, within 5 points, and faster than the better of
+  them. Then the map stays the default for goals that are split. If one agent wins again, one agent becomes the default
+  for goals like this too. Tokens are published next to the time, whatever they are.
+
+No run of the second experiment has counted yet.

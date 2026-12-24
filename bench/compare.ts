@@ -1,8 +1,9 @@
-// The same work done three ways with the same model: one agent, a manager with three workers, and
-// three agents around the goal map. Agents see the visible tests. The score comes from hidden tests
+// The same work done three ways with the same model: one agent, a manager with workers, and as many
+// agents around the goal map. Agents see the visible tests. The score comes from hidden tests
 // of the same written behaviour, run on the result afterwards.
-// usage: node bench/compare.ts <agent> [results.jsonl] [runs per combination] [minutes per run]
+// usage: node bench/compare.ts <agent> [results.jsonl] [runs per combination] [minutes per run] [tasks] [workers]
 //        <agent> is one agent as in "anest run", or "simulate" to try the experiment without a model
+//        [tasks] is "tasks" (small, the default) or "large", [workers] is 3 unless given
 // Finished runs are read back from the results file, so it can be stopped and started again.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -12,9 +13,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Executor } from '../src/runner.ts'
 import type { NewGap } from '../src/map.ts'
 
-const [agent, file = 'compare.jsonl', runs = '2', minutes = '20'] = process.argv.slice(2)
-if (!agent) { console.error('usage: node bench/compare.ts <agent> [results.jsonl] [runs] [minutes]'); process.exit(2) }
-const TASKS = fileURLToPath(new URL('./tasks/', import.meta.url)), WORKERS = 3
+const [agent, file = 'compare.jsonl', runs = '2', minutes = '20', set = 'tasks', workers = '3'] = process.argv.slice(2)
+if (!agent || !['tasks', 'large'].includes(set) || !(Number(workers) > 0)) { console.error('usage: node bench/compare.ts <agent> [results.jsonl] [runs] [minutes] [tasks|large] [workers]'); process.exit(2) }
+const TASKS = fileURLToPath(new URL(`./${set}/`, import.meta.url)), WORKERS = Number(workers)
+// Windows needs a shell for some agents, and Node warns about that on every start.
+process.noDeprecation = true
 // Agents are told where Anest is. They get a copy without this folder, so the hidden tests are not next to it.
 const app = mkdtempSync(join(tmpdir(), 'anest-app-'))
 cpSync(fileURLToPath(new URL('../src/', import.meta.url)), join(app, 'src'), { recursive: true })
