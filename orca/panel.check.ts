@@ -4,6 +4,7 @@ import type { State } from './protocol'
 
 const goal = (o: Partial<GoalView>): GoalView => ({ id: 'goal_1', title: 'A website for my bakery', tokens: 184_000, branch: 'anest/goal_1/result', problem: '', fleets: [], questions: [], paused: [],
   results: [{ model: 'claude', accepted: 3, rejected: 1 }, { model: 'codex', accepted: 2, rejected: 0 }],
+  decided: [{ id: 2, text: 'payment: on pickup, no card payments online', source: 'f-1 (claude)', gap: 'Cake orders' }, { id: 1, text: 'photos: WebP, at most 1600 px wide', source: 'f-3 (codex)', gap: 'Photo gallery' }],
   recent: [{ at: 0, type: 'attempt.accepted', gap: 'Home page', agent: 'f-1' }],
   summary: { total: 9, done: 5, human: 1, ready: 0, working: 2, waiting: 1, owed: 0 },
   gaps: [{ key: 'o', title: 'Cake orders', state: 'human', failures: 0 }, { key: 'a', title: 'Opening hours', state: 'working', failures: 0 }, { key: 'c', title: 'Photo gallery', state: 'working', failures: 1 }, { key: 'b', title: 'Order emails', state: 'waiting', failures: 0 }], ...o })

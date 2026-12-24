@@ -47,6 +47,8 @@ git init -b main && git add -A && git commit -m start
 /path/to/anest/bin/anest ui                 # progress, and questions only you can answer
 ```
 
+`anest report <goal>` tells you what to know about a result: the choices agents made for you, what they left open, and what changed.
+
 Any other command-line agent that reads its task from standard input can join too. Name it in `.anest/agents.json`,
 for example `{"mine": ["my-agent", "--some-option"]}`, and use it like the others: `claude:1,mine:2`. `anest trial claude mine` checks that the two really share memory.
 

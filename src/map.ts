@@ -910,6 +910,16 @@ export class GoalMap {
     }
   }
 
+  /** Choices agents settled for everybody, newest first: the ones the owner may want to change. */
+  decided(goalId: string, limit = 200): Memory[] {
+    return this.all(`${GoalMap.MEMORY} WHERE m.goal_id=? AND m.kind='decision' AND m.replaced_by IS NULL ORDER BY m.id DESC LIMIT ?`, goalId, limit) as Memory[]
+  }
+  /** The last handoff about each finished gap, newest first. */
+  handedOver(goalId: string, limit = 200): Memory[] {
+    return this.all(`${GoalMap.MEMORY} WHERE m.id IN (SELECT max(id) FROM memory WHERE goal_id=? AND kind='handoff' AND replaced_by IS NULL GROUP BY gap_id)
+      AND g.status='done' ORDER BY m.id DESC LIMIT ?`, goalId, limit) as Memory[]
+  }
+
   summary(goalId: string): Summary {
     const n = this.get(`SELECT count(*) total, sum(status='done') done, sum(status='human') human,
       sum(status='open' AND blockers=0 AND active=0) ready, sum(status='open' AND active>0) working,

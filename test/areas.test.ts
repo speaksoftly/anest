@@ -70,10 +70,13 @@ test('areas share decisions and what matters everywhere, but keep the rest to th
   ws.map.remember(two.attempt.id, 'the port is 81', { everywhere: true, replaces: id })
   assert.throws(() => ws.map.remember(two.attempt.id, 'x', { replaces: 999 }), /No current memory/)
   assert.deepEqual(ws.map.recall(two.goal.id, 'port').map(m => m.text), ['the port is 81']); assert.equal(ws.map.recall('', 'only here').length, 1)
+  ws.map.handoff(two.attempt.id, 'all there')
   void ws.giveUp(one.attempt.id)
   const next = ws.next(goal, 'p')!; assert.deepEqual(next.memory.map(m => m.text).sort(), ['color: red', 'the port is 81'])
   const ask = ws.map.ask(next.attempt.id, 'why?'); assert.equal(ws.map.questions(goal)[0].id, ask); assert.equal(ws.map.overview(goal).summary.human, 1)
   ws.map.answer(ask, 'because'); assert.equal(ws.map.questions(goal).length, 0)
+  assert.deepEqual(ws.map.decided(goal).map(d => d.text), ['color: red']); assert.equal(ws.map.handedOver(goal).length, 0)
+  ws.map.accept(two.attempt.id, '', () => true); assert.deepEqual(ws.map.handedOver(goal).map(h => h.text), ['all there'])
 })
 test('a goal on several maps can go on after it is done, with changed tests', async () => {
   const { ws, goal, show } = setup([make('a', [], { region: 'one' }), make('b', [], { region: 'two' })], { maps: 2 })
