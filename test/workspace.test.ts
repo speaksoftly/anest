@@ -175,3 +175,13 @@ test('a planned goal is refused when a check already passes or cannot run', asyn
   assert.equal(git(root, 'show', `${ws.resultBranch(id)}:spec`), 'yes')
   assert.equal(git(root, 'worktree', 'list').split('\n').length, 1)
 })
+test('a goal starts from the branch the owner is looking at, and says when changes are not committed', async () => {
+  const { ws, root } = setup([{ key: 'z', check: 'true' }]), side = join(root, '.anest', 'side')
+  git(root, 'worktree', 'add', '-q', '-b', 'feature', side)
+  writeFileSync(join(side, 'new'), 'x'); git(side, 'add', '-A'); git(side, 'commit', '-qm', 'feature')
+  const plan = () => ws.plan({ title: 'p', gaps: [{ key: 'a', title: 'a', check: 'test -f a' }] }, { from: side })
+  const one = await plan()
+  assert.equal(git(root, 'show', `${ws.resultBranch(one.id)}:new`), 'x'); assert.equal(one.unsaved, false)
+  writeFileSync(join(side, 'new'), 'y')
+  assert.equal((await plan()).unsaved, true)
+})

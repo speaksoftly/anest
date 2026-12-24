@@ -217,6 +217,11 @@ export class GoalMap {
     return ids
   }
 
+  setBudget(goalId: string, tokens: number) {
+    this.goal(goalId)
+    if (!Number.isSafeInteger(tokens) || tokens < 0) throw new MapError('bad_budget', 'Give a whole number of tokens')
+    this.run('UPDATE goals SET token_budget=? WHERE id=?', tokens, goalId)
+  }
   /** Put a goal away. Its result and memory stay. */
   archive(goalId: string) {
     this.goal(goalId)

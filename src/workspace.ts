@@ -212,16 +212,18 @@ export class Workspace extends GitSide {
   /**
    * Add a goal written by a planner, or continue the one it names, after trying every check. A check
    * that passes before any work, or can't run at all, would tell nobody when the gap is done.
+   * A new goal starts at the commit checked out in from, which can be another worktree of the project.
    */
-  async plan({ files = [], goal: existing, ...plan }: NewGoal & { files?: GoalFile[]; goal?: string }, anyway = false): Promise<{ id: string; reopened: number }> {
+  async plan({ files = [], goal: existing, ...plan }: NewGoal & { files?: GoalFile[]; goal?: string }, o: { anyway?: boolean; from?: string } = {}): Promise<{ id: string; reopened: number; unsaved: boolean }> {
     const paths = this.planFiles(files), gaps = Array.isArray(plan.gaps) ? plan.gaps : []
-    const base = existing ? this.sha(this.resultBranch(this.map.goal(existing).id)) : 'HEAD'
+    const base = existing ? this.sha(this.resultBranch(this.map.goal(existing).id)) : this.git(o.from ?? this.root, 'rev-parse', 'HEAD')
+    const unsaved = !existing && !!this.git(o.from ?? this.root, 'status', '--porcelain')
     const goalSetup = { setup: existing ? this.map.goal(existing).setup : typeof plan.setup === 'string' ? plan.setup.trim() : null } as Goal
     const made = await this.copy(existing || 'plan', base, async dir => {
       this.addFiles(dir, files)
       const commit = this.head(dir), failed = await this.install(goalSetup, dir)
       if (failed) throw new MapError('bad_setup', `The project's dependencies can't be installed, so no check could be trusted. Nothing was added.\n${failed.cmd}\n${failed.output.trim().slice(-1500)}`)
-      if (!anyway) {
+      if (!o.anyway) {
         const bad: string[] = []
         await sideBySide(gaps.filter(g => g?.check), async g => {
           const r = await runCheck(g.check, dir, PROVE_TIMEOUT_MS)
@@ -243,7 +245,7 @@ export class Workspace extends GitSide {
       return { id: existing, reopened: broken.length }
     })
     this.tidy('plan')
-    return made
+    return { ...made, unsaved }
   }
 
   private planFiles(files: GoalFile[]): string[] {

@@ -325,6 +325,7 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
         // Only work in progress can open up new gaps, so with none there is nothing to wait for.
         const paused = (await ws.map.pausedUntil(goalId, executor.name)) > 0
         const waitsForOwner = !!opt.waitForOwner && s.human > 0
+        if (outOfBudget && s.done < s.total && !errors.some(e => /token budget/.test(e))) errors.push(`The token budget of ${goal.token_budget} is used up. Raise it with: anest budget ${goalId} <tokens>`)
         if (outOfBudget || (!s.working && !(s.owed && sweepFailed < 3) && !(paused && s.ready) && !waitsForOwner)) return
         if (!s.working && !s.owed && waitsForOwner && !told) { told = true; log('Waiting for your answer. Agents go on as soon as you give it.') }
         await sleep(opt.idleMs ?? 1000)

@@ -89,7 +89,7 @@ test('a goal can go on after it is done, and finished work opens again when its 
   assert.equal((await runFleet(ws, id, [writer], { idleMs: 5 })).done, 2)
   ws.map.archive(id)
   const r = await ws.plan({ goal: id, title: '', files: [{ path: 'spec', content: 'two' }], gaps: [{ key: 'c', title: 'c', check: 'test -f c', needs: ['a'] }] })
-  assert.deepEqual(r, { id, reopened: 1 })
+  assert.deepEqual(r, { id, reopened: 1, unsaved: false })
   assert.ok(ws.map.goals().some(g => g.id === id), 'it is back on the list')
   const s = ws.map.summary(id)
   assert.deepEqual([s.total, s.done, s.ready, s.waiting], [3, 1, 1, 1])
@@ -156,4 +156,13 @@ test('an agent that hangs is ended', async () => {
   const code = `import { ClaudeCodeExecutor } from ${JSON.stringify(new URL('../src/runner.ts', import.meta.url).href)}
 await new ClaudeCodeExecutor(${JSON.stringify(cli.command)}).run('x', ${JSON.stringify(cli.dir)}).catch(e => console.log(e.message))`
   assert.match(execFileSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, ANEST_SILENT_MINUTES: '0.01' } }), /No sign of life/)
+})
+test('a fleet that stops because its budget is spent says so', async () => {
+  const { ws, goal } = setup(['a', 'b'].map(key => ({ key, check: 'true' })))
+  ws.map.setBudget(goal, 10)
+  const e: Executor = { name: 'e', route: '', async run() { return { text: '', tokens: 10 } } }
+  const r = await runFleet(ws, goal, [e], { idleMs: 5 })
+  assert.equal(r.done, 1); assert.match(r.errors[0], /budget of 10 is used up/)
+  ws.map.setBudget(goal, 0)
+  assert.equal((await runFleet(ws, goal, [e], { idleMs: 5 })).done, 2)
 })

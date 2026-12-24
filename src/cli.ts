@@ -20,6 +20,7 @@ For you:
   anest goal <plan.json>            add a goal: {title, protect:[], files:[{path,content}], tokenBudget, setup, gaps:[{key,title,spec,check,needs}]}
                                     with goal:<id> it continues that goal; checks that already pass are refused unless you add --anyway
   anest results [goal]              how each model did: finished, failed its check, gave up, minutes per piece
+  anest budget <goal> <tokens>      stop claiming after this many tokens; 0 for no limit
   anest archive <goal>              put a goal away; its result and memory stay
   anest status [goal]               progress and questions waiting for you
   anest ui [port]                   open a local page with progress and questions
@@ -74,7 +75,8 @@ async function main() {
     case 'goal': {
       let plan: any
       try { plan = JSON.parse(readText(need(0, 'plan file'))) } catch (e: any) { throw new MapError('bad_plan', `Can't read the plan: ${e.message}`) }
-      const { id, reopened } = await ws.plan(plan, a.includes('--anyway'))
+      const { id, reopened, unsaved } = await ws.plan(plan, { anyway: a.includes('--anyway'), from: process.cwd() })
+      if (unsaved) console.error('Agents start from your last commit. Changes you have not committed are not included.')
       if (reopened) console.error(`${reopened} finished checks no longer pass, so their gaps are open again.`)
       return print(id)
     }
@@ -149,6 +151,11 @@ async function main() {
     case 'results': {
       const list = map.results(a[0] ? map.goal(a[0]).id : '')
       return print(list.map(r => `${r.model}: ${r.accepted} finished${r.minutes ? ` (${r.minutes} minutes each)` : ''}, ${r.rejected} failed their check, ${r.unfinished} gave up`).join('\n') || 'No results yet.')
+    }
+    case 'budget': {
+      const n = Number(need(1, 'number of tokens').replace(/[_,]/g, ''))
+      map.setBudget(need(0, 'goal'), n)
+      return print(n ? `Agents stop taking new work at ${n} tokens.` : 'No limit.')
     }
     case 'archive': map.archive(need(0, 'goal')); return print('Put away. Its result and memory stay.')
     case 'answer': map.answer(need(0, 'question id'), a.slice(1).join(' ') || need(1, 'answer')); return print('Answered')

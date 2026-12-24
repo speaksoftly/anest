@@ -152,7 +152,7 @@ export class McpSession {
       case 'add_goal': {
         if (ws instanceof JoinedWorkspace) throw new MapError('host_only', 'Add goals on the computer that hosts this map')
         const { title, gaps, protect, files, goal, setup } = a
-        const work = ws.plan({ title, gaps, protect, files, goal, setup }).then(({ id, reopened }) => `${goal ? 'Continued' : 'Added'} ${id} with ${gaps.length} gaps${reopened ? `. ${reopened} finished gaps are open again, because their check changed` : ''}. Tell the owner it is ready to start.`)
+        const work = ws.plan({ title, gaps, protect, files, goal, setup }, { from: this.cwd }).then(({ id, reopened, unsaved }) => `${goal ? 'Continued' : 'Added'} ${id} with ${gaps.length} gaps${reopened ? `. ${reopened} finished gaps are open again, because their check changed` : ''}. ${unsaved ? 'Agents start from the last commit, without the uncommitted changes. ' : ''}Tell the owner it is ready to start.`)
         const first = await this.inTime(work)
         if (first !== null) return first
         this.planning = 'A goal is still being checked.'
