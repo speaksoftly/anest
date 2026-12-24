@@ -19,12 +19,13 @@ Fixed before the first real run:
 
 Changed on 24 December 2026, before any run counted:
 
-- One run per combination, nine in all, instead of two. The free model's allowance ran out after about three hours.
-  With one run each, the result can point out problems but can't prove that one way is better.
+- The model is Claude Code with `claude@sonnet` for all runs, managers included, instead of a free model whose allowance
+  ran out after three hours. That makes the two runs per combination possible that were planned first, 18 in all.
+- A run also doesn't count when agents pause to leave the last 10% of the plan to the owner.
 - The first real run (calc, hierarchy) does not count. Its agents were started in the wrong folder, and OpenCode waited
   in silence at the usage limit. Both were faults in Anest, fixed before the next run.
 
-No run has counted yet, because the free allowance is used up. Until there are results, nothing here shows that the goal
+No run has counted yet. Until there are results, nothing here shows that the goal
 map is better than the other two ways.
 
 These tasks are small. They say little about work with hundreds of gaps.

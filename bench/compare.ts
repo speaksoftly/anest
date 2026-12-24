@@ -19,6 +19,8 @@ const TASKS = fileURLToPath(new URL('./tasks/', import.meta.url)), WORKERS = 3
 const app = mkdtempSync(join(tmpdir(), 'anest-app-'))
 cpSync(fileURLToPath(new URL('../src/', import.meta.url)), join(app, 'src'), { recursive: true })
 cpSync(fileURLToPath(new URL('../package.json', import.meta.url)), join(app, 'package.json'))
+// The owner's own wishes for every project would make the results hard to repeat.
+process.env.ANEST_HOME = join(app, 'home')
 process.on('exit', () => { try { rmSync(app, { recursive: true, force: true }) } catch {} })
 const load = (f: string) => import(pathToFileURL(join(app, 'src', f)).href)
 const { Workspace } = await load('workspace.ts') as typeof import('../src/workspace.ts')
@@ -105,7 +107,7 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
     }
     const goal = ws.addGoal({ title: t.title, protect: ['tests'], strategy: way === 'hierarchy' ? 'hierarchy' : 'map', gaps })
     const r = await runFleet(ws, goal, Array.from({ length: way === 'single' ? 1 : WORKERS }, () => executor(task)),
-      { stop: stop.signal, log: l => { lines.push(l); if (/reached its usage limit/.test(l)) limited(l); console.log(`    ${l}`) } })
+      { stop: stop.signal, log: l => { lines.push(l); if (/reached its usage limit|the rest is left for you/.test(l)) limited(l); console.log(`    ${l}`) } })
     const seconds = Math.round((Date.now() - start) / 1000), s = ws.map.summary(goal)
     const complete = s.done === s.total, all = [...errors, ...r.errors]
     let points = score(root, ws.resultBranch(goal), task)
