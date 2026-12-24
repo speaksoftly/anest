@@ -101,11 +101,40 @@ test('a shared choice is settled once', () => {
   assert.deepEqual(map.decide(x.attempt.id, 'db', 'sqlite'), { value: 'sqlite', mine: true })
   assert.deepEqual(map.decide(y.attempt.id, 'db', 'postgres'), { value: 'sqlite', mine: false })
 })
-test('facts stay in their region unless shared with everyone', () => {
+const texts = (c: any) => c.memory.map((m: any) => m.text)
+test('facts stay in their region unless shared, but search finds them all', () => {
   const { map, goal } = setup([{ key: 'a', region: 'ui' }, { key: 'b', region: 'api' }])
   const x = map.claim(goal, 'x')!
-  map.addFact(x.attempt.id, 'local'); map.addFact(x.attempt.id, 'global', true)
-  assert.deepEqual(map.claim(goal, 'y')!.facts, ['global'])
+  map.remember(x.attempt.id, 'Local detail'); map.remember(x.attempt.id, 'global', { everywhere: true })
+  assert.deepEqual(texts(map.claim(goal, 'y')), ['global'])
+  assert.equal(map.recall(goal, 'DETAIL local')[0].text, 'Local detail')
+  assert.equal(map.recall(goal, '100% _').length, 0)
+})
+test('a gap sees what was recorded on the gaps it builds on, even across regions', () => {
+  const { map, goal } = setup([{ key: 'a', region: 'api' }, { key: 'b', region: 'ui', needs: ['a'] }])
+  const x = map.claim(goal, 'x', '', 'claude')!
+  map.remember(x.attempt.id, 'dates are UTC'); map.accept(x.attempt.id, '', yes)
+  const [m] = map.claim(goal, 'y', '', 'codex')!.memory
+  assert.equal(m.text, 'dates are UTC'); assert.equal(m.source, 'x (claude)')
+})
+test('the latest handoff and dead ends reach the next agent on the gap', () => {
+  const { map, goal, tick } = setup([{ key: 'a' }])
+  const x = map.claim(goal, 'x', '', 'claude')!
+  map.handoff(x.attempt.id, 'old'); map.handoff(x.attempt.id, 'half done'); map.remember(x.attempt.id, 'regex fails', { kind: 'dead-end' })
+  tick(LIMITS.leaseMs + 1)
+  const y = map.claim(goal, 'y', '', 'codex')!
+  assert.deepEqual(y.previous, { id: x.attempt.id, source: 'x (claude)' })
+  assert.deepEqual(texts(y), ['half done', 'regex fails'])
+  assert.throws(() => map.handoff(x.attempt.id, 'late'), code('claim_lost'))
+})
+test('a wrong fact can be corrected, a decision cannot be overwritten', () => {
+  const { map, goal } = setup([{ key: 'a' }, { key: 'b' }])
+  const x = map.claim(goal, 'x')!
+  const id = map.remember(x.attempt.id, 'port 80'); map.remember(x.attempt.id, 'port 81', { replaces: id })
+  map.decide(x.attempt.id, 'db', 'sqlite')
+  assert.deepEqual(texts(map.claim(goal, 'y')), ['port 81', 'db: sqlite'])
+  assert.throws(() => map.remember(x.attempt.id, 'z', { replaces: id }), code('not_found'))
+  assert.throws(() => map.remember(x.attempt.id, 'z', { replaces: map.recall(goal, 'sqlite')[0].id }), code('decided'))
 })
 test('a spent budget stops new claims', () => {
   const { map, goal } = setup([{ key: 'a' }], { tokenBudget: 100 })

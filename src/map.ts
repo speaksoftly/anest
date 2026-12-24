@@ -15,18 +15,28 @@ export interface Gap {
   active: number; failures: number; tries: number; depth: number; assignee: string | null
 }
 export interface Attempt {
-  id: string; gap_id: string; agent: string; role: string; status: AttemptStatus
+  id: string; gap_id: string; agent: string; role: string; model: string; status: AttemptStatus
   lease_until: number; submissions: number; note: string
 }
 export interface Goal {
   id: string; title: string; strategy: Strategy; protect: string[]; token_budget: number
-  tokens_used: number; max_gaps: number; paused_until: number
+  tokens_used: number; max_gaps: number
 }
 export interface NewGap {
   key: string; title: string; spec?: string; check: string; needs?: string[]
   region?: string; priority?: number; parallel?: number; assignee?: string
 }
-export interface Claim { attempt: Attempt; gap: Gap; goal: Goal; facts: string[]; history: string[] }
+/**
+ * Shared memory. Agents of any vendor read and write the same plain records, so work moves between
+ * models without copying a conversation: a fact, a dead end, a settled decision, or a handoff.
+ */
+export type MemoryKind = 'fact' | 'dead-end' | 'decision' | 'handoff'
+export interface Memory { id: number; kind: MemoryKind; text: string; source: string; attempt_id: string; gap: string }
+export interface Claim {
+  attempt: Attempt; gap: Gap; goal: Goal; memory: Memory[]; history: string[]
+  /** The newest unfinished attempt at this gap, whose files and handoff the next agent can build on. */
+  previous: { id: string; source: string } | null
+}
 
 export class MapError extends Error {
   code: string
@@ -49,7 +59,7 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS goals(
   id TEXT PRIMARY KEY, title TEXT NOT NULL, strategy TEXT NOT NULL, protect TEXT NOT NULL,
   token_budget INTEGER NOT NULL, tokens_used INTEGER NOT NULL DEFAULT 0, max_gaps INTEGER NOT NULL,
-  paused_until INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+  created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS gaps(
   id TEXT PRIMARY KEY, goal_id TEXT NOT NULL REFERENCES goals(id), key TEXT NOT NULL,
   title TEXT NOT NULL, spec TEXT NOT NULL, check_cmd TEXT NOT NULL, region TEXT NOT NULL,
@@ -65,17 +75,22 @@ CREATE TABLE IF NOT EXISTS needs(
 CREATE INDEX IF NOT EXISTS needs_rev ON needs(needs_id);
 CREATE TABLE IF NOT EXISTS attempts(
   id TEXT PRIMARY KEY, gap_id TEXT NOT NULL REFERENCES gaps(id), agent TEXT NOT NULL,
-  role TEXT NOT NULL, status TEXT NOT NULL, lease_until INTEGER NOT NULL,
+  role TEXT NOT NULL, model TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, lease_until INTEGER NOT NULL,
   submissions INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', started_at INTEGER NOT NULL,
   ended_at INTEGER);
 CREATE INDEX IF NOT EXISTS attempts_lease ON attempts(lease_until) WHERE status='active';
 CREATE INDEX IF NOT EXISTS attempts_gap ON attempts(gap_id);
-CREATE TABLE IF NOT EXISTS facts(
-  id INTEGER PRIMARY KEY, goal_id TEXT NOT NULL, region TEXT NOT NULL, text TEXT NOT NULL,
-  attempt_id TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS memory(
+  id INTEGER PRIMARY KEY, goal_id TEXT NOT NULL, region TEXT NOT NULL, gap_id TEXT NOT NULL,
+  kind TEXT NOT NULL, text TEXT NOT NULL, attempt_id TEXT NOT NULL, source TEXT NOT NULL,
+  replaced_by INTEGER, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS memory_region ON memory(goal_id, region, id) WHERE replaced_by IS NULL;
+CREATE INDEX IF NOT EXISTS memory_gap ON memory(gap_id, id);
 CREATE TABLE IF NOT EXISTS decisions(
   goal_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, by_attempt TEXT NOT NULL,
   PRIMARY KEY(goal_id, key));
+CREATE TABLE IF NOT EXISTS pauses(
+  goal_id TEXT NOT NULL, model TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY(goal_id, model));
 CREATE TABLE IF NOT EXISTS questions(
   id TEXT PRIMARY KEY, goal_id TEXT NOT NULL, gap_id TEXT NOT NULL, text TEXT NOT NULL,
   answer TEXT, asked_at INTEGER NOT NULL);
@@ -193,12 +208,12 @@ export class GoalMap {
   // ---- claiming -------------------------------------------------------------------------
 
   /** Take the most pressing gap this agent may work on, or null when there is none right now. */
-  claim(goalId: string, agent: string, role = ''): Claim | null {
+  claim(goalId: string, agent: string, role = '', model = ''): Claim | null {
     return this.tx(() => {
       this.reap()
       const goal = this.goal(goalId)
       if (goal.token_budget > 0 && goal.tokens_used >= goal.token_budget) return null
-      if (goal.paused_until > this.now()) return null
+      if (this.pausedUntil(goalId, model)) return null
       const row = this.get(`SELECT * FROM gaps g WHERE goal_id=? AND status='open' AND blockers=0
           AND active<parallel
           AND (?='map' OR assignee=?)
@@ -206,14 +221,14 @@ export class GoalMap {
         ORDER BY rank DESC LIMIT 1`, goalId, goal.strategy, agent, agent)
       if (!row) return null
       const id = newId('try')
-      this.run(`INSERT INTO attempts(id,gap_id,agent,role,status,lease_until,started_at) VALUES(?,?,?,?,'active',?,?)`,
-        id, row.id, agent, role, this.now() + LIMITS.leaseMs, this.now())
+      this.run(`INSERT INTO attempts(id,gap_id,agent,role,model,status,lease_until,started_at) VALUES(?,?,?,?,?,'active',?,?)`,
+        id, row.id, agent, role, model, this.now() + LIMITS.leaseMs, this.now())
       this.run('UPDATE gaps SET active=active+1, tries=tries+1 WHERE id=?', row.id)
       this.log('gap.claimed', { goal: goalId, gap: row.id, attempt: id }, agent)
       return {
         attempt: this.attempt(id), gap: this.gap(row.id), goal,
-        facts: this.all('SELECT text FROM facts WHERE goal_id=? AND region IN (?,?) ORDER BY id DESC LIMIT 30',
-          goalId, row.region, 'all').map(r => r.text).reverse(),
+        memory: this.relevant(goalId, row),
+        previous: this.previous(row.id),
         history: [
           ...this.all(`SELECT note FROM attempts WHERE gap_id=? AND status IN ('rejected','released','split') AND note<>'' ORDER BY rowid DESC LIMIT 5`, row.id).map(r => r.note),
           ...this.all('SELECT text,answer FROM questions WHERE gap_id=? AND answer IS NOT NULL', row.id)
@@ -221,6 +236,43 @@ export class GoalMap {
         ],
       }
     })
+  }
+
+  private static MEMORY = `SELECT m.id, m.kind, m.text, m.source, m.attempt_id, g.title gap
+    FROM memory m JOIN gaps g ON g.id=m.gap_id`
+
+  /** Everything recorded on this gap and on what it builds on, then the newest from its region. */
+  private relevant(goalId: string, gap: Gap): Memory[] {
+    const near = this.all(`${GoalMap.MEMORY} WHERE m.replaced_by IS NULL AND
+      (m.gap_id=?1 OR m.gap_id IN (SELECT needs_id FROM needs WHERE gap_id=?1)) ORDER BY m.id DESC LIMIT 30`, gap.id)
+    const decided = this.all(`${GoalMap.MEMORY} WHERE m.goal_id=? AND m.replaced_by IS NULL AND m.kind='decision' ORDER BY m.id DESC LIMIT 30`, goalId)
+    const region = this.all(`${GoalMap.MEMORY} WHERE m.goal_id=? AND m.replaced_by IS NULL AND m.kind<>'handoff'
+      AND m.region IN (?,'all') ORDER BY m.id DESC LIMIT 30`, goalId, gap.region)
+    return [...new Map([...near, ...decided, ...region].map(m => [m.id, m])).values()].sort((a, b) => a.id - b.id)
+  }
+
+  private previous(gapId: string) {
+    const a = this.get(`SELECT id, agent, model FROM attempts WHERE gap_id=? AND status IN ('released','expired','rejected')
+      ORDER BY ended_at DESC, rowid DESC LIMIT 1`, gapId)
+    return a ? { id: a.id as string, source: GoalMap.source(a) } : null
+  }
+  private static source(a: { agent: string; model: string }) { return a.model ? `${a.agent} (${a.model})` : a.agent }
+
+  private write(attempt: Attempt, gap: Gap, kind: MemoryKind, text: string, region: string): number {
+    if (!text.trim()) throw new MapError('empty', 'There is nothing to remember')
+    if (text.length > 4000) throw new MapError('too_long', 'Keep a memory under 4000 characters, and point to files for the rest')
+    const r = this.run('INSERT INTO memory(goal_id,region,gap_id,kind,text,attempt_id,source,at) VALUES(?,?,?,?,?,?,?,?)',
+      gap.goal_id, region, gap.id, kind, text, attempt.id, GoalMap.source(attempt), this.now())
+    this.log('memory.added', { goal: gap.goal_id, gap: gap.id, attempt: attempt.id }, `${kind}: ${text}`)
+    return Number(r.lastInsertRowid)
+  }
+
+  /** Find memories from any region or gap. All words must appear. */
+  recall(goalId: string, query: string, limit = 20): Memory[] {
+    const words = query.split(/\s+/).filter(Boolean)
+    return this.all(`${GoalMap.MEMORY} WHERE m.goal_id=? AND m.replaced_by IS NULL
+      ${words.map(() => `AND instr(lower(m.text||' '||g.title), lower(?))>0`).join(' ')} ORDER BY m.id DESC LIMIT ?`,
+      goalId, ...words, limit)
   }
 
   /** Free every claim whose lease ran out, so a crashed agent never blocks a gap. */
@@ -319,24 +371,37 @@ export class GoalMap {
     })
   }
 
-  addFact(attemptId: string, text: string, everywhere = false) {
+  /** Record something for others. replaces corrects an earlier memory that turned out wrong. */
+  remember(attemptId: string, text: string, o: { kind?: 'fact' | 'dead-end'; everywhere?: boolean; replaces?: number } = {}): number {
+    return this.tx(() => {
+      const { attempt, gap } = this.live(attemptId)
+      if (o.replaces !== undefined) {
+        const old = this.get('SELECT kind FROM memory WHERE id=? AND goal_id=? AND replaced_by IS NULL', o.replaces, gap.goal_id)
+        if (!old) throw new MapError('not_found', `No current memory ${o.replaces}`)
+        if (old.kind === 'decision') throw new MapError('decided', 'A decision is shared by everyone and stays as it is. Ask the owner to change it.')
+      }
+      const id = this.write(attempt, gap, o.kind ?? 'fact', text, o.everywhere ? 'all' : gap.region)
+      if (o.replaces !== undefined) this.run('UPDATE memory SET replaced_by=? WHERE id=?', id, o.replaces)
+      return id
+    })
+  }
+
+  /** Where this attempt stands: done, next, open risks. Only the latest one per attempt counts. */
+  handoff(attemptId: string, text: string) {
     this.tx(() => {
-      const { gap } = this.live(attemptId)
-      this.run('INSERT INTO facts(goal_id,region,text,attempt_id,at) VALUES(?,?,?,?,?)',
-        gap.goal_id, everywhere ? 'all' : gap.region, text, attemptId, this.now())
-      this.log('fact.added', { goal: gap.goal_id, gap: gap.id, attempt: attemptId }, text)
+      const { attempt, gap } = this.live(attemptId)
+      const id = this.write(attempt, gap, 'handoff', text, gap.region)
+      this.run(`UPDATE memory SET replaced_by=? WHERE attempt_id=? AND kind='handoff' AND id<>? AND replaced_by IS NULL`, id, attemptId, id)
     })
   }
 
   /** Settle a shared question once. The first answer stands and later callers get that answer. */
   decide(attemptId: string, key: string, value: string): { value: string; mine: boolean } {
     return this.tx(() => {
-      const { gap } = this.live(attemptId)
+      const { attempt, gap } = this.live(attemptId)
       const r = this.run('INSERT OR IGNORE INTO decisions VALUES(?,?,?,?)', gap.goal_id, key, value, attemptId)
       if (Number(r.changes)) {
-        this.run('INSERT INTO facts(goal_id,region,text,attempt_id,at) VALUES(?,?,?,?,?)',
-          gap.goal_id, 'all', `Decided ${key}: ${value}`, attemptId, this.now())
-        this.log('decision.made', { goal: gap.goal_id, gap: gap.id, attempt: attemptId }, `${key}: ${value}`)
+        this.write(attempt, gap, 'decision', `${key}: ${value}`, 'all')
       }
       const d = this.get('SELECT * FROM decisions WHERE goal_id=? AND key=?', gap.goal_id, key)
       return { value: d.value, mine: d.by_attempt === attemptId }
@@ -385,19 +450,24 @@ export class GoalMap {
 
   addTokens(goalId: string, n: number) { this.run('UPDATE goals SET tokens_used=tokens_used+? WHERE id=?', Math.max(0, Math.round(n)), goalId) }
 
-  /** Hold new claims until a time, for example when the owner's plan limit resets. */
-  pause(goalId: string, until: number, why: string) {
+  /** Hold new claims by one vendor until its plan limit resets. The others carry on. */
+  pause(goalId: string, model: string, until: number, why: string) {
     this.tx(() => {
-      this.run('UPDATE goals SET paused_until=max(paused_until,?) WHERE id=?', until, goalId)
-      this.log('goal.paused', { goal: goalId }, why)
+      this.run(`INSERT INTO pauses VALUES(?,?,?) ON CONFLICT DO UPDATE SET until=max(until,excluded.until)`, goalId, model, until)
+      this.log('goal.paused', { goal: goalId }, `${model}: ${why}`)
     })
+  }
+  /** When this vendor may continue, or 0 when it isn't paused. */
+  pausedUntil(goalId: string, model: string): number {
+    return this.get('SELECT until FROM pauses WHERE goal_id=? AND model=? AND until>?', goalId, model, this.now())?.until ?? 0
   }
 
   /** What the owner's page shows. Finished gaps are only counted, so the page stays small. */
   overview(goalId: string, limit = 200) {
-    const { id, title, tokens_used, token_budget, paused_until } = this.goal(goalId)
+    const { id, title, tokens_used, token_budget } = this.goal(goalId)
     return {
-      id, title, tokens_used, token_budget, paused_until: paused_until > this.now() ? paused_until : 0,
+      id, title, tokens_used, token_budget,
+      paused: this.all('SELECT model, until FROM pauses WHERE goal_id=? AND until>? ORDER BY model', goalId, this.now()),
       summary: this.summary(goalId),
       questions: this.all(`SELECT q.id, q.text, g.title gap FROM questions q JOIN gaps g ON g.id=q.gap_id
         WHERE q.goal_id=? AND q.answer IS NULL ORDER BY q.asked_at LIMIT ?`, goalId, limit),

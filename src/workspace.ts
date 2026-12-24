@@ -44,8 +44,8 @@ export class Workspace {
   startGoal(goalId: string) { this.git(this.root, 'branch', this.resultBranch(goalId), 'HEAD') }
 
   /** Claim a gap and prepare an isolated copy of the current shared result for it. */
-  next(goalId: string, agent: string, role = ''): (Claim & { dir: string }) | null {
-    const claim = this.map.claim(goalId, agent, role)
+  next(goalId: string, agent: string, role = '', model = ''): (Claim & { dir: string; previousBranch: string }) | null {
+    const claim = this.map.claim(goalId, agent, role, model)
     if (!claim) return null
     const dir = this.worktree(claim.attempt.id)
     try {
@@ -54,7 +54,19 @@ export class Workspace {
       this.map.release(claim.attempt.id, 'Could not create a worktree')
       throw e
     }
-    return { ...claim, dir }
+    if (claim.previous) this.save(claim.previous.id)
+    return { ...claim, dir, previousBranch: claim.previous ? this.branch(claim.previous.id) : '' }
+  }
+
+  /** Commit whatever an attempt left behind, so unfinished work reaches the next agent. */
+  private save(attemptId: string, message = 'Unfinished work') {
+    const dir = this.worktree(attemptId)
+    if (!existsSync(dir)) return
+    try {
+      this.git(dir, 'add', '-A')
+      try { this.git(dir, 'diff', '--cached', '--quiet') }
+      catch { this.git(dir, 'commit', '-q', '--no-verify', '-m', `${message}\n\nAnest-Attempt: ${attemptId}`) }
+    } catch { /* Best effort. Accepted work is never affected. */ }
   }
 
   async submit(attemptId: string, note = ''): Promise<SubmitResult> {
@@ -104,8 +116,8 @@ export class Workspace {
     return { result: 'failed', detail, submissionsLeft }
   }
 
-  /** Drop the working copy. The attempt's branch stays, so its work can still be inspected. */
-  cleanup(attemptId: string) { this.removeWorktree(this.worktree(attemptId)) }
+  /** Save unfinished work on the attempt's branch, then drop the working copy. */
+  cleanup(attemptId: string) { this.save(attemptId); this.removeWorktree(this.worktree(attemptId)) }
   private removeWorktree(dir: string) {
     try { this.git(this.root, 'worktree', 'remove', '--force', dir) } catch { rmSync(dir, { recursive: true, force: true }) }
   }
