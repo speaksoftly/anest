@@ -20,7 +20,7 @@ export interface Attempt {
 }
 export interface Goal {
   id: string; title: string; strategy: Strategy; protect: string[]; token_budget: number
-  tokens_used: number; max_gaps: number
+  tokens_used: number; max_gaps: number; paused_until: number
 }
 export interface NewGap {
   key: string; title: string; spec?: string; check: string; needs?: string[]
@@ -49,7 +49,7 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS goals(
   id TEXT PRIMARY KEY, title TEXT NOT NULL, strategy TEXT NOT NULL, protect TEXT NOT NULL,
   token_budget INTEGER NOT NULL, tokens_used INTEGER NOT NULL DEFAULT 0, max_gaps INTEGER NOT NULL,
-  created_at INTEGER NOT NULL);
+  paused_until INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS gaps(
   id TEXT PRIMARY KEY, goal_id TEXT NOT NULL REFERENCES goals(id), key TEXT NOT NULL,
   title TEXT NOT NULL, spec TEXT NOT NULL, check_cmd TEXT NOT NULL, region TEXT NOT NULL,
@@ -198,6 +198,7 @@ export class GoalMap {
       this.reap()
       const goal = this.goal(goalId)
       if (goal.token_budget > 0 && goal.tokens_used >= goal.token_budget) return null
+      if (goal.paused_until > this.now()) return null
       const row = this.get(`SELECT * FROM gaps g WHERE goal_id=? AND status='open' AND blockers=0
           AND active<parallel
           AND (?='map' OR assignee=?)
@@ -383,6 +384,33 @@ export class GoalMap {
   }
 
   addTokens(goalId: string, n: number) { this.run('UPDATE goals SET tokens_used=tokens_used+? WHERE id=?', Math.max(0, Math.round(n)), goalId) }
+
+  /** Hold new claims until a time, for example when the owner's plan limit resets. */
+  pause(goalId: string, until: number, why: string) {
+    this.tx(() => {
+      this.run('UPDATE goals SET paused_until=max(paused_until,?) WHERE id=?', until, goalId)
+      this.log('goal.paused', { goal: goalId }, why)
+    })
+  }
+
+  /** What the owner's page shows. Finished gaps are only counted, so the page stays small. */
+  overview(goalId: string, limit = 200) {
+    const { id, title, tokens_used, token_budget, paused_until } = this.goal(goalId)
+    return {
+      id, title, tokens_used, token_budget, paused_until: paused_until > this.now() ? paused_until : 0,
+      summary: this.summary(goalId),
+      questions: this.all(`SELECT q.id, q.text, g.title gap FROM questions q JOIN gaps g ON g.id=q.gap_id
+        WHERE q.goal_id=? AND q.answer IS NULL ORDER BY q.asked_at LIMIT ?`, goalId, limit),
+      gaps: this.all(`SELECT key, title, failures, parallel, CASE WHEN status='human' THEN 'human'
+          WHEN active>0 THEN 'working' WHEN blockers>0 THEN 'waiting' ELSE 'ready' END state
+        FROM gaps WHERE goal_id=? AND status<>'done'
+        ORDER BY status='human' DESC, active>0 DESC, blockers=0 DESC, rank DESC LIMIT ?`, goalId, limit),
+      recent: this.all(`SELECT e.at, e.type, g.title gap, a.agent FROM events e LEFT JOIN gaps g ON g.id=e.gap_id
+        LEFT JOIN attempts a ON a.id=e.attempt_id WHERE e.goal_id=? AND e.type IN
+        ('attempt.accepted','attempt.rejected','attempt.expired','gap.forked','human.asked','human.answered','goal.paused')
+        ORDER BY e.id DESC LIMIT 12`, goalId),
+    }
+  }
 
   summary(goalId: string) {
     const n = this.get(`SELECT count(*) total, sum(status='done') done, sum(status='human') human,

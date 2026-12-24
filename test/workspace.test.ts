@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdtempSync, writeFileSync, mkdirSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Workspace } from '../src/workspace.ts'
-import { ClaudeCodeExecutor, runFleet } from '../src/runner.ts'
+import { serve } from '../src/server.ts'
+import { ClaudeCodeExecutor, UsageLimitError, runFleet } from '../src/runner.ts'
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim()
 function setup(gaps: any[], extra = {}) {
@@ -95,8 +96,65 @@ test('an agent that cannot run frees its gap and stops instead of looping', asyn
 test('Claude Code output is read for result, usage and errors', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fake-'))
   const bin = (name: string, body: string) => { const p = join(dir, name); writeFileSync(p, `#!/bin/sh\ncat >/dev/null\n${body}\n`); chmodSync(p, 0o755); return p }
-  const good = bin('good', `echo '{"is_error":false,"result":"done","usage":{"input_tokens":2,"output_tokens":3}}'`)
+  const good = bin('good', `echo '{"type":"result","is_error":false,"result":"done","usage":{"input_tokens":2,"output_tokens":3}}'`)
   assert.deepEqual(await new ClaudeCodeExecutor(good).run('hi', dir), { text: 'done', tokens: 5 })
-  const bad = bin('bad', `echo '{"is_error":true,"result":"limit reached"}'`)
-  await assert.rejects(new ClaudeCodeExecutor(bad).run('hi', dir), /limit reached/)
+  const bad = bin('bad', `echo '{"type":"result","is_error":true,"result":"not signed in"}'`)
+  await assert.rejects(new ClaudeCodeExecutor(bad).run('hi', dir), /not signed in/)
+})
+test('a usage limit from Claude Code carries its reset time and session', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fake-')), p = join(dir, 'c')
+  writeFileSync(p, `#!/bin/sh
+cat >/dev/null
+echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":2000}}'
+echo '{"type":"result","is_error":true,"session_id":"s1","result":"You have hit your session limit"}'
+`); chmodSync(p, 0o755)
+  await assert.rejects(new ClaudeCodeExecutor(p).run('hi', dir), (e: any) =>
+    e instanceof UsageLimitError && e.resetsAt === 2_000_000 && e.session === 's1')
+})
+test('hitting the usage limit pauses everyone, keeps the files and resumes', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'grep -q 12 a' }, { key: 'b', check: 'test -f b', needs: ['a'] }])
+  const resumed: any[] = []
+  const out = await runFleet(ws, goal, { name: 'fake', async run(prompt, dir, resume) {
+    if (prompt.includes('gap: a')) { writeFileSync(join(dir, 'a'), '1'); throw new UsageLimitError('limit', { session: 's1' }) }
+    if (resume) { resumed.push(resume); assert.ok(existsSync(join(dir, 'a'))); writeFileSync(join(dir, 'a'), '12') }
+    else writeFileSync(join(dir, 'b'), '')
+    return { text: '', tokens: 1 }
+  } }, { agents: 2, idleMs: 5, limitWaitMs: 100 })
+  assert.equal(out.done, 2); assert.deepEqual(resumed, ['s1']); assert.deepEqual(out.errors, [])
+  assert.equal(ws.map.attempts(ws.map.gaps(goal)[0].id).length, 1)
+})
+test('eight agents finish 24 gaps with shared-file conflicts and lose nothing', async () => {
+  const n = 24
+  const { ws, goal, show } = setup(Array.from({ length: n }, (_, i) => ({ key: `k${i}`, check: `grep -qx k${i} shared` })))
+  let now = 0, peak = 0
+  const out = await runFleet(ws, goal, { name: 'fake', async run(prompt, dir) {
+    peak = Math.max(peak, ++now)
+    await new Promise(r => setTimeout(r, 200))
+    const key = /gap: (k\d+)/.exec(prompt)![1]
+    if (prompt.includes('The shared result moved')) {
+      try { git(dir, 'merge', '-q', ws.resultBranch(goal)) } catch {}
+      const lines = readFileSync(join(dir, 'shared'), 'utf8').split('\n').filter(l => l && !/^[<=>]{7}/.test(l))
+      writeFileSync(join(dir, 'shared'), [...new Set(lines)].join('\n') + '\n')
+    } else writeFileSync(join(dir, 'shared'), `${readFileSync(join(dir, 'shared'), 'utf8')}${key}\n`)
+    now--
+    return { text: '', tokens: 1 }
+  } }, { agents: 8, idleMs: 20 })
+  assert.equal(out.done, n); assert.equal(peak, 8); assert.deepEqual(out.errors, [])
+  assert.equal(new Set(show('shared').split('\n')).size, n + 1)
+})
+test('the page needs its secret, shows questions and takes an answer once', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'true' }])
+  ws.map.ask(ws.next(goal, 'x')!.attempt.id, 'Which name?')
+  const s = await serve(ws.map)
+  try {
+    const headers = { 'x-anest-secret': s.secret }
+    assert.equal((await fetch(`${s.origin}/api/goals`)).status, 403)
+    const [g] = await (await fetch(`${s.origin}/api/goals`, { headers })).json() as any
+    assert.equal(g.questions[0].text, 'Which name?')
+    const answer = (h: any) => fetch(`${s.origin}/api/answer`, { method: 'POST', headers: h, body: JSON.stringify({ id: g.questions[0].id, answer: 'Anest' }) })
+    assert.equal((await answer({})).status, 403)
+    assert.equal((await answer(headers)).status, 200)
+    assert.equal((await answer(headers)).status, 409)
+    assert.match(ws.next(goal, 'x')!.history.join(), /Anest/)
+  } finally { s.close() }
 })

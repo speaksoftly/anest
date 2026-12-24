@@ -5,8 +5,21 @@ import { Workspace } from './workspace.ts'
 
 export interface Executor {
   name: string
-  /** Do the work described in the prompt inside dir. Reject when the agent could not run at all. */
-  run(prompt: string, dir: string): Promise<{ text: string; tokens: number }>
+  /**
+   * Do the work described in the prompt inside dir. Reject when the agent could not run at all,
+   * with a UsageLimitError when it only has to wait. resume continues an interrupted session.
+   */
+  run(prompt: string, dir: string, resume?: string): Promise<{ text: string; tokens: number }>
+}
+
+/** The owner's plan is used up for now. resetsAt is in milliseconds, when it is known. */
+export class UsageLimitError extends Error {
+  resetsAt?: number
+  session?: string
+  tokens: number
+  constructor(message: string, o: { resetsAt?: number; session?: string; tokens?: number } = {}) {
+    super(message); this.resetsAt = o.resetsAt; this.session = o.session; this.tokens = o.tokens ?? 0
+  }
 }
 
 type Next = NonNullable<ReturnType<Workspace['next']>>
@@ -38,19 +51,36 @@ export class ClaudeCodeExecutor implements Executor {
   name = 'claude'
   private command: string
   constructor(command = 'claude') { this.command = command }
-  run(prompt: string, dir: string) {
+  run(prompt: string, dir: string, resume?: string) {
     return new Promise<{ text: string; tokens: number }>((ok, bad) => {
-      const child = spawn(this.command, ['-p', '--output-format', 'json', '--permission-mode', 'acceptEdits',
-        '--allowedTools', 'Bash,Read,Edit,Write,Glob,Grep'], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] })
-      let out = '', err = ''
-      child.stdout.on('data', d => out += d); child.stderr.on('data', d => err += d)
+      const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
+        '--allowedTools', 'Bash,Read,Edit,Write,Glob,Grep', ...(resume ? ['--resume', resume] : [])]
+      const child = spawn(this.command, args, { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] })
+      let rest = '', err = '', result: any, resetsAt: number | undefined
+      const read = (line: string) => {
+        let m: any
+        try { m = JSON.parse(line) } catch { return }
+        if (m.type === 'result') result = m
+        const limit = m.type === 'rate_limit_event' && m.rate_limit_info
+        if (limit?.status === 'rejected' && limit.resetsAt) resetsAt = limit.resetsAt * 1000
+      }
+      child.stdout.setEncoding('utf8').on('data', (d: string) => {
+        const lines = (rest + d).split('\n')
+        rest = lines.pop()!
+        lines.forEach(read)
+      })
+      child.stderr.on('data', d => err = (err + d).slice(-2000))
       child.on('error', bad)
       child.on('close', () => {
-        let r: any
-        try { r = JSON.parse(out) } catch { return bad(new Error(err.slice(-500) || 'Claude Code returned no result')) }
-        if (r.is_error) return bad(new Error(r.result ?? 'Claude Code failed'))
-        const u = r.usage ?? {}
-        ok({ text: r.result ?? '', tokens: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0) })
+        read(rest)
+        if (!result) return bad(new Error(err.trim() || 'Claude Code returned no result'))
+        const u = result.usage ?? {}
+        const tokens = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0)
+        const text = String(result.result ?? '')
+        if (!result.is_error) return ok({ text, tokens })
+        if (result.api_error_status === 429 || /hit your .*limit|usage limit reached/i.test(text))
+          return bad(new UsageLimitError(text, { resetsAt, session: result.session_id, tokens }))
+        bad(new Error(text || 'Claude Code failed'))
       })
       child.stdin.on('error', () => {})
       child.stdin.end(prompt)
@@ -58,11 +88,34 @@ export class ClaudeCodeExecutor implements Executor {
   }
 }
 
-export interface RunOptions { agents: number; idleMs?: number; maxErrors?: number; log?: (line: string) => void }
+export interface RunOptions { agents: number; idleMs?: number; maxErrors?: number; limitWaitMs?: number; log?: (line: string) => void }
 
 export async function runFleet(ws: Workspace, goalId: string, executor: Executor, opt: RunOptions) {
   const log = opt.log ?? (() => {})
   const errors: string[] = []
+  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+  /** Run the agent. When the plan limit is reached, keep the claim and its files, wait, and go on. */
+  const work = async (prompt: string, dir: string) => {
+    let session: string | undefined
+    for (;;) {
+      // Another agent may have hit the limit already; don't spend a request finding that out again.
+      const wait = ws.map.goal(goalId).paused_until - Date.now()
+      if (wait > 0) await sleep(Math.min(wait, 2 ** 31 - 1))
+      try {
+        return await executor.run(session ? 'You were interrupted by a usage limit. Continue where you stopped.' : prompt, dir, session)
+      } catch (e) {
+        if (!(e instanceof UsageLimitError)) throw e
+        ws.map.addTokens(goalId, e.tokens)
+        session = e.session ?? session
+        // Never retry in a tight loop, even if the reported reset time has already passed.
+        const until = Math.max(e.resetsAt ?? 0, Date.now() + (opt.limitWaitMs ?? (e.resetsAt ? 60_000 : 15 * 60_000)))
+        ws.map.pause(goalId, until, e.message)
+        log(`Usage limit reached. Waiting until ${new Date(until).toLocaleString()}`)
+      }
+    }
+  }
+
   const worker = async (agent: string) => {
     let failedInARow = 0
     while (failedInARow < (opt.maxErrors ?? 3)) {
@@ -72,8 +125,9 @@ export async function runFleet(ws: Workspace, goalId: string, executor: Executor
         const goal = ws.map.goal(goalId)
         const outOfBudget = goal.token_budget > 0 && goal.tokens_used >= goal.token_budget
         // Only work in progress can open up new gaps, so with none there is nothing to wait for.
-        if (!s.working || outOfBudget) return
-        await new Promise(r => setTimeout(r, opt.idleMs ?? 1000))
+        const paused = goal.paused_until > Date.now()
+        if (outOfBudget || (!s.working && !(paused && s.ready))) return
+        await sleep(opt.idleMs ?? 1000)
         continue
       }
       const id = c.attempt.id
@@ -82,7 +136,7 @@ export async function runFleet(ws: Workspace, goalId: string, executor: Executor
       try {
         let prompt = brief(c)
         for (;;) {
-          const r = await executor.run(prompt, c.dir)
+          const r = await work(prompt, c.dir)
           ws.map.addTokens(goalId, r.tokens)
           failedInARow = 0
           const s = await ws.submit(id, r.text.slice(0, 1000))

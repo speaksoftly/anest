@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { MapError } from './map.ts'
 import { Workspace, findRoot } from './workspace.ts'
+import { serve } from './server.ts'
 import { ClaudeCodeExecutor, brief, runFleet } from './runner.ts'
 
 const HELP = `anest - agents working around a shared goal map
@@ -8,6 +9,7 @@ const HELP = `anest - agents working around a shared goal map
 For you:
   anest goal <plan.json>            add a goal: {title, protect:[], strategy, tokenBudget, gaps:[{key,title,spec,check,needs}]}
   anest status [goal]               progress and questions waiting for you
+  anest ui [port]                   open a local page with progress and questions
   anest answer <question> <text>    answer a question so agents can continue
   anest run <goal> [agents]         run agents with your own Claude Code (default 2)
   anest assign <goal> <gap> <agent> hierarchy strategy only
@@ -42,6 +44,7 @@ async function main() {
       }
       return
     }
+    case 'ui': return print(`Open ${(await serve(map, Number(a[0] ?? 4870))).url}\nPress Ctrl+C to stop.`)
     case 'answer': map.answer(need(0, 'question id'), a.slice(1).join(' ') || need(1, 'answer')); return print('Answered')
     case 'assign': map.assign(need(0, 'goal'), need(1, 'gap key'), need(2, 'agent')); return print('Assigned')
     case 'run': return print(await runFleet(ws, need(0, 'goal'), new ClaudeCodeExecutor(), { agents: Number(a[1] ?? 2), log: print }))

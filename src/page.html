@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anest</title>
+<style>
+:root{--bg:#f6f7f5;--fg:#1b211d;--soft:#5d6860;--line:#d9dfda;--card:#fff;--go:#1f6b4a;--ask:#9a4b00;--askbg:#fff6ea;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#131714;--fg:#e8ede9;--soft:#9ba79f;--line:#2c342e;--card:#1b201c;--go:#6cc79b;--ask:#f0b06a;--askbg:#2a2117}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:46rem;margin:auto;padding:2rem 1rem 4rem}h1{font-size:1.1rem;margin:0 0 2rem}h2{font-size:1.5rem;line-height:1.3;margin:0 0 .5rem;overflow-wrap:anywhere}h3{font-size:1rem;margin:2rem 0 .5rem}
+section.goal+section.goal{border-top:1px solid var(--line);margin-top:3rem;padding-top:2rem}
+.soft{color:var(--soft)}progress{width:100%;height:.6rem;accent-color:var(--go)}
+.ask{background:var(--askbg);border:1px solid var(--ask);border-radius:.6rem;padding:1rem;margin:1rem 0}.ask p{margin:0 0 .75rem;white-space:pre-wrap;overflow-wrap:anywhere}.ask b{color:var(--ask)}
+textarea{width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:.4rem;padding:.6rem;resize:vertical}
+button{font:inherit;font-weight:600;margin-top:.6rem;padding:.6rem 1.1rem;border:0;border-radius:.4rem;background:var(--fg);color:var(--bg);cursor:pointer}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+ul{list-style:none;margin:0;padding:0}li{display:flex;gap:.75rem;justify-content:space-between;padding:.5rem 0;border-top:1px solid var(--line)}li span:first-child{overflow-wrap:anywhere;min-width:0}li span:last-child{flex:none;color:var(--soft)}li.working span:last-child{color:var(--go)}li.human span:last-child{color:var(--ask)}
+</style></head><body><main><h1>Anest</h1><p id="note" class="soft" role="status"></p><div id="goals"></div></main>
+<script>
+const zh=!/^en/i.test(navigator.language)
+document.documentElement.lang=zh?'zh-CN':'en'
+const T=zh?{none:'还没有目标。用 anest goal <plan.json> 添加一个。',locked:'请用终端里打印的完整地址打开这个页面。',gone:'连不上 Anest，正在重试。',ask:'等你决定',send:'回答',ph:'写下你的决定',failed:'没有提交成功：',progress:s=>`已完成 ${s.done}/${s.total}，进行中 ${s.working}`,tokens:'已用 token：',paused:'额度已用完，将在此时间后继续：',left:'还没完成',recent:'最近进展',done:'目标已完成。',
+state:{human:'等你决定',working:'进行中',waiting:'等待前置',ready:'待认领'},tries:n=>`失败 ${n} 次，`,
+ev:{'attempt.accepted':'通过','attempt.rejected':'未通过','attempt.expired':'认领过期','gap.forked':'改为多路尝试','human.asked':'提出问题','human.answered':'你已回答','goal.paused':'额度用完，暂停'}}
+:{none:'No goals yet. Add one with: anest goal <plan.json>',locked:'Open this page with the full address printed in your terminal.',gone:'Can’t reach Anest. Retrying.',ask:'Needs your decision',send:'Answer',ph:'Write your decision',failed:'Not sent: ',progress:s=>`${s.done} of ${s.total} done, ${s.working} in progress`,tokens:'Tokens used: ',paused:'Usage limit reached. Continues after ',left:'Not done yet',recent:'Recent progress',done:'This goal is complete.',
+state:{human:'Needs you',working:'In progress',waiting:'Waiting',ready:'Ready'},tries:n=>`failed ${n}×, `,
+ev:{'attempt.accepted':'passed','attempt.rejected':'did not pass','attempt.expired':'claim expired','gap.forked':'trying several ways','human.asked':'asked you','human.answered':'you answered','goal.paused':'paused, usage limit'}}
+const secret=location.hash.slice(1),$=id=>document.getElementById(id)
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+const api=(url,body)=>fetch(url,{method:body?'POST':'GET',headers:{'x-anest-secret':secret},body:body&&JSON.stringify(body)})
+const views=new Map()
+function question(q){
+  const box=el('textarea',{rows:2,placeholder:T.ph}),btn=el('button',{textContent:T.send}),err=el('p',{className:'soft'})
+  box.setAttribute('aria-label',q.text);err.setAttribute('role','alert')
+  btn.onclick=async()=>{if(!box.value.trim())return box.focus();btn.disabled=true;err.textContent=''
+    try{const r=await api('/api/answer',{id:q.id,answer:box.value});if(!r.ok)throw Error((await r.json()).error);refresh()}
+    catch(e){err.textContent=T.failed+e.message;btn.disabled=false}}
+  return el('div',{className:'ask'},el('p',{},el('b',{textContent:T.ask+' · '+q.gap})),el('p',{textContent:q.text}),box,btn,err)
+}
+function view(g){
+  let v=views.get(g.id)
+  if(!v){v={asks:new Map(),askBox:el('div'),body:el('div')};v.root=el('section',{className:'goal'},el('h2',{textContent:g.title}),v.askBox,v.body);views.set(g.id,v)}
+  // Keep existing question boxes, so a refresh never wipes a half-written answer.
+  const ids=new Set(g.questions.map(q=>q.id))
+  for(const[id,n]of v.asks)if(!ids.has(id)){n.remove();v.asks.delete(id)}
+  for(const q of g.questions)if(!v.asks.has(q.id)){const n=question(q);v.asks.set(q.id,n);v.askBox.append(n)}
+  const s=g.summary,bar=el('progress',{max:s.total||1,value:s.done});bar.setAttribute('aria-label',T.progress(s))
+  const parts=[el('p',{textContent:s.done===s.total?T.done:T.progress(s)}),bar,el('p',{className:'soft',textContent:T.tokens+g.tokens_used.toLocaleString()+(g.token_budget?' / '+g.token_budget.toLocaleString():'')})]
+  if(g.paused_until)parts.push(el('p',{textContent:T.paused+new Date(g.paused_until).toLocaleString()}))
+  if(g.gaps.length)parts.push(el('h3',{textContent:T.left}),el('ul',{},...g.gaps.map(x=>el('li',{className:x.state},el('span',{textContent:x.title}),el('span',{textContent:(x.failures?T.tries(x.failures):'')+T.state[x.state]})))))
+  if(g.recent.length)parts.push(el('h3',{textContent:T.recent}),el('ul',{},...g.recent.map(e=>el('li',{},el('span',{textContent:e.gap||''}),el('span',{textContent:T.ev[e.type]+' · '+new Date(e.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})})))))
+  v.body.replaceChildren(...parts)
+  return v.root
+}
+async function refresh(){
+  try{const r=await api('/api/goals');if(r.status===403){$('note').textContent=T.locked;return}
+    const goals=await r.json();$('note').textContent=goals.length?'':T.none
+    const n=goals.reduce((n,g)=>n+g.questions.length,0);document.title=(n?`(${n}) `:'')+'Anest'
+    goals.forEach((g,i)=>{const root=view(g);if($('goals').children[i]!==root)$('goals').insertBefore(root,$('goals').children[i]||null)})
+  }catch{$('note').textContent=T.gone}
+}
+refresh();setInterval(()=>{if(!document.hidden)refresh()},2000)
+</script></body></html>

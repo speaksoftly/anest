@@ -16,7 +16,7 @@ cp -r examples/two-agents /tmp/demo && cd /tmp/demo
 git init -b main && git add -A && git commit -m start
 /path/to/anest/bin/anest goal plan.json     # prints the goal id
 /path/to/anest/bin/anest run <goal> 2       # uses the Claude Code you installed and signed in to
-/path/to/anest/bin/anest status
+/path/to/anest/bin/anest ui                 # progress, and questions only you can answer
 ```
 
 The result lands on `anest/<goal>/result`. Your own branches are never changed.
