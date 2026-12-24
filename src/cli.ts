@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { MapError } from './map.ts'
 import { Workspace, findRoot } from './workspace.ts'
 import { serve } from './server.ts'
-import { ClaudeCodeExecutor, brief, runFleet } from './runner.ts'
+import { CLI, ClaudeCodeExecutor, brief, runFleet } from './runner.ts'
 
 const HELP = `anest - agents working around a shared goal map
 
@@ -50,7 +50,7 @@ async function main() {
     case 'run': return print(await runFleet(ws, need(0, 'goal'), new ClaudeCodeExecutor(), { agents: Number(a[1] ?? 2), log: print }))
     case 'next': {
       const c = ws.next(need(0, 'goal'), need(1, 'agent name'))
-      if (c) return print(`Claim: ${c.attempt.id}\n\n${brief(c)}\n\nWhen finished: anest submit ${c.attempt.id} "<what you did>"`)
+      if (c) return print(`Claim: ${c.attempt.id}\n\n${brief(c)}\n\nWhen finished: ${CLI} submit ${c.attempt.id} "<what you did>"`)
       const s = map.summary(a[0])
       return print(s.working ? `Nothing to claim right now: ${s.working} being worked on, ${s.waiting} waiting for them. Try again shortly.`
         : s.done === s.total ? 'The goal is complete. Nothing left to claim.'

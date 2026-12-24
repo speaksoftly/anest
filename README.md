@@ -24,6 +24,9 @@ The result lands on `anest/<goal>/result`. Your own branches are never changed.
 Agents started by `anest run` can run shell commands with your permissions, and so can the checks in a
 plan. A worktree separates their files, but it is not a sandbox. Only run goals you trust.
 
+On Windows, use Git for Windows and run `bin\anest.cmd` instead of `bin/anest`.
+Windows support has not been tested yet.
+
 ## Develop
 
 ```sh

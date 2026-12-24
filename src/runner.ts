@@ -1,5 +1,6 @@
 // Runs a fleet against one goal. Agents pull work; nothing here decides who does what.
 import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { MapError } from './map.ts'
 import { Workspace } from './workspace.ts'
 
@@ -24,7 +25,10 @@ export class UsageLimitError extends Error {
 
 type Next = NonNullable<ReturnType<Workspace['next']>>
 
-export function brief(c: Next, cli = 'anest'): string {
+// Agents get the full command, so nothing has to be on their PATH.
+export const CLI = `node --disable-warning=ExperimentalWarning "${fileURLToPath(new URL('./cli.ts', import.meta.url)).replaceAll('\\', '/')}"`
+
+export function brief(c: Next, cli = CLI): string {
   const id = c.attempt.id
   return [
     `You are one of several agents working on a shared goal: ${c.goal.title}`,
@@ -55,7 +59,10 @@ export class ClaudeCodeExecutor implements Executor {
     return new Promise<{ text: string; tokens: number }>((ok, bad) => {
       const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
         '--allowedTools', 'Bash,Read,Edit,Write,Glob,Grep', ...(resume ? ['--resume', resume] : [])]
-      const child = spawn(this.command, args, { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] })
+      // An npm install of Claude Code on Windows is a .cmd file, which only starts through a shell.
+      // The arguments are fixed words, apart from the session id, which is checked here.
+      if (resume && !/^[\w-]+$/.test(resume)) return bad(new Error('Unexpected session id'))
+      const child = spawn(this.command, args, { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: process.platform === 'win32' })
       let rest = '', err = '', result: any, resetsAt: number | undefined
       const read = (line: string) => {
         let m: any

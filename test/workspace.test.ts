@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Workspace } from '../src/workspace.ts'
 import { serve } from '../src/server.ts'
-import { ClaudeCodeExecutor, UsageLimitError, runFleet } from '../src/runner.ts'
+import { ClaudeCodeExecutor, UsageLimitError, brief, runFleet } from '../src/runner.ts'
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim()
 function setup(gaps: any[], extra = {}) {
@@ -157,4 +157,12 @@ test('the page needs its secret, shows questions and takes an answer once', asyn
     assert.equal((await answer(headers)).status, 409)
     assert.match(ws.next(goal, 'x')!.history.join(), /Anest/)
   } finally { s.close() }
+})
+test('the command in the brief works from inside a claimed directory', () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'true' }])
+  const c = ws.next(goal, 'x')!
+  const line = brief(c).split('\n').find(l => l.includes(' fact '))!.slice(2).replace(/"<.*>"/, '"hello"')
+  execFileSync('/bin/sh', ['-c', line], { cwd: c.dir })
+  ws.map.release(c.attempt.id)
+  assert.deepEqual(ws.next(goal, 'y')!.facts, ['hello'])
 })

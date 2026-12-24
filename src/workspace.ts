@@ -34,7 +34,7 @@ export class Workspace {
   private git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-c', 'user.name=Anest', '-c', 'user.email=anest@localhost',
       '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...args],
-      { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 }).trim()
+      { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, windowsHide: true }).trim()
   }
 
   resultBranch(goalId: string) { return `anest/${goalId}/result` }
@@ -111,16 +111,32 @@ export class Workspace {
   }
 }
 
+const windows = process.platform === 'win32'
+
+/** Checks are written for a POSIX shell. On Windows, Git for Windows brings one along. */
+function shell(): string {
+  if (!windows) return '/bin/sh'
+  // <Git>/mingw64/libexec/git-core -> <Git>/bin/sh.exe
+  const core = execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim()
+  const sh = resolve(core, '..', '..', '..', 'bin', 'sh.exe')
+  if (!existsSync(sh)) throw new MapError('no_shell', `Checks need the shell from Git for Windows, but ${sh} does not exist`)
+  return sh
+}
+
+function killTree(pid: number) {
+  try {
+    if (windows) execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
+    else process.kill(-pid, 'SIGKILL')
+  } catch {}
+}
+
 function runCheck(cmd: string, cwd: string): Promise<{ ok: boolean; output: string }> {
   return new Promise(done => {
-    const child = spawn('/bin/sh', ['-c', cmd], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(shell(), ['-c', cmd], { cwd, detached: !windows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     let output = ''
     const add = (d: Buffer) => { output = (output + d).slice(-3000) }
     child.stdout.on('data', add); child.stderr.on('data', add)
-    const timer = setTimeout(() => {
-      output += '\n(check timed out)'
-      try { process.kill(-child.pid!, 'SIGKILL') } catch {}
-    }, CHECK_TIMEOUT_MS)
+    const timer = setTimeout(() => { output += '\n(check timed out)'; killTree(child.pid!) }, CHECK_TIMEOUT_MS)
     child.on('error', e => { clearTimeout(timer); done({ ok: false, output: String(e) }) })
     child.on('close', code => { clearTimeout(timer); done({ ok: code === 0, output }) })
   })
