@@ -226,7 +226,7 @@ function briefing(ws: Workspace, id: string): string {
   const list = (title: string, items: string[], more = '') => items.length ? `\n## ${title}\n\n${items.map(x => `- ${x.trim().replace(/\n+/g, '\n  ')}`).join('\n')}${more}\n` : ''
   const base = ws.git(ws.root, 'merge-base', 'HEAD', branch), files = ws.git(ws.root, 'diff', '--stat=100', base, branch).split('\n').filter(Boolean).map(l => l.trim())
   const total = files.pop() ?? 'nothing yet'
-  return `# ${goal.title}\n\n${s.done} of ${s.total} pieces done${s.done === s.total ? s.owed ? ', a last full round of checks is due' : ', and every check passes on the result' : ''}. ${goal.tokens_used ? `${goal.tokens_used.toLocaleString('en')} tokens used. ` : ''}\n`
+  return `# ${goal.title}\n\n${s.done} of ${s.total} pieces done${s.done === s.total ? s.owed ? ', a last full round of checks is due' : ', and every check passes on the result' : ''}.${goal.tokens_used ? ` ${goal.tokens_used.toLocaleString('en')} tokens used.` : ''}\n`
     + list('Waiting for you', map.questions(id).map(q => `${q.text}\nAnswer: ${CLI} answer ${q.id} "<text>"`))
     + list('Choices agents made', map.decided(id).map(d => `${d.text} (${d.source}, for "${d.gap}")`))
     + list('Notes left with finished pieces', map.handedOver(id, 30).map(h => `**${h.gap}** (${h.source}): ${h.text}`))
