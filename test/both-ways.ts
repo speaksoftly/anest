@@ -58,12 +58,15 @@ export function bothWays(way: Way) {
   })
   test(`fleets on two computers finish one goal together, through a host restart (${way})`, async () => {
     const { ws, goal, server, far, reopen } = await twoComputers(way, Array.from({ length: 8 }, (_, i) => ({ key: `k${i}`, check: `test -f k${i}` })))
-    const worker = (ms: number): Executor => ({ name: 'fake', route: '', async run(p, dir) { await new Promise(r => setTimeout(r, ms)); writeFileSync(join(dir, /gap: (k\d)/.exec(p)![1]), ''); return { text: '', tokens: 1 } } })
+    const attempts = () => ws.map.gaps(goal).flatMap(g => ws.map.attempts(g.id)), isFar = (a: { agent: string }) => a.agent.startsWith('desk/')
+    const farHasOne = async () => { for (const end = Date.now() + 60_000; Date.now() < end && !attempts().some(isFar);) await new Promise(r => setTimeout(r, 50)) }
+    const worker = (ready: () => Promise<unknown>): Executor => ({ name: 'fake', route: '', async run(p, dir) { await ready(); writeFileSync(join(dir, /gap: (k\d)/.exec(p)![1]), ''); return { text: '', tokens: 1 } } })
     const restart = (async () => { await new Promise(r => setTimeout(r, 400)); await server.close(); await new Promise(r => setTimeout(r, 300)); return reopen() })()
-    const [, there, again] = await Promise.all([runFleet(ws, goal, fleet(2, worker(1500)), { idleMs: 20 }), runFleet(far, goal, fleet(2, worker(50)), { idleMs: 20 }), restart])
+    // The host holds on to its first pieces until the other computer has one, however slow that computer is.
+    const [, there, again] = await Promise.all([runFleet(ws, goal, fleet(2, worker(farHasOne)), { idleMs: 20 }), runFleet(far, goal, fleet(2, worker(() => new Promise(r => setTimeout(r, 50)))), { idleMs: 20 }), restart])
     await again.close()
     assert.deepEqual(there.errors, [])
     assert.equal(there.done, 8)
-    assert.ok(ws.map.gaps(goal).flatMap(g => ws.map.attempts(g.id)).some(a => a.status === 'accepted' && a.agent.startsWith('desk/')))
+    assert.ok(attempts().some(a => a.status === 'accepted' && isFar(a)))
   })
 }
