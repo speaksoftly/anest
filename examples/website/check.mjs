@@ -14,6 +14,7 @@ function page(f) {
   assert.match(h, /<link[^>]+href="style\.css"/); assert.match(h, /<nav[\s>]/); assert.match(h, /<main[\s>]/); assert.match(h, /<footer[\s>]/)
   for (const p of PAGES) assert.ok(h.includes(`href="${p}"`), `${f} doesn't link to ${p}`)
   assert.ok(!/(src|href)="(https?:)?\/\//.test(h.replace(/<a\s[^>]*>/g, '')), `${f} loads something from another site`)
+  assert.ok(!/<script[^>]+type="module"/.test(h), `${f} uses a module script, which doesn't run when the page is opened as a file`)
   for (const i of h.match(/<img[^>]*>/g) ?? []) assert.match(i, /\salt="/, 'An image has no alt')
   assert.ok(!/用户评价|客户评价|行业第一|领先的|数万用户|官方出品/.test(text(h)), `${f} claims something that is not in the facts`)
   return h
@@ -42,7 +43,7 @@ const parts = {
   },
   // The small model behind the demo, without a browser.
   async map() {
-    const { createMap } = await import(new URL('../site/map.js', import.meta.url))
+    const createMap = new Function(read('map.js') + '\nreturn createMap')()
     const m = createMap([{ key: 'a' }, { key: 'b' }, { key: 'c', needs: ['a', 'b'] }])
     assert.equal(m.state('c'), 'waiting'); assert.equal(m.claim('one'), 'a'); assert.equal(m.claim('two'), 'b'); assert.equal(m.claim('three'), null)
     assert.equal(m.state('a'), 'working')
