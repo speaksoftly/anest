@@ -1,0 +1,143 @@
+import {
+  atom, read, set, update, plugin, env, Badge, Button, Callout, Card, Collapsible, EmptyState, Heading, Input, List, ListItem, Progress, Row, Spinner, Stack, Text, Textarea,
+  type PanelContext
+} from 'orca'
+import type { GoalView, MemoryView } from '../src/panel.ts'
+import type { State } from './protocol'
+import { words } from './words'
+
+const state = atom<State | null>(null)
+const error = atom('')
+const busy = atom('')
+const planned = atom(false)
+const goalText = atom('goalText', '', { persist: 'workspace' })
+const agents = atom<string | null>(null)
+const drafts = atom<Record<string, string>>('drafts', {})
+const query = atom('query', '')
+const found = atom<MemoryView[] | null>(null)
+const tell = atom('tell', '')
+
+/** One thing at a time, with what went wrong shown in the panel. */
+async function run(name: string, work: () => Promise<unknown>) {
+  if (read(busy)) return
+  set(busy, name); set(error, '')
+  try { await work() } catch (e: any) { set(error, e?.message ?? String(e)) } finally { set(busy, '') }
+}
+const show = (s: State) => {
+  // A new goal has arrived, so the note about planning it has done its job.
+  const before = read(state)?.project, now = s.project
+  if (before && now && before.root === now.root && now.goals.length > before.goals.length) set(planned, false)
+  if (before?.root !== now?.root) { set(found, null); set(planned, false) }
+  set(state, s)
+}
+
+export function setup(ctx: PanelContext) {
+  ctx.subscriptions.push(plugin.on('state', show))
+  void run('', async () => show(await plugin.request('state', { locale: env.locale })))
+}
+
+const plan = () => run('plan', async () => {
+  await plugin.request('plan', { text: read(goalText) })
+  set(goalText, ''); set(planned, true)
+})
+const search = () => run('search', async () => set(found, await plugin.request('recall', { words: read(query) })))
+const save = () => run('save', async () => { await plugin.request('remember', { text: read(tell) }); set(tell, ''); if (read(found)) set(found, await plugin.request('recall', { words: read(query) })) })
+const reply = (id: string) => run(id, async () => {
+  await plugin.request('answer', { id, text: read(drafts)[id] ?? '' })
+  update(drafts, ({ [id]: _, ...rest }) => rest)
+})
+
+function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
+  const t = words(), s = goal.summary, complete = s.done === s.total
+  const chosen = read(agents) ?? read(state)!.agents
+  return (
+    <Card title={goal.title}>
+      <Stack gap="sm">
+        <Progress label={`${s.done}/${s.total} ${t.done}`} value={s.total ? (100 * s.done) / s.total : 0} />
+        {goal.questions.map((q) => (
+          <Callout key={q.id} tone="warning" title={`${t.needsYou}: ${q.gap}`}>
+            <Stack gap="xs">
+              <Text>{q.text}</Text>
+              <Textarea label={t.answer} labelHidden placeholder={t.answer} rows={2} value={read(drafts)[q.id] ?? ''}
+                onChange={(v) => update(drafts, (d) => ({ ...d, [q.id]: v }))} onSubmit={() => void reply(q.id)} />
+              <Button size="sm" disabled={!read(drafts)[q.id]?.trim() || !!read(busy)} onPress={() => void reply(q.id)}>{t.send}</Button>
+            </Stack>
+          </Callout>
+        ))}
+        {goal.paused.map((p) => (
+          <Text key={p.model} size="sm" tone="warning">{p.model} {t.paused} {new Date(p.until).toLocaleTimeString(env.locale, { hour: '2-digit', minute: '2-digit' })}</Text>
+        ))}
+        {goal.fleets.map((f) => (
+          <Row key={f.name} justify="between">
+            <Text size="sm" truncate>{f.agents}</Text>
+            <Button size="sm" variant="outline" icon="stop" disabled={f.stopping || !!read(busy)}
+              onPress={() => void run(f.name, () => plugin.request('stop', { fleet: f.name }))}>{f.stopping ? t.stopping : t.stop}</Button>
+          </Row>
+        ))}
+        {complete ? <Text size="sm" tone="success">{t.complete}. {t.result} {goal.branch}</Text> : goal.fleets.length ? null : (
+          <Row gap="xs">
+            <Input label={t.agents} labelHidden value={chosen} onChange={(v) => set(agents, v)} />
+            <Button icon="play" disabled={!chosen.trim() || !!read(busy)}
+              onPress={() => void run(goal.id, () => plugin.request('start', { goal: goal.id, agents: chosen }))}>{t.start}</Button>
+          </Row>
+        )}
+        {goal.gaps.length ? (
+          <Collapsible title={`${t.pieces} (${s.total - s.done})`} defaultOpen={open}>
+            <List label={t.pieces}>
+              {goal.gaps.map((g) => (
+                <ListItem key={g.key} title={g.title} description={g.failures ? `${g.failures} ${t.failed}` : undefined}>
+                  <Badge tone={g.state === 'working' ? 'accent' : g.state === 'human' ? 'warning' : 'neutral'}>{t.state[g.state]}</Badge>
+                </ListItem>
+              ))}
+            </List>
+          </Collapsible>
+        ) : null}
+      </Stack>
+    </Card>
+  )
+}
+
+function Memory() {
+  const t = words(), list = read(found)
+  return (
+    <Collapsible title={t.memory}>
+      <Stack gap="sm">
+        <Input label={t.search} labelHidden type="search" placeholder={t.search} value={read(query)} onChange={(v) => set(query, v)} onSubmit={() => void search()} />
+        {list && !list.length ? <Text muted size="sm">{t.nothing}</Text> : null}
+        {list?.length ? (
+          <List label={t.memory}>
+            {list.map((m) => <ListItem key={String(m.id)} title={m.text} description={`${m.source} · ${m.gap === 'the project' ? t.project : m.gap}`} />)}
+          </List>
+        ) : null}
+        <Row gap="xs">
+          <Input label={t.tell} labelHidden placeholder={t.tell} value={read(tell)} onChange={(v) => set(tell, v)} onSubmit={() => void save()} />
+          <Button variant="outline" disabled={!read(tell).trim() || !!read(busy)} onPress={() => void save()}>{t.save}</Button>
+        </Row>
+      </Stack>
+    </Collapsible>
+  )
+}
+
+export default function Panel() {
+  const t = words(), s = read(state)
+  const wrong = read(error) ? <Callout tone="danger" title={read(error)} /> : null
+  if (!s) return wrong ?? <Spinner label="Anest" labelHidden />
+  if (s.problem === 'node') return <EmptyState icon="warning" title={t.node} description={t.nodeHint} />
+  if (s.problem === 'elsewhere') return <EmptyState icon="cloud" title={t.elsewhere} description={t.elsewhereHint} />
+  if (!s.project) return <EmptyState icon="folder" title={t.noProject} description={t.noProjectHint} />
+  if (s.project.joined) return <EmptyState icon="link" title={t.joined} description={t.joinedHint} />
+  const { goals, name } = s.project
+  return (
+    <Stack gap="md">
+      <Heading>{name}</Heading>
+      {wrong}
+      <Stack gap="xs">
+        <Textarea label={t.newGoal} placeholder={t.goalHint} rows={3} value={read(goalText)} onChange={(v) => set(goalText, v)} onSubmit={() => void plan()} />
+        <Button disabled={!read(goalText).trim() || !!read(busy)} onPress={() => void plan()}>{t.plan}</Button>
+        {read(planned) ? <Text size="sm" muted>{t.planned}</Text> : null}
+      </Stack>
+      {goals.length ? goals.map((g, i) => <Goal key={g.id} goal={g} open={i === 0} />) : read(planned) ? null : <EmptyState icon="flag" title={t.noGoals} description={t.noGoalsHint} />}
+      <Memory />
+    </Stack>
+  )
+}

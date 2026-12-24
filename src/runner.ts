@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { killTree } from './process.ts'
 import { MapError, type Goal, type Summary } from './map.ts'
 import type { Next, SubmitResult } from './workspace.ts'
 
@@ -12,9 +13,10 @@ export interface Executor {
   route: string
   /**
    * Do the work described in the prompt inside dir. Reject when the agent could not run at all,
-   * with a UsageLimitError when it only has to wait. resume continues an interrupted session.
+   * with a UsageLimitError when it only has to wait. resume continues an interrupted session, and
+   * stop ends the agent and everything it started.
    */
-  run(prompt: string, dir: string, resume?: string): Promise<{ text: string; tokens: number }>
+  run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<{ text: string; tokens: number }>
 }
 
 /** The model and how hard it should think, when the owner chooses them. */
@@ -85,11 +87,11 @@ export class ClaudeCodeExecutor implements Executor {
   private tune: Tune
   constructor(command = 'claude', tune: Tune = {}) { this.command = command; this.tune = tune }
   get route() { return `${this.command} ${this.tune.model ?? ''} ${process.env.ANTHROPIC_BASE_URL ?? ''} ${process.env.ANTHROPIC_MODEL ?? ''}` }
-  async run(prompt: string, dir: string, resume?: string) {
+  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal) {
     let result: any, resetsAt: number | undefined
     const err = await runJson(this.command, ['-p', '--output-format', 'stream-json', '--verbose',
       '--permission-mode', 'auto', '--permission-prompts', 'none',
-      ...(this.tune.model ? ['--model', this.tune.model] : []), ...(this.tune.effort ? ['--effort', this.tune.effort] : []), ...(resume ? ['--resume', resume] : [])], prompt, dir, m => {
+      ...(this.tune.model ? ['--model', this.tune.model] : []), ...(this.tune.effort ? ['--effort', this.tune.effort] : []), ...(resume ? ['--resume', resume] : [])], prompt, dir, stop, m => {
       if (m.type === 'result') result = m
       const limit = m.type === 'rate_limit_event' && m.rate_limit_info
       if (limit?.status === 'rejected' && limit.resetsAt) resetsAt = limit.resetsAt * 1000
@@ -112,14 +114,14 @@ export class CodexExecutor implements Executor {
   private tune: Tune
   constructor(command = 'codex', tune: Tune = {}) { this.command = command; this.tune = tune }
   get route() { return `${this.command} ${this.tune.model ?? ''} ${process.env.OPENAI_BASE_URL ?? ''}` }
-  async run(prompt: string, dir: string, resume?: string) {
+  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal) {
     let text = '', tokens = 0, session: string | undefined, failure = '', finished = false
     const err = await runJson(this.command, ['exec', '--json', '--approve-for-me',
       // The agent records memory in the map, which is outside its own directory and may be on another computer.
       '--add-dir', resolve(dir, '..', '..'), '-c', 'sandbox_workspace_write.network_access=true',
       // Said every time, because a high default on this computer would quietly use up the owner's plan.
       '-c', `model_reasoning_effort=${this.tune.effort ?? 'medium'}`, ...(this.tune.model ? ['--model', this.tune.model] : []),
-      ...(resume ? ['resume', resume] : []), '-'], prompt, dir, m => {
+      ...(resume ? ['resume', resume] : []), '-'], prompt, dir, stop, m => {
       if (m.type === 'thread.started') session = m.thread_id
       if (m.type === 'item.completed' && m.item?.type === 'agent_message') text = m.item.text ?? ''
       if (m.type === 'turn.completed') {
@@ -146,9 +148,9 @@ export class OpenCodeExecutor implements Executor {
   private effort?: string
   constructor(model: string, command = 'opencode', effort?: string) { this.name = this.model = model; this.command = command; this.effort = effort }
   get route() { return `${this.command} ${this.model}` }
-  async run(prompt: string, dir: string, resume?: string) {
+  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal) {
     let text = '', tokens = 0, session: string | undefined, failure = ''
-    const err = await runJson(this.command, ['run', '--format', 'json', '--model', this.model, ...(this.effort ? ['--variant', this.effort] : []), ...(resume ? ['--session', resume] : [])], prompt, dir, m => {
+    const err = await runJson(this.command, ['run', '--format', 'json', '--model', this.model, ...(this.effort ? ['--variant', this.effort] : []), ...(resume ? ['--session', resume] : [])], prompt, dir, stop, m => {
       session = m.sessionID ?? session
       if (m.type === 'text') text = m.part?.text ?? text
       if (m.type === 'step_finish') tokens += (m.part?.tokens?.input ?? 0) + (m.part?.tokens?.output ?? 0) + (m.part?.tokens?.reasoning ?? 0)
@@ -166,8 +168,8 @@ export class CommandExecutor implements Executor {
   route: string
   private command: string[]
   constructor(name: string, command: string[]) { this.name = name; this.command = command; this.route = `${name} ${command.join(' ')}` }
-  async run(prompt: string, dir: string) {
-    const r = await runText(this.command[0], this.command.slice(1), prompt, dir)
+  async run(prompt: string, dir: string, _resume?: string, stop?: AbortSignal) {
+    const r = await runText(this.command[0], this.command.slice(1), prompt, dir, stop)
     if (r.code !== 0) {
       const why = (r.err || r.out).trim().slice(-500) || `${this.name} exited with ${r.code}`
       throw /usage limit|rate limit|too many requests|429|quota/i.test(why) ? new UsageLimitError(why) : new Error(why)
@@ -177,21 +179,24 @@ export class CommandExecutor implements Executor {
 }
 
 /** Run a command that prints one JSON object per line. Resolves with the end of its error output. */
-async function runJson(command: string, args: string[], input: string, cwd: string, onLine: (m: any) => void): Promise<string> {
+async function runJson(command: string, args: string[], input: string, cwd: string, stop: AbortSignal | undefined, onLine: (m: any) => void): Promise<string> {
   const read = (line: string) => {
     let m: any
     try { m = JSON.parse(line) } catch { return }
     if (m && typeof m === 'object') onLine(m)
   }
-  return (await runText(command, args, input, cwd, read)).err.trim()
+  return (await runText(command, args, input, cwd, stop, read)).err.trim()
 }
 
-function runText(command: string, args: string[], input: string, cwd: string, onLine?: (line: string) => void): Promise<{ code: number | null; out: string; err: string }> {
+function runText(command: string, args: string[], input: string, cwd: string, stop?: AbortSignal, onLine?: (line: string) => void): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((ok, bad) => {
     // An npm install on Windows is a .cmd file, which only starts through a shell.
     if (args.some(a => /["%!^&|<>\r\n]/.test(a))) return bad(new Error('Unexpected character in an argument'))
     const child = spawn(command, process.platform === 'win32' ? args.map(a => /^[\w.=-]+$/.test(a) ? a : `"${a}"`) : args,
-      { cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: process.platform === 'win32' })
+      { cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32', shell: process.platform === 'win32' })
+    const end = () => killTree(child.pid!)
+    if (stop?.aborted) end()
+    stop?.addEventListener('abort', end, { once: true })
     let out = '', err = ''
     child.stdout.setEncoding('utf8').on('data', (d: string) => {
       out += d
@@ -202,7 +207,7 @@ function runText(command: string, args: string[], input: string, cwd: string, on
     })
     child.stderr.on('data', d => err = (err + d).slice(-2000))
     child.on('error', bad)
-    child.on('close', code => { onLine?.(out); ok({ code, out, err }) })
+    child.on('close', code => { stop?.removeEventListener('abort', end); onLine?.(out); ok({ code, out, err }) })
     child.stdin.on('error', () => {})
     child.stdin.end(input)
   })
@@ -221,7 +226,7 @@ export function parseFleet(spec: string, custom: Record<string, string[]> = {}):
     if (!m || (m[3] && !Number(m[3]))) throw bad()
     const [, name, effort, count = '1'] = m
     const own = /^(claude|codex)(?:@([\w./:-]+))?$/.exec(name)
-    const make = Object.hasOwn(custom, name) && !effort ? () => new CommandExecutor(name, custom[name])
+    const make: (() => Executor) | null = Object.hasOwn(custom, name) && !effort ? () => new CommandExecutor(name, custom[name])
       : own?.[1] === 'claude' ? () => new ClaudeCodeExecutor(undefined, { model: own[2], effort })
       : own ? () => new CodexExecutor(undefined, { model: own[2], effort })
       : /^[^/]+\/.+$/.test(name) ? () => new OpenCodeExecutor(name, undefined, effort) : null
@@ -230,7 +235,13 @@ export function parseFleet(spec: string, custom: Record<string, string[]> = {}):
   })
 }
 
-export interface RunOptions { idleMs?: number; maxErrors?: number; limitWaitMs?: number; log?: (line: string) => void }
+export interface RunOptions {
+  /** Tells this fleet's agents apart from those of another fleet on the same goal. */
+  name?: string
+  /** Ends every agent at once, keeps their unfinished files and frees their claims. */
+  stop?: AbortSignal
+  idleMs?: number; maxErrors?: number; limitWaitMs?: number; log?: (line: string) => void
+}
 
 const MAX_ROUNDS = 10
 
@@ -240,7 +251,13 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
   const { blocked } = await ws.map.goal(goalId)
   for (const e of fleet) for (const word of blocked)
     if (e.route.toLowerCase().includes(word)) throw new MapError('blocked', `${e.name} uses "${word}", which you blocked. Nothing was started.`)
-  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+  const stopped = () => opt.stop?.aborted ?? false
+  const sleep = (ms: number) => new Promise<void>(done => {
+    const wake = () => { clearTimeout(timer); opt.stop?.removeEventListener('abort', wake); done() }
+    const timer = setTimeout(wake, ms)
+    if (stopped()) wake()
+    opt.stop?.addEventListener('abort', wake, { once: true })
+  })
 
   /** Run the agent. When the plan limit is reached, keep the claim and its files, wait, and go on. */
   const work = async (executor: Executor, prompt: string, dir: string) => {
@@ -249,10 +266,11 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
       // Another agent may have hit the limit already; don't spend a request finding that out again.
       const wait = (await ws.map.pausedUntil(goalId, executor.name)) - Date.now()
       if (wait > 0) await sleep(Math.min(wait, 2 ** 31 - 1))
+      if (stopped()) throw new Error('Stopped')
       try {
-        return await executor.run(session ? 'You were interrupted by a usage limit. Continue where you stopped.' : prompt, dir, session)
+        return await executor.run(session ? 'You were interrupted by a usage limit. Continue where you stopped.' : prompt, dir, session, opt.stop)
       } catch (e) {
-        if (!(e instanceof UsageLimitError)) throw e
+        if (!(e instanceof UsageLimitError) || stopped()) throw e
         await ws.map.addTokens(goalId, e.tokens)
         session = e.session ?? session
         // Never retry in a tight loop, even if the reported reset time has already passed.
@@ -265,7 +283,7 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
 
   const worker = async (agent: string, executor: Executor) => {
     let failedInARow = 0
-    while (failedInARow < (opt.maxErrors ?? 3)) {
+    while (!stopped() && failedInARow < (opt.maxErrors ?? 3)) {
       const c = await ws.next(goalId, agent, '', executor.name)
       if (!c) {
         const s = await ws.map.summary(goalId)
@@ -286,6 +304,7 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
           if (round >= MAX_ROUNDS) throw new Error('Too many tries without getting through')
           const r = await work(executor, prompt, c.dir)
           await ws.map.addTokens(goalId, r.tokens)
+          if (stopped()) throw new Error('Stopped')
           failedInARow = 0
           const s = await ws.submit(id, r.text.slice(0, 1000))
           log(`${agent} ${c.gap.key}: ${s.result}`)
@@ -293,7 +312,9 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
           prompt = `${brief(c)}\n\nYour last submission did not go through:\n${s.detail}`
         }
       } catch (e: any) {
-        if (!(e instanceof MapError)) {
+        if (stopped()) {
+          try { await ws.map.release(id) } catch {}
+        } else if (!(e instanceof MapError)) {
           failedInARow++
           errors.push(`${agent}: ${e.message}`)
           log(`${agent} could not work on ${c.gap.key}: ${e.message}`)
@@ -303,6 +324,6 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
       } finally { clearInterval(heartbeat) }
     }
   }
-  await Promise.all(fleet.map((executor, i) => worker(`agent-${i + 1}`, executor)))
+  await Promise.all(fleet.map((executor, i) => worker(`${opt.name ?? 'agent'}-${i + 1}`, executor)))
   return { ...(await ws.map.summary(goalId)), errors }
 }

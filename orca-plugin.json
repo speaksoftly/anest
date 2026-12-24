@@ -1,0 +1,33 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "anest",
+  "name": "Anest",
+  "version": "0.1.0",
+  "description": "Give one goal to a self-organising fleet of agents, and let agents of every vendor share one memory.",
+  "engines": { "orca": ">=1.4.276" },
+  "pluginApi": 1,
+  "main": "orca/worker.ts",
+  "contributes": {
+    "panels": [{ "id": "goals", "title": "Anest", "icon": "flag", "entry": "orca/panel.tsx", "ui": "components" }],
+    "commands": [{ "id": "anest.next", "title": "Anest: Show what needs me" }],
+    "statusBarItems": [{ "id": "anest", "text": "Anest", "icon": "flag", "command": "anest.next" }],
+    "events": [{ "on": "workspace.changed" }],
+    "mcpServers": [
+      {
+        "name": "anest",
+        "command": "node",
+        "args": ["--disable-warning=ExperimentalWarning", "-e", "import(require('node:url').pathToFileURL(require('node:path').join(require('node:os').homedir(), '.anest', 'tools.mjs')))"]
+      }
+    ],
+    "settings": [
+      { "key": "agents", "title": "Agents to start", "description": "Such as claude:2 or claude:2,codex+low. The panel remembers what you used last.", "type": "string", "default": "claude:2" },
+      { "key": "planner", "title": "Agent that plans goals", "description": "Turns your sentence into a goal with checks.", "type": "string", "enum": ["claude", "codex", "opencode"], "enumLabels": ["Claude Code", "Codex", "OpenCode"], "default": "claude" }
+    ]
+  },
+  "capabilities": [
+    { "kind": "workspace:read" }, { "kind": "workspace:write" }, { "kind": "terminal:send" }, { "kind": "agent:launch" },
+    { "kind": "notifications:show" }, { "kind": "storage:own" }, { "kind": "settings:own" }
+  ]
+}

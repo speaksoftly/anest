@@ -1,0 +1,85 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { assert, mockHost, mount, mountWorker, test } from 'orca/testing'
+import * as panel from './panel'
+import * as worker from './worker'
+
+const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim()
+const cli = (cwd: string, ...a: string[]) => execFileSync('node', ['--disable-warning=ExperimentalWarning', new URL('../src/cli.ts', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'), ...a], { cwd, encoding: 'utf8' }).trim()
+function project() {
+  const root = mkdtempSync(join(tmpdir(), 'anest-orca-'))
+  git(root, 'init', '-q', '-b', 'main'); writeFileSync(join(root, 'f'), ''); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'init')
+  return root
+}
+function host(path: string, hostId = 'local') {
+  return mockHost({
+    settings: { agents: 'claude:2', planner: 'codex' },
+    results: {
+      'workspace.readContext': { workspaceId: 'w1', branch: 'main', displayName: 'x', terminals: [] },
+      'workspace.list': { workspaces: [{ id: 'w1', kind: 'worktree', name: 'x', path, branch: 'main', hostId }], truncated: false },
+      'terminal.create': { terminalId: 't1' }, 'agent.launch': { terminalId: 't2' }, 'statusBar.update': { ok: true }, 'notifications.show': { delivered: true },
+    },
+  })
+}
+const until = async (what: () => unknown) => { for (let i = 0; i < 200; i++) { if (await what()) return; await new Promise(r => setTimeout(r, 50)) } assert.fail('Nothing happened in time') }
+
+test('from a sentence to a running fleet, a question and an answer', async () => {
+  const root = project(), h = host(root), w = await mountWorker(worker, { host: h })
+  try {
+    assert.deepEqual((await w.request('state', { locale: 'zh-CN' }) as any).project.goals, [])
+    await w.request('plan', { text: 'A landing page' })
+    const [launch] = h.callsOf('agent.launch') as any[]
+    assert.equal(launch.agent, 'codex'); assert.match(launch.prompt, /A landing page/)
+
+    writeFileSync(join(root, '../plan.json'), JSON.stringify({ title: 'Page', gaps: [{ key: 'a', title: 'A', check: 'true' }] }))
+    const goal = cli(root, 'goal', join(root, '../plan.json'))
+    await until(() => w.posts.some((p: any) => JSON.stringify(p).includes(goal)))
+    await assert.rejects(w.request('start', { goal, agents: 'nonsense' }))
+    await w.request('start', { goal, agents: 'claude:3' })
+    assert.match((h.callsOf('terminal.create') as any[])[0].command, new RegExp(`run ${goal} "claude:3"`))
+    assert.equal((await w.request('state', { locale: 'zh-CN' }) as any).agents, 'claude:3')
+
+    const claim = /Claim: (\S+)/.exec(cli(root, 'next', goal, 'x'))![1]
+    cli(root, 'ask', claim, 'Red or blue?')
+    await until(() => h.callsOf('notifications.show').length)
+    assert.equal(h.callsOf('notifications.show').length, 1)
+    assert.match(JSON.stringify(h.callsOf('statusBar.update').at(-1)), /1 个等你决定/)
+    const q = (await w.request('state', { locale: 'zh-CN' }) as any).project.goals[0].questions[0]
+    await w.request('answer', { id: q.id, text: 'Blue' })
+    assert.match(cli(root, 'next', goal, 'y'), /Blue/)
+
+    await w.request('remember', { text: 'We ship on Tuesday' })
+    assert.equal((await w.request('recall', { words: 'tuesday' }) as any)[0].source, 'owner')
+    assert.deepEqual(w.refusals, [])
+  } finally { await w.deactivate() }
+})
+test('agents that Orca starts reach the memory of the folder they are in', async () => {
+  const root = project(), w = await mountWorker(worker, { host: host(root) })
+  try {
+    assert.ok(existsSync(join(homedir(), '.anest', 'tools.mjs')))
+    const { command, args } = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8')).contributes.mcpServers[0]
+    const call = (id: number, name: string, a: object) => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: a } })
+    const out = execFileSync(command, args, { cwd: root, encoding: 'utf8', input: `${call(1, 'remember', { text: 'from Orca' })}\n` })
+    assert.match(out, /Recorded as #1/)
+    assert.equal((await w.request('recall', { words: '' }) as any)[0].text, 'from Orca')
+  } finally { await w.deactivate() }
+})
+test('a workspace on another machine is left alone', async () => {
+  const w = await mountWorker(worker, { host: host(project(), 'ssh:box') })
+  try { assert.equal((await w.request('state', { locale: 'en' }) as any).problem, 'elsewhere') } finally { await w.deactivate() }
+})
+test('the panel plans, starts, and answers', async () => {
+  const goal = { id: 'g', title: 'Page', tokens: 0, branch: 'b', fleets: [], paused: [], questions: [{ id: 'q', gap: 'A', text: 'Red or blue?' }], gaps: [], summary: { total: 1, done: 0, human: 1, ready: 0, working: 0, waiting: 0 } }
+  const sent: any[] = [], note = (name: string) => (input: any) => { sent.push([name, input]); return null }
+  const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: {
+    state: { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, goals: [goal] } },
+    plan: note('plan'), start: note('start'), answer: note('answer') } as any }) })
+  await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: '开始规划' })
+  await view.type({ label: '你的回答' }, '蓝色'); await view.press({ role: 'button', text: '发送' })
+  await view.press({ role: 'button', text: '启动' })
+  assert.deepEqual(sent, [['plan', { text: '做一个网站' }], ['answer', { id: 'q', text: '蓝色' }], ['start', { goal: 'g', agents: 'claude:2' }]])
+  assert.deepEqual(view.errors, []); assert.deepEqual(view.warnings, [])
+  await view.unmount()
+})

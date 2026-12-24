@@ -26,6 +26,9 @@ export interface NewGap {
   key: string; title: string; spec?: string; check: string; needs?: string[]
   region?: string; priority?: number; parallel?: number; assignee?: string
 }
+export interface NewGoal {
+  title: string; gaps: NewGap[]; strategy?: Strategy; protect?: string[]; tokenBudget?: number; maxGaps?: number
+}
 /**
  * Shared memory. Agents of any vendor read and write the same plain records, so work moves between
  * models without copying a conversation: a fact, a dead end, a settled decision, or a handoff.
@@ -37,6 +40,9 @@ export interface Claim {
   /** The newest unfinished attempt at this gap, whose files and handoff the next agent can build on. */
   previous: { id: string; source: string } | null
 }
+
+/** A running group of agents, on the host. */
+export interface Fleet { name: string; goal_id: string; agents: string; stopping: number }
 
 export interface Summary { total: number; done: number; human: number; ready: number; working: number; waiting: number }
 
@@ -53,6 +59,8 @@ export const LIMITS = {
   failuresBeforeHuman: 5,
   triesBeforeHuman: 12,    // counts crashes and expiries too, so a gap can't burn budget forever
   maxDepth: 6,
+  /** A fleet that hasn't been heard from for this long is gone, even if it never said so. */
+  fleetSilentMs: 30_000,
   /** One priority point is worth this much waiting, so an avoided gap always reaches the front. */
   msPerPriority: 60_000,
 }
@@ -99,6 +107,9 @@ CREATE TABLE IF NOT EXISTS computers(name TEXT PRIMARY KEY, secret_hash TEXT NOT
 CREATE TABLE IF NOT EXISTS questions(
   id TEXT PRIMARY KEY, goal_id TEXT NOT NULL, gap_id TEXT NOT NULL, text TEXT NOT NULL,
   answer TEXT, asked_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS fleets(
+  name TEXT PRIMARY KEY, goal_id TEXT NOT NULL, agents TEXT NOT NULL, seen_at INTEGER NOT NULL,
+  stopping INTEGER NOT NULL DEFAULT 0, ended_at INTEGER);
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, at INTEGER NOT NULL, goal_id TEXT, gap_id TEXT, attempt_id TEXT,
   type TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
@@ -142,8 +153,8 @@ export class GoalMap {
 
   // ---- goals and gaps -------------------------------------------------------------------
 
-  addGoal(g: { title: string; gaps: NewGap[]; strategy?: Strategy; protect?: string[]
-    tokenBudget?: number; maxGaps?: number }): string {
+  addGoal(g: NewGoal): string {
+    if (!g.title?.trim() || !Array.isArray(g.gaps) || !g.gaps.length) throw new MapError('bad_goal', 'A goal needs a title and at least one gap')
     return this.tx(() => {
       const id = newId('goal')
       this.run(`INSERT INTO goals(id,title,strategy,protect,token_budget,max_gaps,created_at)
@@ -245,15 +256,15 @@ export class GoalMap {
     })
   }
 
-  private static MEMORY = `SELECT m.id, m.kind, m.text, m.source, m.attempt_id, g.title gap
-    FROM memory m JOIN gaps g ON g.id=m.gap_id`
+  private static MEMORY = `SELECT m.id, m.kind, m.text, m.source, m.attempt_id, coalesce(g.title,'the project') gap
+    FROM memory m LEFT JOIN gaps g ON g.id=m.gap_id`
 
   /** Everything recorded on this gap and on what it builds on, then the newest from its region. */
   private relevant(goalId: string, gap: Gap): Memory[] {
     const near = this.all(`${GoalMap.MEMORY} WHERE m.replaced_by IS NULL AND
       (m.gap_id=?1 OR m.gap_id IN (SELECT needs_id FROM needs WHERE gap_id=?1)) ORDER BY m.id DESC LIMIT 30`, gap.id)
     const decided = this.all(`${GoalMap.MEMORY} WHERE m.goal_id=? AND m.replaced_by IS NULL AND m.kind='decision' ORDER BY m.id DESC LIMIT 30`, goalId)
-    const region = this.all(`${GoalMap.MEMORY} WHERE m.goal_id=? AND m.replaced_by IS NULL AND m.kind<>'handoff'
+    const region = this.all(`${GoalMap.MEMORY} WHERE m.goal_id IN (?,'') AND m.replaced_by IS NULL AND m.kind<>'handoff'
       AND m.region IN (?,'all') ORDER BY m.id DESC LIMIT 30`, goalId, gap.region)
     return [...new Map([...near, ...decided, ...region].map(m => [m.id, m])).values()].sort((a, b) => a.id - b.id)
   }
@@ -266,20 +277,37 @@ export class GoalMap {
   private static source(a: { agent: string; model: string }) { return a.model ? `${a.agent} (${a.model})` : a.agent }
 
   private write(attempt: Attempt, gap: Gap, kind: MemoryKind, text: string, region: string): number {
+    this.log('memory.added', { goal: gap.goal_id, gap: gap.id, attempt: attempt.id }, `${kind}: ${text}`)
+    return this.keep(gap.goal_id, region, gap.id, kind, text, attempt.id, GoalMap.source(attempt))
+  }
+  private keep(goal: string, region: string, gap: string, kind: MemoryKind, text: string, attempt: string, source: string): number {
     if (!text.trim()) throw new MapError('empty', 'There is nothing to remember')
     if (text.length > 4000) throw new MapError('too_long', 'Keep a memory under 4000 characters, and point to files for the rest')
-    const r = this.run('INSERT INTO memory(goal_id,region,gap_id,kind,text,attempt_id,source,at) VALUES(?,?,?,?,?,?,?,?)',
-      gap.goal_id, region, gap.id, kind, text, attempt.id, GoalMap.source(attempt), this.now())
-    this.log('memory.added', { goal: gap.goal_id, gap: gap.id, attempt: attempt.id }, `${kind}: ${text}`)
-    return Number(r.lastInsertRowid)
+    return Number(this.run('INSERT INTO memory(goal_id,region,gap_id,kind,text,attempt_id,source,at) VALUES(?,?,?,?,?,?,?,?)',
+      goal, region, gap, kind, text, attempt, source, this.now()).lastInsertRowid)
   }
 
-  /** Find memories from any region or gap. All words must appear. */
+  /**
+   * Remember something about the project without holding a claim, such as from an agent the owner
+   * talks to directly. Agents working on any goal of this project see it too.
+   */
+  note(source: string, text: string, o: { kind?: 'fact' | 'dead-end' | 'handoff'; replaces?: number } = {}): number {
+    return this.tx(() => {
+      if (!source.trim()) throw new MapError('empty', 'Say who is recording this')
+      if (o.replaces !== undefined && !this.get(`SELECT 1 FROM memory WHERE id=? AND goal_id='' AND replaced_by IS NULL`, o.replaces))
+        throw new MapError('not_found', `No current project note ${o.replaces}`)
+      const id = this.keep('', 'all', '', o.kind ?? 'fact', text, '', source.slice(0, 100))
+      if (o.replaces !== undefined) this.run('UPDATE memory SET replaced_by=? WHERE id=?', id, o.replaces)
+      return id
+    })
+  }
+
+  /** Find memories from any region or gap, and project notes. All words must appear. Without a goal, search them all. */
   recall(goalId: string, query: string, limit = 20): Memory[] {
     const words = query.split(/\s+/).filter(Boolean)
-    return this.all(`${GoalMap.MEMORY} WHERE m.goal_id=? AND m.replaced_by IS NULL
-      ${words.map(() => `AND instr(lower(m.text||' '||g.title), lower(?))>0`).join(' ')} ORDER BY m.id DESC LIMIT ?`,
-      goalId, ...words, limit)
+    return this.all(`${GoalMap.MEMORY} WHERE m.replaced_by IS NULL ${goalId ? `AND m.goal_id IN (?,'')` : ''}
+      ${words.map(() => `AND instr(lower(m.text||' '||m.source||' '||coalesce(g.title,'')), lower(?))>0`).join(' ')} ORDER BY m.id DESC LIMIT ?`,
+      ...(goalId ? [goalId] : []), ...words, limit)
   }
 
   /** Free every claim whose lease ran out, so a crashed agent never blocks a gap. */
@@ -498,6 +526,24 @@ export class GoalMap {
     return this.get('SELECT until FROM pauses WHERE goal_id=? AND model=? AND until>?', goalId, model, this.now())?.until ?? 0
   }
 
+  // ---- running fleets -----------------------------------------------------------------------
+
+  /** Called when a fleet starts and every few seconds after. Returns true when the owner wants it to stop. */
+  fleetSeen(name: string, goalId: string, agents: string): boolean {
+    this.run(`INSERT INTO fleets(name,goal_id,agents,seen_at) VALUES(?,?,?,?)
+      ON CONFLICT DO UPDATE SET seen_at=excluded.seen_at`, name, goalId, agents, this.now())
+    return !!this.get('SELECT stopping FROM fleets WHERE name=?', name).stopping
+  }
+  fleetEnded(name: string) { this.run('UPDATE fleets SET ended_at=? WHERE name=?', this.now(), name) }
+  stopFleet(name: string) {
+    if (!Number(this.run('UPDATE fleets SET stopping=1 WHERE name=? AND ended_at IS NULL', name).changes))
+      throw new MapError('not_found', 'Those agents are not running')
+  }
+  fleets(goalId: string): Fleet[] {
+    return this.all('SELECT name, goal_id, agents, stopping FROM fleets WHERE goal_id=? AND ended_at IS NULL AND seen_at>?',
+      goalId, this.now() - LIMITS.fleetSilentMs)
+  }
+
   /** What the owner's page shows. Finished gaps are only counted, so the page stays small. */
   overview(goalId: string, limit = 200) {
     const { id, title, tokens_used, token_budget } = this.goal(goalId)
@@ -505,6 +551,7 @@ export class GoalMap {
       id, title, tokens_used, token_budget,
       paused: this.all('SELECT model, until FROM pauses WHERE goal_id=? AND until>? ORDER BY model', goalId, this.now()),
       summary: this.summary(goalId),
+      fleets: this.fleets(goalId),
       questions: this.all(`SELECT q.id, q.text, g.title gap FROM questions q JOIN gaps g ON g.id=q.gap_id
         WHERE q.goal_id=? AND q.answer IS NULL ORDER BY q.asked_at LIMIT ?`, goalId, limit),
       gaps: this.all(`SELECT key, title, failures, parallel, CASE WHEN status='human' THEN 'human'

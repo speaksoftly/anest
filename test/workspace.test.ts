@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { execFileSync, execSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Workspace } from '../src/workspace.ts'
 import { GoalMap, LIMITS } from '../src/map.ts'
+import { fakeCli } from './fake.ts'
 import { trial } from '../src/trial.ts'
 import { serve } from '../src/server.ts'
 import { ClaudeCodeExecutor, CodexExecutor, OpenCodeExecutor, UsageLimitError, brief, parseFleet, runFleet, type Executor } from '../src/runner.ts'
@@ -97,21 +98,17 @@ test('an agent that cannot run frees its gap and stops instead of looping', asyn
   assert.equal(out.done, 0); assert.equal(out.ready, 1); assert.equal(out.errors.length, 3)
 })
 test('Claude Code output is read for result, usage and errors', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fake-'))
-  const bin = (name: string, body: string) => { const p = join(dir, name); writeFileSync(p, `#!/bin/sh\ncat >/dev/null\n${body}\n`); chmodSync(p, 0o755); return p }
-  const good = bin('good', `echo '{"type":"result","is_error":false,"result":"done","usage":{"input_tokens":2,"output_tokens":3}}'`)
-  assert.deepEqual(await new ClaudeCodeExecutor(good).run('hi', dir), { text: 'done', tokens: 5 })
-  const bad = bin('bad', `echo '{"type":"result","is_error":true,"result":"not signed in"}'`)
-  await assert.rejects(new ClaudeCodeExecutor(bad).run('hi', dir), /not signed in/)
+  const { dir, command, say } = fakeCli()
+  say({ type: 'result', is_error: false, result: 'done', usage: { input_tokens: 2, output_tokens: 3 } })
+  assert.deepEqual(await new ClaudeCodeExecutor(command).run('hi', dir), { text: 'done', tokens: 5 })
+  say({ type: 'result', is_error: true, result: 'not signed in' })
+  await assert.rejects(new ClaudeCodeExecutor(command).run('hi', dir), /not signed in/)
 })
 test('a usage limit from Claude Code carries its reset time and session', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fake-')), p = join(dir, 'c')
-  writeFileSync(p, `#!/bin/sh
-cat >/dev/null
-echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":2000}}'
-echo '{"type":"result","is_error":true,"session_id":"s1","result":"You have hit your session limit"}'
-`); chmodSync(p, 0o755)
-  await assert.rejects(new ClaudeCodeExecutor(p).run('hi', dir), (e: any) =>
+  const { dir, command, say } = fakeCli()
+  say({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 2000 } },
+    { type: 'result', is_error: true, session_id: 's1', result: 'You have hit your session limit' })
+  await assert.rejects(new ClaudeCodeExecutor(command).run('hi', dir), (e: any) =>
     e instanceof UsageLimitError && e.resetsAt === 2_000_000 && e.session === 's1')
 })
 test('hitting the usage limit pauses everyone, keeps the files and resumes', async () => {
@@ -164,7 +161,7 @@ test('the command in the brief works from inside a claimed directory', () => {
   const { ws, goal } = setup([{ key: 'a', check: 'true' }])
   const c = ws.next(goal, 'x')!
   const line = brief(c).split('\n').find(l => l.includes(' fact '))!.slice(2).replace(/"<.*>"/, '"hello"')
-  execFileSync('/bin/sh', ['-c', line], { cwd: c.dir })
+  execSync(line, { cwd: c.dir })
   ws.map.release(c.attempt.id)
   assert.deepEqual(ws.next(goal, 'y')!.memory.map(m => m.text), ['hello'])
 })
@@ -207,12 +204,12 @@ test('one vendor running out does not stop the others', async () => {
   assert.equal(r.done, 3); assert.ok(codexDone && codexDone < 3000)
 })
 test('Codex output is read for result, usage and limits', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fake-')), p = join(dir, 'c')
-  const say = (...l: string[]) => { writeFileSync(p, `#!/bin/sh\ncat >/dev/null\n${l.map(x => `echo '${x}'`).join('\n')}\n`); chmodSync(p, 0o755) }
-  say('{"type":"thread.started","thread_id":"t1"}', '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}', '{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":4,"output_tokens":3}}')
-  assert.deepEqual(await new CodexExecutor(p).run('x', dir), { text: 'done', tokens: 9 })
-  say('{"type":"thread.started","thread_id":"t1"}', '{"type":"turn.failed","error":{"message":"You have hit your usage limit"}}')
-  await assert.rejects(new CodexExecutor(p).run('x', dir), (e: any) => e instanceof UsageLimitError && e.session === 't1')
+  const { dir, command, say } = fakeCli(), started = { type: 'thread.started', thread_id: 't1' }
+  say(started, { type: 'item.completed', item: { type: 'agent_message', text: 'done' } },
+    { type: 'turn.completed', usage: { input_tokens: 10, cached_input_tokens: 4, output_tokens: 3 } })
+  assert.deepEqual(await new CodexExecutor(command).run('x', dir), { text: 'done', tokens: 9 })
+  say(started, { type: 'turn.failed', error: { message: 'You have hit your usage limit' } })
+  await assert.rejects(new CodexExecutor(command).run('x', dir), (e: any) => e instanceof UsageLimitError && e.session === 't1')
 })
 test('a fleet can mix vendors', () => {
   assert.deepEqual(parseFleet('claude:2,codex').map(e => e.name), ['claude', 'claude', 'codex'])
@@ -221,9 +218,8 @@ test('a fleet can mix vendors', () => {
   for (const bad of ['gpt:1', 'claude:0', 'claude:x', '']) assert.throws(() => parseFleet(bad))
 })
 test('model and effort can be chosen, and Codex never falls back to this computer\'s effort', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fake-')), p = join(dir, 'c')
-  writeFileSync(p, '#!/bin/sh\necho "$@" > args\n'); chmodSync(p, 0o755)
-  const args = async (e: Executor) => { await e.run('x', dir).catch(() => {}); return readFileSync(join(dir, 'args'), 'utf8') }
+  const cli = fakeCli(), p = cli.command
+  const args = async (e: Executor) => { await e.run('x', cli.dir).catch(() => {}); return cli.args() }
   assert.match(await args(new CodexExecutor(p)), /model_reasoning_effort=medium/)
   assert.match(await args(new CodexExecutor(p, { model: 'm.1', effort: 'low' })), /model_reasoning_effort=low --model m\.1/)
   assert.match(await args(new ClaudeCodeExecutor(p, { model: 'opus', effort: 'high' })), /--model opus --effort high/)
@@ -236,17 +232,16 @@ test('a blocked vendor is refused before anything is claimed', async () => {
   assert.equal(ws.map.attempts(ws.map.gaps(goal)[0].id).length, 0)
 })
 test('OpenCode output is read for result, usage and limits, always with a named model', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fake-')), p = join(dir, 'c')
-  const say = (...l: string[]) => { writeFileSync(p, `#!/bin/sh\ncat >/dev/null\necho "$@" > args\n${l.map(x => `echo '${x}'`).join('\n')}\n`); chmodSync(p, 0o755) }
-  say('{"type":"text","sessionID":"s1","part":{"text":"done"}}', '{"type":"step_finish","sessionID":"s1","part":{"tokens":{"input":5,"output":2,"reasoning":1}}}')
-  assert.deepEqual(await new OpenCodeExecutor('v/m', p).run('x', dir), { text: 'done', tokens: 8 })
-  assert.match(readFileSync(join(dir, 'args'), 'utf8'), /--model v\/m/)
-  say('{"type":"error","sessionID":"s1","error":{"name":"APIError","data":{"message":"Rate limit exceeded"}}}')
-  await assert.rejects(new OpenCodeExecutor('v/m', p).run('x', dir), (e: any) => e instanceof UsageLimitError && e.session === 's1')
+  const { dir, command, say, args } = fakeCli(), sessionID = 's1'
+  say({ type: 'text', sessionID, part: { text: 'done' } }, { type: 'step_finish', sessionID, part: { tokens: { input: 5, output: 2, reasoning: 1 } } })
+  assert.deepEqual(await new OpenCodeExecutor('v/m', command).run('x', dir), { text: 'done', tokens: 8 })
+  assert.match(args(), /--model v\/m/)
+  say({ type: 'error', sessionID, error: { name: 'APIError', data: { message: 'Rate limit exceeded' } } })
+  await assert.rejects(new OpenCodeExecutor('v/m', command).run('x', dir), (e: any) => e instanceof UsageLimitError && e.session === 's1')
 })
 test('the shared trial passes good agents and catches one that keeps knowledge to itself', async () => {
   const agent = (name: string, silent = false): Executor => ({ name, route: '', async run(prompt, dir) {
-    const cli = (kind: string, text: string) => execFileSync('/bin/sh', ['-c', `${/- (node .* fact \w+)/.exec(prompt)![1].replace(' fact ', ` ${kind} `)} "${text}"`], { cwd: dir })
+    const cli = (kind: string, text: string) => execSync(`${/- (node .* fact \w+)/.exec(prompt)![1].replace(' fact ', ` ${kind} `)} "${text}"`, { cwd: dir })
     const told = /told the badge code: (\S+)/.exec(prompt)
     if (told) {
       writeFileSync(join(dir, 'badge.json'), '{"name":"Sample Conference"}')
@@ -258,4 +253,38 @@ test('the shared trial passes good agents and catches one that keeps knowledge t
   assert.equal((await trial(agent('a'), agent('b'))).passed, true)
   const r = await trial(agent('a'), agent('b', true))
   assert.deepEqual(r.steps.map(s => s.ok), [true, false]); assert.match(r.steps[1].why, /b did not write the code/)
+})
+test('stopping a fleet ends its agents at once, keeps their files and frees the gaps', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'test -f a' }, { key: 'b', check: 'test -f b' }])
+  // Stands for an agent that started a helper of its own and would work for a long time.
+  const slow = fakeCli(`import { spawn } from 'node:child_process'
+const helper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' })
+writeFileSync('half', 'done'); writeFileSync(at('./pid-' + helper.pid), '')
+setTimeout(() => {}, 60000)`)
+  const stop = new AbortController(), start = Date.now()
+  const running = runFleet(ws, goal, fleet(2, new ClaudeCodeExecutor(slow.command)), { stop: stop.signal, name: 'f1' })
+  const pids = () => readdirSync(slow.dir).filter(f => f.startsWith('pid-')).map(f => Number(f.slice(4)))
+  while (pids().length < 2) await new Promise(r => setTimeout(r, 20))
+  stop.abort()
+  const out = await running
+  assert.ok(Date.now() - start < 20_000); assert.deepEqual(out.errors, []); assert.equal(out.ready, 2)
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+  for (let i = 0; i < 100 && pids().some(alive); i++) await new Promise(r => setTimeout(r, 50))
+  assert.deepEqual(pids().filter(alive), [])
+  const next = ws.next(goal, 'later')!
+  assert.equal(git(ws.root, 'show', `${next.previousBranch}:half`), 'done')
+})
+test('a goal can bring the tests that define done, and agents cannot change them', async () => {
+  const { ws, root } = setup([{ key: 'x', check: 'true' }])
+  const id = ws.addGoal({ title: 'g2', files: [{ path: 'spec/a.txt', content: 'yes' }], gaps: [{ key: 'a', title: 'a', check: 'cmp a spec/a.txt' }] })
+  const c = ws.next(id, 'x')!
+  assert.equal(readFileSync(join(c.dir, 'spec/a.txt'), 'utf8'), 'yes'); assert.equal(existsSync(join(root, 'spec')), false)
+  writeFileSync(join(c.dir, 'a'), 'no'); writeFileSync(join(c.dir, 'spec/a.txt'), 'no')
+  assert.match((await ws.submit(c.attempt.id) as any).detail, /spec\/a\.txt/)
+  writeFileSync(join(c.dir, 'a'), 'yes'); writeFileSync(join(c.dir, 'spec/a.txt'), 'yes')
+  assert.equal((await ws.submit(c.attempt.id)).result, 'accepted')
+  const goals = ws.map.goals().length
+  for (const path of ['../a', '/a', 'C:\\a', '.git/hooks/x', 'a/../../b', '', 'a//b'])
+    assert.throws(() => ws.addGoal({ title: 'bad', files: [{ path, content: '' }], gaps: [{ key: 'a', title: 'a', check: 'true' }] }), /not a file/)
+  assert.equal(ws.map.goals().length, goals)
 })

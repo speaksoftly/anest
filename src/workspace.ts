@@ -1,10 +1,11 @@
 // Git side: every attempt works in its own worktree, and only verified merges reach the shared
 // result branch. The owner's own branches and checkout are never touched.
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { GoalMap, MapError, type Claim } from './map.ts'
+import { GoalMap, MapError, type Claim, type NewGoal } from './map.ts'
+import { runCheck } from './process.ts'
 
 export const CHECK_TIMEOUT_MS = 10 * 60_000
 
@@ -12,6 +13,9 @@ export function findRoot(cwd: string): string {
   const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' }).trim()
   return dirname(common)
 }
+
+/** A file that defines what done means, such as a test. Agents start with it and can't change it. */
+export interface GoalFile { path: string; content: string }
 
 export type Next = Claim & { dir: string; previousBranch: string }
 export type SubmitResult =
@@ -118,7 +122,31 @@ export class Workspace extends GitSide {
     this.map = map ?? new GoalMap(join(this.root, '.anest', 'anest.db'))
   }
 
-  startGoal(goalId: string) { this.git(this.root, 'branch', this.resultBranch(goalId), 'HEAD') }
+  /** Add a goal and the branch its results go to. The owner's current commit is where agents start. */
+  addGoal({ files = [], ...goal }: NewGoal & { files?: GoalFile[] }): string {
+    if (!this.ok(this.root, 'rev-parse', '--verify', '-q', 'HEAD')) throw new MapError('no_commit', 'This project has no commit yet. Make a first commit, then add the goal.')
+    for (const f of files) {
+      const p = typeof f?.path === 'string' && typeof f.content === 'string' ? f.path.replaceAll('\\', '/') : ''
+      if (!p || /^\/|^[a-z]:|(^|\/)\.{0,2}(\/|$)|(^|\/)\.git(\/|$)/i.test(p)) throw new MapError('bad_file', `"${f?.path}" is not a file inside the project`)
+    }
+    const id = this.map.addGoal({ ...goal, protect: [...new Set([...goal.protect ?? [], ...files.map(f => f.path.replaceAll('\\', '/'))])] })
+    this.startGoal(id, files)
+    return id
+  }
+
+  startGoal(goalId: string, files: GoalFile[] = []) {
+    if (!files.length) return void this.git(this.root, 'branch', this.resultBranch(goalId), 'HEAD')
+    const dir = join(this.root, '.anest', 'wt', `start-${goalId}`)
+    this.git(this.root, 'worktree', 'add', '-q', '-b', this.resultBranch(goalId), dir, 'HEAD')
+    try {
+      for (const f of files) {
+        mkdirSync(dirname(join(dir, f.path)), { recursive: true })
+        writeFileSync(join(dir, f.path), f.content)
+      }
+      this.git(dir, 'add', '-f', '--', ...files.map(f => f.path))
+      if (!this.ok(dir, 'diff', '--cached', '--quiet')) this.git(dir, 'commit', '-q', '--no-verify', '-m', 'What this goal must pass')
+    } finally { this.removeWorktree(dir) }
+  }
 
   /** Claim a gap and prepare an isolated copy of the current shared result for it. */
   next(goalId: string, agent: string, role = '', model = ''): Next | null {
@@ -166,7 +194,7 @@ export class Workspace extends GitSide {
         // Re-run every accepted check too, so finishing one gap can't quietly break another.
         const commands = new Set([gap.check_cmd, ...this.map.gaps(goal.id).filter(g => g.status === 'done').map(g => g.check_cmd)])
         for (const cmd of commands) {
-          const r = await runCheck(cmd, check)
+          const r = await runCheck(cmd, check, CHECK_TIMEOUT_MS)
           if (!r.ok) return this.failed(attemptId, `Check failed: ${cmd}\n${r.output}`)
         }
         if (this.map.accept(attemptId, note, () => this.ok(this.root, 'update-ref', result, merged, base)))
@@ -181,35 +209,3 @@ export class Workspace extends GitSide {
     return { result: 'failed', detail, submissionsLeft: this.map.fail(attemptId, detail.slice(0, 4000)) }
   }
 }
-
-const windows = process.platform === 'win32'
-
-/** Checks are written for a POSIX shell. On Windows, Git for Windows brings one along. */
-function shell(): string {
-  if (!windows) return '/bin/sh'
-  // <Git>/mingw64/libexec/git-core -> <Git>/bin/sh.exe
-  const core = execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim()
-  const sh = resolve(core, '..', '..', '..', 'bin', 'sh.exe')
-  if (!existsSync(sh)) throw new MapError('no_shell', `Checks need the shell from Git for Windows, but ${sh} does not exist`)
-  return sh
-}
-
-function killTree(pid: number) {
-  try {
-    if (windows) execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' })
-    else process.kill(-pid, 'SIGKILL')
-  } catch {}
-}
-
-function runCheck(cmd: string, cwd: string): Promise<{ ok: boolean; output: string }> {
-  return new Promise(done => {
-    const child = spawn(shell(), ['-c', cmd], { cwd, detached: !windows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
-    let output = ''
-    const add = (d: Buffer) => { output = (output + d).slice(-3000) }
-    child.stdout.on('data', add); child.stderr.on('data', add)
-    const timer = setTimeout(() => { output += '\n(check timed out)'; killTree(child.pid!) }, CHECK_TIMEOUT_MS)
-    child.on('error', e => { clearTimeout(timer); done({ ok: false, output: String(e) }) })
-    child.on('close', code => { clearTimeout(timer); done({ ok: code === 0, output }) })
-  })
-}
-export { MapError }

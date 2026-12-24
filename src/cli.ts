@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import { MapError } from './map.ts'
 import { Workspace, findRoot } from './workspace.ts'
@@ -8,15 +9,19 @@ import { hostGit, hostHttp } from './hub.ts'
 import { serve } from './server.ts'
 import { CLI, brief, parseFleet, runFleet, type Executor } from './runner.ts'
 import { trial } from './trial.ts'
+import { serveMcp, showMemory } from './mcp.ts'
+import { servePanel } from './panel.ts'
 
 const HELP = `anest - agents working around a shared goal map
 
 For you:
-  anest goal <plan.json>            add a goal: {title, protect:[], strategy, tokenBudget, gaps:[{key,title,spec,check,needs}]}
+  anest goal <plan.json>            add a goal: {title, protect:[], files:[{path,content}], tokenBudget, gaps:[{key,title,spec,check,needs}]}
   anest status [goal]               progress and questions waiting for you
   anest ui [port]                   open a local page with progress and questions
   anest answer <question> <text>    answer a question so agents can continue
   anest run <goal> [fleet]          run agents with your own accounts, e.g. claude:2,codex:1 (default claude:2)
+  anest stop <goal>                 stop its running agents; their unfinished files are kept
+  anest note <text>                 tell every agent of this project something
   anest assign <goal> <gap> <agent> hierarchy strategy only
   anest block <vendor>              never start agents that use this vendor, model or address
   anest trial <agent> <agent>       check that two agents really share memory, using sample data only
@@ -36,7 +41,8 @@ For agents:
   anest renew <claim>
   anest submit <claim> [note]       check the work and merge it if it passes
   anest fact|deadend|handoff|decide|split|ask|release <claim> ...
-  anest recall <goal> [words]       search the shared memory`
+  anest recall <goal> [words]       search the shared memory
+  anest mcp                         the shared memory and map as tools, for any agent that supports MCP`
 
 const [cmd, ...a] = process.argv.slice(2)
 const need = (i: number, what: string) => { if (!a[i]) throw new MapError('usage', `Missing ${what}\n\n${HELP}`); return a[i] }
@@ -49,6 +55,8 @@ async function main() {
     if (!r.passed) process.exitCode = 1
     return
   }
+  if (cmd === 'mcp') return serveMcp(process.cwd(), process.stdin, process.stdout)
+  if (cmd === 'panel') return servePanel(process.stdin, process.stdout)
   if (cmd === 'join') return print(`Joined. The project is in ${await join(need(0, 'invitation address'), need(1, 'new folder'))}`)
   const root = findRoot(process.cwd())
   if (isJoined(root)) return worker(new JoinedWorkspace(root))
@@ -56,9 +64,24 @@ async function main() {
   const map = ws.map
   switch (cmd) {
     case 'goal': {
-      const id = map.addGoal(JSON.parse(readFileSync(need(0, 'plan file'), 'utf8')))
-      ws.startGoal(id)
-      return print(id)
+      let plan: any
+      try { plan = JSON.parse(readFileSync(need(0, 'plan file'), 'utf8')) } catch (e: any) { throw new MapError('bad_plan', `Can't read the plan: ${e.message}`) }
+      return print(ws.addGoal(plan))
+    }
+    case 'run': {
+      const goal = map.goal(need(0, 'goal')).id, name = randomBytes(2).toString('hex')
+      const spec = a[1] ?? 'claude:2', fleet = parseFleet(spec, customAgents(root))
+      return print(await stoppable(stop => {
+        const beat = () => { try { if (map.fleetSeen(name, goal, spec)) stop.abort() } catch { /* The map was busy. Try again next time. */ } }
+        beat()
+        const timer = setInterval(beat, 1000)
+        return runFleet(ws, goal, fleet, { log: print, name, stop: stop.signal }).finally(() => { clearInterval(timer); map.fleetEnded(name) })
+      }))
+    }
+    case 'stop': {
+      const running = map.fleets(need(0, 'goal'))
+      for (const f of running) map.stopFleet(f.name)
+      return print(running.length ? 'Stopping. Unfinished files are kept.' : 'No agents are running on that goal.')
     }
     case 'status': {
       for (const g of a[0] ? [map.goal(a[0])] : map.goals()) {
@@ -112,11 +135,20 @@ async function leave(ws: Workspace | JoinedWorkspace, attemptId: string) {
   if (!resolve(process.cwd()).startsWith(ws.worktree(attemptId))) await ws.cleanup(attemptId)
 }
 
+/** Ctrl+C, closing the terminal and "anest stop" all end the agents properly instead of leaving them behind. */
+async function stoppable<T>(work: (stop: AbortController) => Promise<T>): Promise<T> {
+  const stop = new AbortController()
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(s, () => stop.abort())
+  return work(stop)
+}
+
 /** Commands that work the same on the host and on a joined computer. */
 async function worker(ws: Workspace | JoinedWorkspace) {
   const map = ws.map
   switch (cmd) {
-    case 'run': return print(await runFleet(ws, need(0, 'goal'), parseFleet(a[1] ?? 'claude:2', customAgents(ws.root)), { log: print }))
+    case 'run': return print(await stoppable(stop => runFleet(ws, need(0, 'goal'), parseFleet(a[1] ?? 'claude:2', customAgents(ws.root)),
+      { log: print, stop: stop.signal })))
+    case 'note': return print(`Recorded as #${await map.note('owner', a.join(' ') || need(0, 'text'))}`)
     case 'next': {
       const c = await ws.next(need(0, 'goal'), need(1, 'agent name'), '', a[2] ?? '')
       if (c) return print(`Claim: ${c.attempt.id}\n\n${brief(c)}\n\nWhen finished: ${CLI} submit ${c.attempt.id} "<what you did>"`)
@@ -139,7 +171,7 @@ async function worker(ws: Workspace | JoinedWorkspace) {
       return print(`Recorded as #${id}`)
     }
     case 'handoff': await map.handoff(need(0, 'claim'), need(1, 'text')); return print('Recorded')
-    case 'recall': return print((await map.recall(need(0, 'goal'), a.slice(1).join(' '))).map(m => `#${m.id} ${m.kind}, from ${m.source} on "${m.gap}": ${m.text}`).join('\n') || 'Nothing recorded about that.')
+    case 'recall': return print(showMemory(await map.recall(a[0] ?? '', a.slice(1).join(' '))) || 'Nothing recorded about that.')
     case 'decide': return print(await map.decide(need(0, 'claim'), need(1, 'name'), need(2, 'value')))
     case 'split': await map.split(need(0, 'claim'), JSON.parse(readFileSync(need(1, 'gaps file'), 'utf8'))); await leave(ws, a[0]); return print('Split. Claim the next gap.')
     case 'ask': await map.ask(need(0, 'claim'), need(1, 'question')); await leave(ws, a[0]); return print('Asked. Claim the next gap.')
