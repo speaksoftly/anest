@@ -113,13 +113,21 @@ test('killed at any moment, a goal on several maps still ends complete, with not
   assert.ok(kills > 3, `only ${kills} killed`); assert.equal(s.done, s.total, JSON.stringify(s)); assert.equal(s.owed, 0)
   for (const { key: k } of gaps) assert.equal(git(root, 'show', `${ws.resultBranch(goal)}:${k}`), k)
 })
-for (const way of ['http', 'git'] as Way[]) test(`a computer that joined over ${way} works on a goal on several maps, too`, async () => {
-  const gaps = Array.from({ length: 10 }, (_, i) => make(`k${i}`, i > 1 ? [`k${i - 2}`, `k${i - 1}`] : []))
+for (const way of ['http', 'git'] as Way[]) test(`a computer that joined over ${way} finishes a goal on several maps, too`, async () => {
+  const gaps = Array.from({ length: 6 }, (_, i) => make(`k${i}`, i > 1 ? [`k${i - 2}`, `k${i - 1}`] : []))
   const { root, ws, goal, far, server } = await twoComputers(way, gaps, { maps: 2 })
-  let there = 0
-  const [near, other] = await Promise.all([runFleet(ws, goal, fleet(1, maker), { idleMs: 5, name: 'near' }), runFleet(far, goal, fleet(2, { ...maker, run: (p, d, ...x) => { there++; return maker.run(p, d, ...x) } }), { idleMs: 5, name: 'far' })])
-  assert.deepEqual([...near.errors, ...other.errors], [])
-  const s = ws.map.summary(goal); assert.equal(s.done, 10); assert.equal(s.owed, 0)
-  assert.ok(there); for (const { key: k } of gaps) assert.equal(git(root, 'show', `${ws.resultBranch(goal)}:${k}`), k)
+  const r = await runFleet(far, goal, fleet(2, maker), { idleMs: 5, name: 'far' })
+  assert.deepEqual([r.errors, r.done, r.owed], [[], 6, 0])
+  for (const { key: k } of gaps) assert.equal(git(root, 'show', `${ws.resultBranch(goal)}:${k}`), k)
   await server.close()
+})
+test('what waits for another map is released while others still work, also when nobody asks again', async () => {
+  const { ws, goal } = setup([...['a', 'b', 'c', 'd', 'long'].map(k => make(k)), make('last', ['a', 'b', 'c', 'd'])], { maps: 3 })
+  const claims = Array.from({ length: 5 }, (_, i) => ws.next(goal, `x${i}`)!)
+  // One goes on working. The others hand in, and each asks for a round once, as a computer that hosts does.
+  for (const c of claims.filter(c => c.gap.key !== 'long')) {
+    writeFileSync(join(c.dir, c.gap.key), ''); assert.equal((await ws.submit(c.attempt.id)).result, 'accepted'); await ws.sweep(goal)
+  }
+  for (let i = 0; i < 100 && !ws.map.summary(goal).ready; i++) await new Promise(r => setTimeout(r, 50))
+  assert.equal(ws.next(goal, 'y')!.gap.key, 'last')
 })

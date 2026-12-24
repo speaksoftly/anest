@@ -244,6 +244,8 @@ function arrivals(root: GoalMap, list: Part[], joined = true) {
 
 /** When this process last joined the areas of a goal. */
 const joinedAt = new WeakMap<GoalMap, Map<string, number>>()
+/** Goals this process looks at again soon. */
+const later = new WeakMap<GoalMap, Set<string>>()
 
 /**
  * Bring what the areas finished into the result, and the result into the areas. Each area brings its own
@@ -258,8 +260,17 @@ export async function joinAreas(ws: Workspace, goalId: string): Promise<boolean>
   const now = map.summary(goalId)
   if (!now.owed) return did
   // While everybody is busy, joining now and then is enough, unless a gap waits for what another area finished.
-  const last = joinedAt.get(map)?.get(goalId) ?? 0
-  if (now.working && Date.now() - last < (now.waiting && arrivals(map, areas(), false).length ? 1000 : 10_000)) return did
+  const early = now.working ? (joinedAt.get(map)?.get(goalId) ?? 0) + (now.waiting && arrivals(map, areas(), false).length ? 1000 : 10_000) - Date.now() : 0
+  if (early > 0) {
+    // Nobody may ask again before the next piece is finished, which can take long.
+    if (!later.has(map)) later.set(map, new Set())
+    const due = later.get(map)!
+    if (!due.has(goalId)) {
+      due.add(goalId)
+      setTimeout(() => { due.delete(goalId); void ws.sweep(goalId).catch(() => {}) }, early).unref()
+    }
+    return did
+  }
   if (!hold()) return did
   joinedAt.set(map, new Map(joinedAt.get(map)).set(goalId, Date.now()))
   const keep = setInterval(() => { try { hold() } catch {} }, 20_000)
