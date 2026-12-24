@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, execSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { git, setup, fleet } from './project.ts'
 import { fakeCli } from './fake.ts'
@@ -212,4 +212,22 @@ test('at a usage limit another vendor goes on with the files, and alone the agen
   ws.next = (async (g: string, agent: string, role?: string, model?: string) => { if (model === 'codex' && first) { await started; first = false } return next(g, agent, role, model) }) as any
   const r = await runFleet(ws, goal, [out, other], { idleMs: 5, limitWaitMs: 60_000, log: l => log.push(l) })
   assert.equal(r.done, 1); assert.deepEqual(r.errors, []); assert.ok(log.some(l => /leaves a to another model/.test(l)))
+})
+
+test('the owner can read what agents decided, left open and changed', async () => {
+  const { ws, goal, root } = setup([{ key: 'a', title: 'Prices', check: 'test -f a' }, { key: 'b', title: 'Orders', check: 'test -f b' }])
+  await runFleet(ws, goal, [{ name: 'claude', route: '', async run(p, dir) {
+    const k = /gap: (\w+)/.exec(p)![1] === 'Prices' ? 'a' : 'b', claim = basename(dir)
+    writeFileSync(join(dir, k), '')
+    if (k === 'a') { ws.map.decide(claim, 'currency', 'euro'); ws.map.handoff(claim, 'half done'); ws.map.handoff(claim, 'Prices are\nplaceholders') }
+    return { text: '', tokens: 1200 }
+  } }], { idleMs: 5 })
+  assert.deepEqual(ws.map.decided(goal).map(d => [d.text, d.gap]), [['currency: euro', 'Prices']])
+  assert.deepEqual(new PanelDesk().view({ path: root })!.goals[0].decided.map(d => d.text), ['currency: euro'])
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+  const out = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, 'report', goal], { cwd: root, encoding: 'utf8' })
+  assert.match(out, /^# g\n\n2 of 2 pieces done, and every check passes on the result\. 2,400 tokens used/)
+  assert.match(out, /## Choices agents made\n\n- currency: euro \(.*for "Prices"\)/)
+  assert.match(out, /\*\*Prices\*\* .*: Prices are\n  placeholders/); assert.doesNotMatch(out, /half done|Waiting for you/)
+  assert.match(out, /## What changed: 2 files changed/); assert.match(out, new RegExp(`git merge ${ws.resultBranch(goal)}`))
 })

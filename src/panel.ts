@@ -20,6 +20,8 @@ export interface GoalView {
   tokens: number
   /** How each model did. */
   results: { model: string; accepted: number; rejected: number }[]
+  /** Choices agents made for everybody, newest first. */
+  decided: { id: number; text: string; source: string; gap: string }[]
   /** What happened last, newest first. */
   recent: { at: number; type: string; gap: string; agent: string }[]
   /** Why the last agents stopped, when it was not because they were done. */
@@ -58,6 +60,7 @@ export class PanelDesk {
         questions: o.questions.map(q => ({ id: q.id, text: q.text, gap: q.gap })),
         gaps: o.gaps.map(x => ({ key: x.key, title: x.title, state: x.state, failures: x.failures })),
         results: ws!.map.results(g.id).slice(0, 8).map(r => ({ model: r.model, accepted: r.accepted, rejected: r.rejected })),
+        decided: ws!.map.decided(g.id, 20).map(({ id, text, source, gap }) => ({ id, text, source, gap })),
         recent: o.recent.slice(0, 8).map(e => ({ at: e.at, type: e.type, gap: e.gap ?? '', agent: e.agent ?? '' })),
         paused: o.paused.map(p => ({ model: p.model, until: p.until })),
       }

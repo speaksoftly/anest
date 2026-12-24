@@ -132,6 +132,14 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
             </Stack>
           </Collapsible>
         ) : null}
+        {goal.decided.length ? (
+          <Collapsible title={`${t.decided} (${goal.decided.length})`} defaultOpen={complete}>
+            <Stack gap="xs">
+              {goal.decided.map((d) => <Text key={String(d.id)} size="sm">{d.text}</Text>)}
+              <Text size="sm" muted>{t.decidedHint}</Text>
+            </Stack>
+          </Collapsible>
+        ) : null}
         {goal.recent.length ? (
           <Collapsible title={t.recent}>
             <Stack gap="xs">

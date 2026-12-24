@@ -23,6 +23,7 @@ For you:
   anest goal <plan.json>            add a goal: {title, protect:[], files:[{path,content}], tokenBudget, setup, gaps:[{key,title,spec,check,needs}]}
                                     with goal:<id> it continues that goal; checks that already pass are refused unless you add --anyway
   anest results [goal]              how each model did: finished, failed its check, gave up, minutes per piece
+  anest report <goal>               what you should know: choices agents made, open ends, what changed
   anest budget <goal> <tokens>      stop claiming after this many tokens; 0 for no limit
   anest archive <goal>              put a goal away; its result and memory stay
   anest status [goal]               progress and questions waiting for you
@@ -121,7 +122,7 @@ async function main() {
         return runFleet(ws, goal, fleet, { log: print, waitForOwner: true, name, stop: stop.signal })
           .then(r => { map.fleetEnded(name, r.errors.at(-1)); return r }, e => { map.fleetEnded(name, String(e.message)); throw e })
           .finally(() => clearInterval(timer))
-      }))
+      }), goal)
     }
     case 'stop': {
       const running = map.fleets(need(0, 'goal'))
@@ -174,6 +175,7 @@ async function main() {
       const list = map.results(a[0] ? map.goal(a[0]).id : '')
       return print(list.map(r => `${r.model}: ${r.accepted} finished${r.minutes ? ` (${r.minutes} minutes each)` : ''}, ${r.rejected} failed their check, ${r.unfinished} gave up`).join('\n') || 'No results yet.')
     }
+    case 'report': return print(briefing(ws, map.goal(need(0, 'goal')).id))
     case 'budget': {
       const n = Number(need(1, 'number of tokens').replace(/[_,]/g, ''))
       map.setBudget(need(0, 'goal'), n)
@@ -218,9 +220,24 @@ function showRefused(ws: JoinedWorkspace) {
   for (const r of ws.refused(own)) print(`NOT RECORDED, the host refused an earlier note: ${r.why}\n  Its text: ${r.text}`)
 }
 
+/** What the owner should know about a goal, as Markdown. Taken from the map, so no model can leave something out. */
+function briefing(ws: Workspace, id: string): string {
+  const { map } = ws, goal = map.goal(id), s = map.summary(id), branch = ws.resultBranch(id)
+  const list = (title: string, items: string[], more = '') => items.length ? `\n## ${title}\n\n${items.map(x => `- ${x.trim().replace(/\n+/g, '\n  ')}`).join('\n')}${more}\n` : ''
+  const base = ws.git(ws.root, 'merge-base', 'HEAD', branch), files = ws.git(ws.root, 'diff', '--stat=100', base, branch).split('\n').filter(Boolean).map(l => l.trim())
+  const total = files.pop() ?? 'nothing yet'
+  return `# ${goal.title}\n\n${s.done} of ${s.total} pieces done${s.done === s.total ? s.owed ? ', a last full round of checks is due' : ', and every check passes on the result' : ''}. ${goal.tokens_used ? `${goal.tokens_used.toLocaleString('en')} tokens used. ` : ''}\n`
+    + list('Waiting for you', map.questions(id).map(q => `${q.text}\nAnswer: ${CLI} answer ${q.id} "<text>"`))
+    + list('Choices agents made', map.decided(id).map(d => `${d.text} (${d.source}, for "${d.gap}")`))
+    + list('Notes left with finished pieces', map.handedOver(id, 30).map(h => `**${h.gap}** (${h.source}): ${h.text}`))
+    + list('Who did it', map.results(id).map(r => `${r.model}: ${r.accepted} finished, ${r.rejected} failed their check, ${r.unfinished} gave up`))
+    + list(`What changed: ${total}`, files.slice(0, 40), files.length > 40 ? `\n- and ${files.length - 40} more files` : '')
+    + `\nSee everything: git diff ${base.slice(0, 12)} ${branch}\nTake it over: git merge ${branch}`
+}
+
 /** How a run ended, in words. */
-function report(r: Awaited<ReturnType<typeof runFleet>>) {
-  print(`\n${r.done} of ${r.total} pieces done.${r.done === r.total && !r.owed ? ' The goal is complete.' : ''}${r.human ? ` ${r.human} need your answer.` : ''}`)
+function report(r: Awaited<ReturnType<typeof runFleet>>, goal = '') {
+  print(`\n${r.done} of ${r.total} pieces done.${r.done === r.total && !r.owed ? ` The goal is complete.${goal && ` What you should know: ${CLI} report ${goal}`}` : ''}${r.human ? ` ${r.human} need your answer.` : ''}`)
   for (const e of new Set(r.errors)) print(`Problem: ${e}`)
   if (r.done < r.total && r.errors.length) process.exitCode = 1
   if (r.done < r.total && !r.human) print('Start the agents again to go on. Unfinished files are kept.')
