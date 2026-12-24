@@ -17,6 +17,9 @@ export interface Executor {
   run(prompt: string, dir: string, resume?: string): Promise<{ text: string; tokens: number }>
 }
 
+/** The model and how hard it should think, when the owner chooses them. */
+export interface Tune { model?: string; effort?: string }
+
 /** The owner's plan is used up for now. resetsAt is in milliseconds, when it is known. */
 export class UsageLimitError extends Error {
   resetsAt?: number
@@ -79,12 +82,14 @@ export function brief(c: Next, cli = CLI): string {
 export class ClaudeCodeExecutor implements Executor {
   name = 'claude'
   private command: string
-  constructor(command = 'claude') { this.command = command }
-  get route() { return `${this.command} ${process.env.ANTHROPIC_BASE_URL ?? ''} ${process.env.ANTHROPIC_MODEL ?? ''}` }
+  private tune: Tune
+  constructor(command = 'claude', tune: Tune = {}) { this.command = command; this.tune = tune }
+  get route() { return `${this.command} ${this.tune.model ?? ''} ${process.env.ANTHROPIC_BASE_URL ?? ''} ${process.env.ANTHROPIC_MODEL ?? ''}` }
   async run(prompt: string, dir: string, resume?: string) {
     let result: any, resetsAt: number | undefined
     const err = await runJson(this.command, ['-p', '--output-format', 'stream-json', '--verbose',
-      '--permission-mode', 'auto', '--permission-prompts', 'none', ...(resume ? ['--resume', resume] : [])], prompt, dir, m => {
+      '--permission-mode', 'auto', '--permission-prompts', 'none',
+      ...(this.tune.model ? ['--model', this.tune.model] : []), ...(this.tune.effort ? ['--effort', this.tune.effort] : []), ...(resume ? ['--resume', resume] : [])], prompt, dir, m => {
       if (m.type === 'result') result = m
       const limit = m.type === 'rate_limit_event' && m.rate_limit_info
       if (limit?.status === 'rejected' && limit.resetsAt) resetsAt = limit.resetsAt * 1000
@@ -104,13 +109,16 @@ export class ClaudeCodeExecutor implements Executor {
 export class CodexExecutor implements Executor {
   name = 'codex'
   private command: string
-  constructor(command = 'codex') { this.command = command }
-  get route() { return `${this.command} ${process.env.OPENAI_BASE_URL ?? ''}` }
+  private tune: Tune
+  constructor(command = 'codex', tune: Tune = {}) { this.command = command; this.tune = tune }
+  get route() { return `${this.command} ${this.tune.model ?? ''} ${process.env.OPENAI_BASE_URL ?? ''}` }
   async run(prompt: string, dir: string, resume?: string) {
     let text = '', tokens = 0, session: string | undefined, failure = '', finished = false
     const err = await runJson(this.command, ['exec', '--json', '--approve-for-me',
       // The agent records memory in the map, which is outside its own directory and may be on another computer.
       '--add-dir', resolve(dir, '..', '..'), '-c', 'sandbox_workspace_write.network_access=true',
+      // Said every time, because a high default on this computer would quietly use up the owner's plan.
+      '-c', `model_reasoning_effort=${this.tune.effort ?? 'medium'}`, ...(this.tune.model ? ['--model', this.tune.model] : []),
       ...(resume ? ['resume', resume] : []), '-'], prompt, dir, m => {
       if (m.type === 'thread.started') session = m.thread_id
       if (m.type === 'item.completed' && m.item?.type === 'agent_message') text = m.item.text ?? ''
@@ -135,11 +143,12 @@ export class OpenCodeExecutor implements Executor {
   name: string
   private model: string
   private command: string
-  constructor(model: string, command = 'opencode') { this.name = this.model = model; this.command = command }
+  private effort?: string
+  constructor(model: string, command = 'opencode', effort?: string) { this.name = this.model = model; this.command = command; this.effort = effort }
   get route() { return `${this.command} ${this.model}` }
   async run(prompt: string, dir: string, resume?: string) {
     let text = '', tokens = 0, session: string | undefined, failure = ''
-    const err = await runJson(this.command, ['run', '--format', 'json', '--model', this.model, ...(resume ? ['--session', resume] : [])], prompt, dir, m => {
+    const err = await runJson(this.command, ['run', '--format', 'json', '--model', this.model, ...(this.effort ? ['--variant', this.effort] : []), ...(resume ? ['--session', resume] : [])], prompt, dir, m => {
       session = m.sessionID ?? session
       if (m.type === 'text') text = m.part?.text ?? text
       if (m.type === 'step_finish') tokens += (m.part?.tokens?.input ?? 0) + (m.part?.tokens?.output ?? 0) + (m.part?.tokens?.reasoning ?? 0)
@@ -200,20 +209,24 @@ function runText(command: string, args: string[], input: string, cwd: string, on
 }
 
 /**
- * Reads "claude:2,codex,openrouter/some-model:3" into one executor per agent. A name with a slash is an
- * OpenCode model. Other names come from custom, which maps a name to its command.
+ * Reads "claude:2,codex@some-model+low,openrouter/some-model:3" into one executor per agent: a name, then
+ * optionally @model, +effort and :count. A name with a slash is an OpenCode model. Other names come from
+ * custom, which maps a name to its command.
  */
 export function parseFleet(spec: string, custom: Record<string, string[]> = {}): Executor[] {
-  return spec.split(',').flatMap(part => {
-    const bad = () => new MapError('bad_fleet', `Can't read "${part}". Use something like claude:2,codex,openrouter/model:1`)
-    const m = /^(.+?)(?::([1-9]\d*))?$/.exec(/^[1-9]\d*$/.test(part) ? `claude:${part}` : part.trim())
-    if (!m || !/^[\w./:@-]+$/.test(m[1])) throw bad()
-    const name = m[1]
-    const make = Object.hasOwn(custom, name) ? () => new CommandExecutor(name, custom[name])
-      : name === 'claude' ? () => new ClaudeCodeExecutor() : name === 'codex' ? () => new CodexExecutor()
-      : /^[^/]+\/.+$/.test(name) && !/:0*$/.test(name) ? () => new OpenCodeExecutor(name) : null
+  return spec.split(',').flatMap(raw => {
+    const part = raw.trim()
+    const bad = () => new MapError('bad_fleet', `Can't read "${part}". Use something like claude:2,codex+low,openrouter/model:1`)
+    const m = /^([\w./:@-]+?)(?:\+([a-z]+))?(?::(\d+))?$/.exec(/^\d+$/.test(part) ? `claude:${part}` : part)
+    if (!m || (m[3] && !Number(m[3]))) throw bad()
+    const [, name, effort, count = '1'] = m
+    const own = /^(claude|codex)(?:@([\w./:-]+))?$/.exec(name)
+    const make = Object.hasOwn(custom, name) && !effort ? () => new CommandExecutor(name, custom[name])
+      : own?.[1] === 'claude' ? () => new ClaudeCodeExecutor(undefined, { model: own[2], effort })
+      : own ? () => new CodexExecutor(undefined, { model: own[2], effort })
+      : /^[^/]+\/.+$/.test(name) ? () => new OpenCodeExecutor(name, undefined, effort) : null
     if (!make) throw bad()
-    return Array.from({ length: Number(m[2] ?? 1) }, make)
+    return Array.from({ length: Number(count) }, make)
   })
 }
 

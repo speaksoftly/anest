@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS gaps(
   failures INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0,
   depth INTEGER NOT NULL DEFAULT 0, assignee TEXT, rank INTEGER NOT NULL,
   UNIQUE(goal_id, key));
-CREATE INDEX IF NOT EXISTS gaps_ready ON gaps(goal_id, rank DESC) WHERE status='open' AND blockers=0;
+CREATE INDEX IF NOT EXISTS gaps_free ON gaps(goal_id, rank DESC) WHERE status='open' AND blockers=0 AND active<parallel;
 CREATE TABLE IF NOT EXISTS needs(
   gap_id TEXT NOT NULL REFERENCES gaps(id), needs_id TEXT NOT NULL REFERENCES gaps(id),
   PRIMARY KEY(gap_id, needs_id));

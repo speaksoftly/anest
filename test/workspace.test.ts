@@ -220,6 +220,15 @@ test('a fleet can mix vendors', () => {
   assert.deepEqual(parseFleet('3').map(e => e.name), ['claude', 'claude', 'claude'])
   for (const bad of ['gpt:1', 'claude:0', 'claude:x', '']) assert.throws(() => parseFleet(bad))
 })
+test('model and effort can be chosen, and Codex never falls back to this computer\'s effort', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fake-')), p = join(dir, 'c')
+  writeFileSync(p, '#!/bin/sh\necho "$@" > args\n'); chmodSync(p, 0o755)
+  const args = async (e: Executor) => { await e.run('x', dir).catch(() => {}); return readFileSync(join(dir, 'args'), 'utf8') }
+  assert.match(await args(new CodexExecutor(p)), /model_reasoning_effort=medium/)
+  assert.match(await args(new CodexExecutor(p, { model: 'm.1', effort: 'low' })), /model_reasoning_effort=low --model m\.1/)
+  assert.match(await args(new ClaudeCodeExecutor(p, { model: 'opus', effort: 'high' })), /--model opus --effort high/)
+  assert.deepEqual(parseFleet('claude@opus+high:2,codex+low,v/m+max').map(e => e.name), ['claude', 'claude', 'codex', 'v/m'])
+})
 test('a blocked vendor is refused before anything is claimed', async () => {
   const { ws, goal } = setup([{ key: 'a', check: 'true' }])
   ws.map.block('Alibaba')

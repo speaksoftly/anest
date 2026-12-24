@@ -22,6 +22,7 @@ For you:
   anest trial <agent> <agent>       check that two agents really share memory, using sample data only
 
 An agent is claude, codex, an OpenCode model such as openrouter/<model>, or a name from .anest/agents.json.
+Add @model and +effort if you like: claude@opus+high, codex+low. Codex uses medium effort unless you say otherwise.
 
 Several computers, one map:
   anest host git                    share this map through this project's private Git repository
