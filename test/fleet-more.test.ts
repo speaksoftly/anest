@@ -11,7 +11,9 @@ import { trial } from '../src/trial.ts'
 import { PanelDesk } from '../src/panel.ts'
 import { sign } from '../src/hub.ts'
 import { planGoal, weakChecks } from '../src/plan.ts'
-import { ClaudeCodeExecutor, CodexExecutor, OpenCodeExecutor, UsageLimitError, parseFleet, runFleet, type Executor } from '../src/runner.ts'
+import { ClaudeCodeExecutor, CodexExecutor, OpenCodeExecutor, UsageLimitError, parseFleet, brief, runFleet, type Executor } from '../src/runner.ts'
+import { setAlways } from '../src/always.ts'
+import { McpSession } from '../src/mcp.ts'
 
 test('model and effort can be chosen, and Codex never falls back to this computer\'s effort', async () => {
   const cli = fakeCli(), p = cli.command
@@ -252,4 +254,22 @@ test('checks an agent could get past without the work are pointed out, once', as
   assert.equal(asked.length, 2); assert.match(asked[1], /an empty file passes: test -f one/)
   await planGoal(ws, planner('two'), 'y', { dir: root, goal: id })
   assert.equal(asked.length, 4); assert.equal(ws.map.summary(id).total, 2)
+})
+
+test('what the owner wants everywhere reaches every agent, planner and project', async () => {
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url)), first = setup([{ key: 'a', check: 'test -f a' }]), second = setup([{ key: 'a', check: 'test -f a' }])
+  const run = (...a: string[]) => execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, ...a], { cwd: first.root, encoding: 'utf8', stdio: 'pipe' })
+  assert.match(run('always'), /^Nothing yet/)
+  try {
+    run('always', 'Use pnpm'); assert.match(run('always', 'Write in German'), /^Use pnpm\nWrite in German\n\nChange it in /)
+    assert.throws(() => run('always', `the key is sk-${'a'.repeat(30)}`), /looks like a password/)
+    assert.throws(() => run('always', 'x'.repeat(4000)), /under 4000/)
+    assert.equal(new PanelDesk().view({ path: second.root })!.always, 'Use pnpm\nWrite in German')
+    const seen: string[] = []
+    await runFleet(second.ws, second.goal, [{ name: 'e', route: '', async run(p, dir) { seen.push(p); writeFileSync(join(dir, 'a'), ''); return { text: '', tokens: 0 } } }], { idleMs: 5 })
+    await planGoal(second.ws, { name: 'p', route: '', async run(p, dir) { seen.push(p); writeFileSync(join(dir, /\.anest\/plan-\w+\.json/.exec(p)![0]), JSON.stringify({ title: 'T', gaps: [{ key: 'b', title: 'b', check: 'node b.js' }] })); return { text: '', tokens: 0 } } }, 'x', { dir: second.root })
+    assert.equal(seen.length, 2); for (const p of seen) assert.match(p, /The owner wants this in every project.*\nUse pnpm\nWrite in German\n/)
+    const hello: any = await new McpSession(second.root).handle({ id: 1, method: 'initialize', params: {} }); assert.match(hello.result.instructions, /Use pnpm/)
+  } finally { setAlways('') }
+  assert.doesNotMatch(brief(second.ws.next(second.goal, 'x') ?? first.ws.next(first.goal, 'x')!), /in every project/)
 })

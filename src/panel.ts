@@ -5,6 +5,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
+import { always, setAlways } from './always.ts'
 import { MapError } from './map.ts'
 import { isJoined } from './remote.ts'
 import { CLI, installedAgents, parseFleet } from './runner.ts'
@@ -32,7 +33,9 @@ export interface ProjectView { root: string; name: string; joined: boolean; goal
   /** An agent that is planning, or what went wrong with the last one. */
   planning: { id: string; words: string; problem: string | null } | null
   /** Programs of agents found on this computer. */
-  installed: string[] }
+  installed: string[]
+  /** What the owner wants of every agent in every project. */
+  always: string }
 export interface MemoryView { id: number; kind: string; text: string; source: string; gap: string }
 
 const GOALS = 10, GAPS = 40
@@ -52,7 +55,7 @@ export class PanelDesk {
     let root: string
     try { root = findRoot(path) } catch { return null }
     const joined = isJoined(root), ws = joined ? null : this.existing(root)
-    return { root, name: basename(root), joined, installed: installedAgents(), planning: ws?.map.planning() ?? null, goals: (ws?.map.goals() ?? []).reverse().slice(0, GOALS).map(g => {
+    return { root, name: basename(root), joined, installed: installedAgents(), always: always(), planning: ws?.map.planning() ?? null, goals: (ws?.map.goals() ?? []).reverse().slice(0, GOALS).map(g => {
       const o = ws!.map.overview(g.id, GAPS)
       return {
         id: o.id, title: o.title, summary: { ...o.summary }, tokens: o.tokens_used, problem: o.fleets.length ? '' : o.problem, branch: ws!.resultBranch(g.id),
@@ -95,6 +98,7 @@ export class PanelDesk {
     return (this.existing(root)?.map.recall('', words) ?? []).map(({ id, kind, text, source, gap }) => ({ id, kind, text, source, gap }))
   }
   remember({ root, text }: { root: string; text: string }) { this.workspace(root).map.note('owner', text); return null }
+  always({ text }: { text: string }) { setAlways(text); return null }
   /** The command that lets an agent plan the owner's words, and then starts the fleet when go is set. */
   plan({ root, text, agents, planner = '', goal, go }: { root: string; text: string; agents: string; planner?: string; goal?: string; go?: boolean }) {
     if (!text.trim()) throw new MapError('empty', 'Describe the goal first')
@@ -119,7 +123,7 @@ function fleetSpec(root: string, agents: string): string {
   return spec
 }
 
-const METHODS = new Set(['view', 'counts', 'start', 'stop', 'answer', 'recall', 'remember', 'plan', 'archive'])
+const METHODS = new Set(['view', 'counts', 'start', 'stop', 'answer', 'recall', 'remember', 'plan', 'archive', 'always'])
 
 export async function servePanel(input: Readable, output: Writable) {
   const desk = new PanelDesk()

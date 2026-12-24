@@ -20,6 +20,7 @@ declare module 'orca' {
     archive: { input: { goal: string }; output: null }
     recall: { input: { words: string }; output: MemoryView[] }
     remember: { input: { text: string }; output: null }
+    always: { input: { text: string }; output: null }
   }
   interface PluginPanelEvents { state: State }
 }

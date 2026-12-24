@@ -7,6 +7,9 @@ import { hostGit, hostHttp } from '../src/hub.ts'
 import { JoinedWorkspace, invitation, join as joinHost } from '../src/remote.ts'
 import { type Executor } from '../src/runner.ts'
 
+// Tests never read what the owner of this computer wrote for their agents.
+process.env.ANEST_HOME = mkdtempSync(join(tmpdir(), 'anest-home-'))
+
 /** A small project with a goal, for tests. */
 export const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim()
 export function setup(gaps: any[], extra = {}) {

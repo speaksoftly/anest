@@ -47,6 +47,8 @@ git init -b main && git add -A && git commit -m start
 /path/to/anest/bin/anest ui                 # progress, and questions only you can answer
 ```
 
+`anest always "Use pnpm"` records what you want of every agent in every project, whatever its vendor.
+
 `anest report <goal>` tells you what to know about a result: the choices agents made for you, what they left open, and what changed.
 
 Any other command-line agent that reads its task from standard input can join too. Name it in `.anest/agents.json`,

@@ -33,6 +33,7 @@ orca plugin install /path/to/anest      # 或者从文件夹安装
 ```sh
 /path/to/anest/bin/anest plan "给我的面包店做一个网页" claude claude:2
 /path/to/anest/bin/anest ui        # 看进度，回答问题
+/path/to/anest/bin/anest always "文案用中文"   # 所有项目、所有厂商的智能体都要遵守的事
 /path/to/anest/bin/anest report <目标编号>   # 该知道的事：智能体替你做的决定、留下的问题、改了什么
 ```
 

@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { killTree, runCheck } from './process.ts'
+import { standing } from './always.ts'
 import { MapError, type Goal, type Summary } from './map.ts'
 import type { Next, SubmitResult } from './workspace.ts'
 
@@ -66,6 +67,7 @@ export function brief(c: Next, cli = CLI, installed = false): string {
     `You claimed this gap: ${c.gap.title}`,
     c.gap.spec,
     `Take on whatever role the gap needs. Work only inside ${c.dir}.`,
+    standing(c.always ?? ''),
     `It is done when this passes there: ${c.gap.check_cmd}`,
     c.setup ? `${installed ? 'The project\'s dependencies are installed.' : 'The project\'s dependencies may be missing in this directory.'} They come from: ${c.setup}` : '',
     process.platform === 'win32' ? 'This is Windows. If your shell is PowerShell, run one command at a time and don\'t use &&, head or ls -la, and put code that needs quotes in a script file instead of on the command line, because PowerShell drops them. Write files as UTF-8, in PowerShell with Set-Content -Encoding utf8. Texts with quotes or with letters beyond English always go through --file. Checks themselves run in a POSIX shell.' : '',

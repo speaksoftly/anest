@@ -7,6 +7,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { availableParallelism } from 'node:os'
 import { joinAreas, spread } from './areas.ts'
 import { GoalMap, MapError, type Claim, type Gap, type Goal, type NewGoal } from './map.ts'
+import { always } from './always.ts'
 import { runCheck } from './process.ts'
 
 export const CHECK_TIMEOUT_MS = 10 * 60_000
@@ -354,7 +355,7 @@ export class Workspace extends GitSide {
     if (!claim) return null
     if (claim.previous) this.save(claim.previous.id)
     const branch = claim.previous ? this.branch(claim.previous.id) : ''
-    return { ...claim, previousBranch: branch && this.ok(this.root, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`) ? branch : '' }
+    return { ...claim, always: always(), previousBranch: branch && this.ok(this.root, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`) ? branch : '' }
   }
 
   /** Give up a claim. Its files stay for whoever continues. */
