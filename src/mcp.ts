@@ -41,6 +41,7 @@ const TOOLS: Record<string, { description: string; properties?: object; required
     description: 'Add a goal, split into gaps that each have a check. Only when the owner asks for it. Every check is tried first and must fail before the work. With "goal" it continues that goal: give new gaps, and new versions of tests that should change. Agents start on it when the owner starts them.',
     properties: {
       title: str('The goal'), goal: str('Id of the goal to continue, instead of adding a new one'), gaps: GAPS, protect: strs('Files or folders agents must not change'),
+      setup: str('Command that installs the dependencies in a fresh copy. Only needed when the project\'s lock file doesn\'t tell'),
       files: { type: 'array', description: 'Tests and other files that define what done means. Agents get them and cannot change them.',
         items: { type: 'object', required: ['path', 'content'], properties: { path: str('Path inside the project'), content: str('The whole file') } } },
     }, required: ['gaps'],
@@ -150,8 +151,8 @@ export class McpSession {
       }
       case 'add_goal': {
         if (ws instanceof JoinedWorkspace) throw new MapError('host_only', 'Add goals on the computer that hosts this map')
-        const { title, gaps, protect, files, goal } = a
-        const work = ws.plan({ title, gaps, protect, files, goal }).then(({ id, reopened }) => `${goal ? 'Continued' : 'Added'} ${id} with ${gaps.length} gaps${reopened ? `. ${reopened} finished gaps are open again, because their check changed` : ''}. Tell the owner it is ready to start.`)
+        const { title, gaps, protect, files, goal, setup } = a
+        const work = ws.plan({ title, gaps, protect, files, goal, setup }).then(({ id, reopened }) => `${goal ? 'Continued' : 'Added'} ${id} with ${gaps.length} gaps${reopened ? `. ${reopened} finished gaps are open again, because their check changed` : ''}. Tell the owner it is ready to start.`)
         const first = await this.inTime(work)
         if (first !== null) return first
         this.planning = 'A goal is still being checked.'

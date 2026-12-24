@@ -17,7 +17,7 @@ const HELP = `anest - agents working around a shared goal map
 For you:
   anest plan "<what you want>" [agent] [fleet]
                                     let an agent write the plan; with a fleet, start on it at once
-  anest goal <plan.json>            add a goal: {title, protect:[], files:[{path,content}], tokenBudget, gaps:[{key,title,spec,check,needs}]}
+  anest goal <plan.json>            add a goal: {title, protect:[], files:[{path,content}], tokenBudget, setup, gaps:[{key,title,spec,check,needs}]}
                                     with goal:<id> it continues that goal; checks that already pass are refused unless you add --anyway
   anest archive <goal>              put a goal away; its result and memory stay
   anest status [goal]               progress and questions waiting for you

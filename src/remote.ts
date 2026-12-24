@@ -6,7 +6,7 @@ import { request as http } from 'node:http'
 import { request as https } from 'node:https'
 import { join as path, resolve } from 'node:path'
 import { MapError, type GoalMap } from './map.ts'
-import { GitSide, type Next, type SubmitResult } from './workspace.ts'
+import { GitSide, setupCommand, type Next, type SubmitResult } from './workspace.ts'
 import { Mailbox, frame, hashSecret, newRequestId, sign, signed, unframe } from './hub.ts'
 
 const file = (root: string) => path(root, '.anest', 'host.json')
@@ -221,7 +221,8 @@ export class JoinedWorkspace extends GitSide {
       this.take(claim.branches, body)
       mkdirSync(path(this.root, '.anest', 'claims'), { recursive: true })
       writeFileSync(this.claimFile(claim.attempt.id), goalId)
-      return { ...claim, dir: this.open(claim.attempt.id, goalId) }
+      const dir = this.open(claim.attempt.id, goalId)
+      return { ...claim, dir, setup: setupCommand(claim.goal, dir) }
     } catch (e) {
       this.end(claim.attempt.id)
       await this.map.release(claim.attempt.id)

@@ -373,9 +373,10 @@ test('a planned goal is refused when a check already passes or cannot run', asyn
   const plan = (check: string, files: any[] = []) => ws.plan({ title: 'p', files, gaps: [{ key: 'a', title: 'a', check }] })
   await assert.rejects(plan('true'), /already passes/)
   await assert.rejects(plan('no-such-program-here'), /can't run/)
-  assert.equal(ws.map.goals().length, n); assert.equal(git(root, 'worktree', 'list').split('\n').length, 1)
+  assert.equal(ws.map.goals().length, n)
   const { id } = await plan('cmp a spec', [{ path: 'spec', content: 'yes' }])
   assert.equal(git(root, 'show', `${ws.resultBranch(id)}:spec`), 'yes')
+  assert.equal(git(root, 'worktree', 'list').split('\n').length, 1)
 })
 test('a goal can go on after it is done, and finished work opens again when its test changes', async () => {
   const { ws, root } = setup([{ key: 'z', check: 'true' }])
@@ -424,4 +425,16 @@ else writeFileSync('a', '')`)
   const run = (...a: string[]) => execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, ...a], { cwd: root, encoding: 'utf8', stdio: 'pipe' })
   assert.throws(() => run('plan', 'A page', 'me', 'nonsense'), /Can't read/)
   assert.match(run('plan', 'A page', 'me', 'me:1'), /A page \(goal_\w+\): 1 gaps[\s\S]*accepted[\s\S]*"done": 1/)
+})
+test('dependencies that Git does not know are installed for agents and checks, once', async () => {
+  const { ws, goal, root, show } = setup(['a', 'b', 'c'].map(key => ({ key, check: `test -f node_modules/dep && test ! -e built${key} && touch built${key} && test -f ${key}` })),
+    { setup: 'echo x >> ../installs; mkdir -p node_modules && touch node_modules/dep' })
+  writeFileSync(join(root, '.git/info/exclude'), 'built*\n.anest/\n')
+  const seen: string[] = []
+  const e: Executor = { name: 'e', route: '', async run(p, dir) { seen.push(String(existsSync(join(dir, 'node_modules/dep')) && /dependencies are installed/.test(p))); writeFileSync(join(dir, /gap: (\w)/.exec(p)![1]), ''); return { text: '', tokens: 1 } } }
+  const r = await runFleet(ws, goal, [e], { idleMs: 5 })
+  assert.throws(() => show('node_modules/dep'), 'installed files are not part of the result')
+  assert.equal(r.done, 3); assert.deepEqual(seen, ['true', 'true', 'true'])
+  const n = readFileSync(join(root, '.anest/wt/installs'), 'utf8').trim().split('\n').length
+  assert.ok(n <= 3 + 2, `installed ${n} times for 3 agents and their checks`)
 })

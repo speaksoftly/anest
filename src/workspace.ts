@@ -1,11 +1,11 @@
 // Git side: every attempt works in its own worktree, and only verified merges reach the shared
 // result branch. The owner's own branches and checkout are never touched.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, appendFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { availableParallelism } from 'node:os'
-import { GoalMap, MapError, type Claim, type Gap, type NewGoal } from './map.ts'
+import { GoalMap, MapError, type Claim, type Gap, type Goal, type NewGoal } from './map.ts'
 import { runCheck } from './process.ts'
 
 export const CHECK_TIMEOUT_MS = 10 * 60_000
@@ -18,7 +18,24 @@ export function findRoot(cwd: string): string {
 /** A file that defines what done means, such as a test. Agents start with it and can't change it. */
 export interface GoalFile { path: string; content: string }
 
-export type Next = Claim & { dir: string; previousBranch: string }
+export type Next = Claim & { dir: string; previousBranch: string; setup: string }
+
+const INSTALLS: [string, string][] = [['pnpm-lock.yaml', 'pnpm install --frozen-lockfile'], ['yarn.lock', 'yarn install --frozen-lockfile'], ['bun.lock', 'bun install --frozen-lockfile'],
+  ['bun.lockb', 'bun install --frozen-lockfile'], ['package-lock.json', 'npm ci'], ['uv.lock', 'uv sync'], ['poetry.lock', 'poetry install']]
+/** What installs the dependencies of the project in dir, because a fresh copy has only what Git knows. Empty when there is nothing to install. */
+export function setupCommand(goal: Goal, dir: string): string {
+  if (goal.setup !== null) return goal.setup
+  for (const [file, cmd] of INSTALLS) if (existsSync(join(dir, file))) return cmd
+  try {
+    const p = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    if (Object.keys({ ...p.dependencies, ...p.devDependencies }).length) return 'npm install --no-package-lock'
+  } catch {}
+  return ''
+}
+/** Folders that installing fills. They stay between checks, everything else starts clean. */
+const INSTALLED = ['node_modules', '.venv']
+/** A new project often has no .gitignore yet. Installed packages are never part of the work. */
+const NOT_WORK = INSTALLED.map(f => `:(exclude,glob)**/${f}/**`)
 export type SubmitResult =
   | { result: 'accepted'; commit: string }
   | { result: 'conflict'; detail: string }
@@ -67,7 +84,7 @@ export class GitSide {
   /** Commit everything in an attempt's directory and return the commit. */
   protected commit(attemptId: string, message: string): string {
     const dir = this.worktree(attemptId)
-    this.git(dir, 'add', '-A')
+    this.git(dir, 'add', '-A', '--', '.', ...NOT_WORK)
     try { this.git(dir, 'commit', '-q', '--no-verify', '-m', `${message}\n\nAnest-Attempt: ${attemptId}`) }
     catch (e) { if (this.merging(dir) || !this.ok(dir, 'diff', '--cached', '--quiet')) throw e /* Otherwise nothing changed. */ }
     return this.head(dir)
@@ -77,7 +94,7 @@ export class GitSide {
   protected unresolved(attemptId: string): string[] {
     const dir = this.worktree(attemptId)
     if (!this.merging(dir)) return []
-    this.git(dir, 'add', '-A')
+    this.git(dir, 'add', '-A', '--', '.', ...NOT_WORK)
     try { this.git(dir, 'diff', '--cached', '--check'); return [] }
     catch (e: any) {
       return [...new Set<string>([...String(e.stdout).matchAll(/^(.+?):\d+: leftover conflict marker/gm)].map(m => m[1]))]
@@ -159,6 +176,15 @@ async function firstFailure(cmds: string[], dir: string, took: (cmd: string, ms:
   }
   return left.length ? firstFailure(left, dir, took) : null
 }
+function takeLock(file: string): boolean {
+  try { writeFileSync(file, String(process.pid), { flag: 'wx' }); return true }
+  catch (e: any) { if (e.code !== 'EEXIST') throw e; return false }
+}
+/** Whether the process that wrote this lock is gone. */
+function abandoned(lock: string): boolean {
+  try { process.kill(Number(readFileSync(lock, 'utf8')) || -1, 0); return false }
+  catch (e: any) { return e.code === 'ESRCH' }
+}
 interface Entry { attemptId: string; head: string; note: string; gap: Gap; touched: string[]; ok: (r: SubmitResult) => void; bad: (e: unknown) => void }
 
 /** The host: holds the map, runs every check and publishes results. */
@@ -177,7 +203,10 @@ export class Workspace extends GitSide {
     return id
   }
   startGoal(goalId: string, files: GoalFile[] = []) {
-    this.prepared('HEAD', files, dir => this.git(this.root, 'branch', this.resultBranch(goalId), this.head(dir)))
+    const dir = join(this.root, '.anest', 'wt', `start-${goalId}`)
+    if (files.length) this.git(this.root, 'worktree', 'add', '-q', '--detach', dir, 'HEAD')
+    try { this.addFiles(dir, files); this.git(this.root, 'branch', this.resultBranch(goalId), files.length ? this.head(dir) : 'HEAD') }
+    finally { if (files.length) this.removeWorktree(dir) }
   }
 
   /**
@@ -187,8 +216,11 @@ export class Workspace extends GitSide {
   async plan({ files = [], goal: existing, ...plan }: NewGoal & { files?: GoalFile[]; goal?: string }, anyway = false): Promise<{ id: string; reopened: number }> {
     const paths = this.planFiles(files), gaps = Array.isArray(plan.gaps) ? plan.gaps : []
     const base = existing ? this.sha(this.resultBranch(this.map.goal(existing).id)) : 'HEAD'
-    return this.prepared(base, files, async dir => {
-      const commit = this.head(dir)
+    const goalSetup = { setup: existing ? this.map.goal(existing).setup : typeof plan.setup === 'string' ? plan.setup.trim() : null } as Goal
+    const made = await this.copy(existing || 'plan', base, async dir => {
+      this.addFiles(dir, files)
+      const commit = this.head(dir), failed = await this.install(goalSetup, dir)
+      if (failed) throw new MapError('bad_setup', `The project's dependencies can't be installed, so no check could be trusted. Nothing was added.\n${failed.cmd}\n${failed.output.trim().slice(-1500)}`)
       if (!anyway) {
         const bad: string[] = []
         await sideBySide(gaps.filter(g => g?.check), async g => {
@@ -210,6 +242,8 @@ export class Workspace extends GitSide {
       this.map.extend(existing, gaps, [...plan.protect ?? [], ...paths], broken, () => this.ok(this.root, 'update-ref', `refs/heads/${this.resultBranch(existing)}`, commit, base))
       return { id: existing, reopened: broken.length }
     })
+    this.tidy('plan')
+    return made
   }
 
   private planFiles(files: GoalFile[]): string[] {
@@ -220,30 +254,70 @@ export class Workspace extends GitSide {
       return p
     })
   }
-  /** Do something in a temporary copy of a commit that has these files added. */
-  private prepared<T>(base: string, files: GoalFile[], work: (dir: string) => T): T {
-    const dir = join(this.root, '.anest', 'wt', `plan-${randomBytes(6).toString('hex')}`)
-    this.git(this.root, 'worktree', 'add', '-q', '--detach', dir, base)
-    const clear = () => this.removeWorktree(dir)
+  private addFiles(dir: string, files: GoalFile[]) {
+    if (!files.length) return
+    for (const f of files) {
+      mkdirSync(dirname(join(dir, f.path)), { recursive: true })
+      writeFileSync(join(dir, f.path), f.content)
+    }
+    this.git(dir, 'add', '-f', '--', ...files.map(f => f.path))
+    if (!this.ok(dir, 'diff', '--cached', '--quiet')) this.git(dir, 'commit', '-q', '--no-verify', '-m', 'What this goal must pass')
+  }
+
+  /**
+   * Work in a clean copy of a commit. Copies are kept and used again, because installing dependencies
+   * for every check would take longer than the checks. A lock file keeps other processes out of one.
+   */
+  private async copy<T>(goalId: string, commit: string, work: (dir: string) => Promise<T>): Promise<T> {
+    let dir = '', lock = ''
+    for (let n = 1; !dir; n++) {
+      const at = join(this.root, '.anest', 'wt', `check-${goalId}-${n}`)
+      lock = `${at}.lock`
+      // A lock left by a crash is not taken over, because two processes could do that at once. tidy removes it.
+      if (takeLock(lock)) dir = at
+    }
     try {
-      for (const f of files) {
-        mkdirSync(dirname(join(dir, f.path)), { recursive: true })
-        writeFileSync(join(dir, f.path), f.content)
+      const again = existsSync(dir) && this.ok(dir, 'reset', '-q', '--hard') && this.ok(dir, 'checkout', '-q', '--detach', commit)
+        && this.ok(dir, 'clean', '-ffdxq', ...INSTALLED.flatMap(f => ['-e', f]))
+      if (!again) {
+        this.removeWorktree(dir)
+        this.git(this.root, 'worktree', 'prune')
+        this.git(this.root, 'worktree', 'add', '-q', '--detach', dir, commit)
       }
-      if (files.length) this.git(dir, 'add', '-f', '--', ...files.map(f => f.path))
-      if (!this.ok(dir, 'diff', '--cached', '--quiet')) this.git(dir, 'commit', '-q', '--no-verify', '-m', 'What this goal must pass')
-      const out = work(dir)
-      if (out instanceof Promise) return out.finally(clear) as T
-      clear()
-      return out
-    } catch (e) { clear(); throw e }
+      return await work(dir)
+    } finally { rmSync(lock, { force: true }) }
+  }
+  /** Remove the copies nobody is using. */
+  tidy(goalId: string) {
+    const wt = join(this.root, '.anest', 'wt')
+    for (const f of readdirSync(wt)) {
+      if (!new RegExp(`^check-${goalId}-\\d+$`).test(f)) continue
+      const lock = join(wt, `${f}.lock`)
+      if (!takeLock(lock) && !abandoned(lock)) continue
+      this.removeWorktree(join(wt, f))
+      for (const end of ['installed', 'lock']) rmSync(join(wt, `${f}.${end}`), { force: true })
+    }
+  }
+
+  /** Install dependencies in a copy, unless the same ones are there already. Returns what went wrong. */
+  private async install(goal: Goal, dir: string): Promise<{ cmd: string; output: string } | null> {
+    const cmd = setupCommand(goal, dir)
+    if (!cmd) return null
+    const lists = this.git(dir, 'ls-files', '-s', '--', '*package.json', '*lock*', '*requirements*.txt', '*pyproject.toml', '*go.sum', '.npmrc', '.yarnrc.yml')
+    const mark = `${dir}.installed`, key = createHash('sha256').update(`${cmd}\n${lists}`).digest('hex')
+    if (existsSync(mark) && readFileSync(mark, 'utf8') === key && INSTALLED.some(f => existsSync(join(dir, f)))) return null
+    rmSync(mark, { force: true })
+    const r = await runCheck(cmd, dir, CHECK_TIMEOUT_MS)
+    if (!r.ok) return { cmd, output: r.output }
+    writeFileSync(mark, key)
+    return null
   }
 
   /** Claim a gap and prepare an isolated copy of the current shared result for it. */
   next(goalId: string, agent: string, role = '', model = ''): Next | null {
     const claim = this.claim(goalId, agent, role, model)
     if (!claim) return null
-    try { return { ...claim, dir: this.open(claim.attempt.id, goalId) } }
+    try { const dir = this.open(claim.attempt.id, goalId); return { ...claim, dir, setup: setupCommand(claim.goal, dir) } }
     catch (e) { this.map.release(claim.attempt.id); throw e }
   }
 
@@ -308,11 +382,9 @@ export class Workspace extends GitSide {
     batch = batch.filter(x => { try { this.map.beginVerify(x.attemptId, CHECK_TIMEOUT_MS + 60_000); return true } catch (e) { x.bad(e); return false } })
     if (!batch.length) return
     const base = this.git(this.root, 'rev-parse', result)
-    const check = join(this.root, '.anest', 'wt', `check-${batch[0].attemptId}-${randomBytes(3).toString('hex')}`)
-    this.git(this.root, 'worktree', 'add', '-q', '--detach', check, base)
     const taken: (Entry & { commit: string })[] = [], later: Entry[] = [], clashing: Entry[] = []
     let split: Entry[][] = [], published = false
-    try {
+    await this.copy(goalId, base, async check => {
       for (const x of batch) {
         // Two attempts at one gap never go together: the first to pass wins.
         if (taken.some(t => t.gap.id === x.gap.id)) { later.push(x); continue }
@@ -325,7 +397,8 @@ export class Workspace extends GitSide {
         else x.ok({ result: 'conflict', detail: '' })
       }
       if (taken.length) ({ again: split, published } = await this.settle(goalId, result, base, check, taken))
-    } finally { this.removeWorktree(check) }
+    })
+    if (published) { const s = this.map.summary(goalId); if (s.done === s.total && !s.owed) this.tidy(goalId) }
     // What clashed with work that is now published has to be resolved. If some of that work failed, it may fit after all.
     if (!published) later.push(...clashing)
     else for (const x of clashing) x.ok({ result: 'conflict', detail: '' })
@@ -339,7 +412,7 @@ export class Workspace extends GitSide {
     // Every accepted check runs again too, so finishing one gap can't quietly break another.
     // When that would take long, the likely ones run now, and the full round follows beside the work.
     const { now, all } = this.earlier(goalId, own, taken), took = (cmd: string, ms: number) => this.map.took(goalId, cmd, ms)
-    const r = await firstFailure([...own], check, took) ?? await firstFailure(now, check, took)
+    const r = await this.install(this.map.goal(goalId), check) ?? await firstFailure([...own], check, took) ?? await firstFailure(now, check, took)
     if (r) {
       const cmd = r.cmd
       if (taken.length === 1) {
@@ -377,7 +450,9 @@ export class Workspace extends GitSide {
     const keep = setInterval(() => { try { hold() } catch {} }, 20_000)
     try {
       const result = `refs/heads/${this.resultBranch(goalId)}`, tip = this.git(this.root, 'rev-parse', result)
-      const broken = await this.prepared(tip, [], async dir => {
+      const broken = await this.copy(goalId, tip, async dir => {
+        const failed = await this.install(this.map.goal(goalId), dir)
+        if (failed) throw new Error(`${failed.cmd}: ${failed.output.trim().slice(-500)}`)
         const out: { cmd: string; output: string }[] = []
         for (let left = this.map.acceptedChecks(goalId); left.length;) {
           const r = await firstFailure(left, dir, (cmd, ms) => this.map.took(goalId, cmd, ms))
@@ -387,6 +462,8 @@ export class Workspace extends GitSide {
         return out
       })
       this.map.settleDebt(goalId, holder, tip, () => this.git(this.root, 'rev-parse', result) === tip, broken)
+      const s = this.map.summary(goalId)
+      if (s.done === s.total && !s.owed) this.tidy(goalId)
       return true
     } finally { clearInterval(keep) }
   }

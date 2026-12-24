@@ -20,6 +20,8 @@ export interface Attempt {
 }
 export interface Goal {
   id: string; title: string; strategy: Strategy; protect: string[]; token_budget: number
+  /** What installs the project's dependencies in a fresh copy. null: look at the project. */
+  setup: string | null
   tokens_used: number; max_gaps: number; blocked: string[]
 }
 export interface NewGap {
@@ -27,7 +29,7 @@ export interface NewGap {
   region?: string; priority?: number; parallel?: number; assignee?: string
 }
 export interface NewGoal {
-  title: string; gaps: NewGap[]; strategy?: Strategy; protect?: string[]; tokenBudget?: number; maxGaps?: number
+  title: string; gaps: NewGap[]; strategy?: Strategy; protect?: string[]; tokenBudget?: number; maxGaps?: number; setup?: string
 }
 /**
  * Shared memory. Agents of any vendor read and write the same plain records, so work moves between
@@ -106,6 +108,7 @@ CREATE TABLE IF NOT EXISTS pauses(
   goal_id TEXT NOT NULL, model TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY(goal_id, model));
 CREATE TABLE IF NOT EXISTS replies(id TEXT PRIMARY KEY, body BLOB NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS blocked(word TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS setups(goal_id TEXT PRIMARY KEY, cmd TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS timings(goal_id TEXT NOT NULL, cmd TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY(goal_id, cmd));
 CREATE TABLE IF NOT EXISTS touches(goal_id TEXT NOT NULL, path TEXT NOT NULL, gap_id TEXT NOT NULL, PRIMARY KEY(goal_id, path, gap_id));
 CREATE TABLE IF NOT EXISTS debts(goal_id TEXT PRIMARY KEY, checked TEXT NOT NULL, holder TEXT NOT NULL DEFAULT '', until INTEGER NOT NULL DEFAULT 0);
@@ -169,6 +172,7 @@ export class GoalMap {
       this.run(`INSERT INTO goals(id,title,strategy,protect,token_budget,max_gaps,created_at)
         VALUES(?,?,?,?,?,?,?)`, id, g.title, g.strategy ?? 'map', JSON.stringify(g.protect ?? []),
         g.tokenBudget ?? 0, g.maxGaps ?? 1000, this.now())
+      if (typeof g.setup === 'string') this.run('INSERT INTO setups VALUES(?,?)', id, g.setup.trim())
       this.insertGaps(id, g.gaps, 0)
       this.log('goal.added', { goal: id }, g.title)
       return id
@@ -249,7 +253,7 @@ export class GoalMap {
   goal(id: string): Goal {
     const g = this.get('SELECT * FROM goals WHERE id=?', id)
     if (!g) throw new MapError('not_found', `No goal ${id}`)
-    return { ...g, protect: JSON.parse(g.protect), blocked: this.blockedVendors() }
+    return { ...g, protect: JSON.parse(g.protect), blocked: this.blockedVendors(), setup: this.get('SELECT cmd FROM setups WHERE goal_id=?', id)?.cmd ?? null }
   }
   blockedVendors(): string[] { return this.all('SELECT word FROM blocked').map(r => r.word) }
   /** Every goal the owner has not put away. */
