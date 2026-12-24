@@ -17,6 +17,8 @@ const query = atom('query', '')
 const found = atom<MemoryView[] | null>(null)
 const tell = atom('tell', '')
 
+const time = (at: number) => new Date(at).toLocaleTimeString(env.locale, { hour: '2-digit', minute: '2-digit' })
+
 /** One thing at a time, with what went wrong shown in the panel. */
 async function run(name: string, work: () => Promise<unknown>) {
   if (read(busy)) return
@@ -26,7 +28,7 @@ async function run(name: string, work: () => Promise<unknown>) {
 const show = (s: State) => {
   // A new goal has arrived, so the note about planning it has done its job.
   const before = read(state)?.project, now = s.project
-  if (before && now && before.root === now.root && now.goals.length > before.goals.length) set(planned, false)
+  if (before && now && before.root === now.root && (now.goals.length > before.goals.length || now.goals.some(g => g.summary.total > (before.goals.find(b => b.id === g.id)?.summary.total ?? Infinity)))) set(planned, false)
   if (before?.root !== now?.root) { set(found, null); set(planned, false) }
   set(state, s)
 }
@@ -36,6 +38,11 @@ export function setup(ctx: PanelContext) {
   void run('', async () => show(await plugin.request('state', { locale: env.locale })))
 }
 
+const change = (goal: string) => run('plan', async () => {
+  await plugin.request('plan', { text: read(drafts)[goal] ?? '', goal })
+  update(drafts, ({ [goal]: _, ...rest }) => rest)
+  set(planned, true)
+})
 const plan = () => run('plan', async () => {
   await plugin.request('plan', { text: read(goalText) })
   set(goalText, ''); set(planned, true)
@@ -65,7 +72,7 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
           </Callout>
         ))}
         {goal.paused.map((p) => (
-          <Text key={p.model} size="sm" tone="warning">{p.model} {t.paused} {new Date(p.until).toLocaleTimeString(env.locale, { hour: '2-digit', minute: '2-digit' })}</Text>
+          <Text key={p.model} size="sm" tone="warning">{p.model} {t.paused} {time(p.until)}</Text>
         ))}
         {goal.problem && !complete ? <Callout tone="danger" title={t.gaveUp}><Text size="sm">{goal.problem}</Text></Callout> : null}
         {goal.fleets.map((f) => (
@@ -78,7 +85,10 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
         {complete ? (
           <Row justify="between">
             <Text size="sm" tone="success">{t.complete}</Text>
-            <Button size="sm" disabled={!!read(busy)} onPress={() => void run(goal.id, () => plugin.request('look', { goal: goal.id }))}>{t.look}</Button>
+            <Row gap="xs">
+              <Button size="sm" variant="outline" disabled={!!read(busy)} onPress={() => void run(goal.id, () => plugin.request('archive', { goal: goal.id }))}>{t.archive}</Button>
+              <Button size="sm" disabled={!!read(busy)} onPress={() => void run(goal.id, () => plugin.request('look', { goal: goal.id }))}>{t.look}</Button>
+            </Row>
           </Row>
         ) : goal.fleets.length ? null : (
           <Row gap="xs">
@@ -99,6 +109,23 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
             </Stack>
           </Collapsible>
         ) : null}
+        {goal.recent.length ? (
+          <Collapsible title={t.recent}>
+            <Stack gap="xs">
+              {goal.recent.map((e, i) => (
+                <Text key={i} size="sm" muted>{time(e.at)} {e.gap ? `${e.gap}: ` : ''}{t.events[e.type] ?? e.type}{e.agent ? ` (${e.agent})` : ''}</Text>
+              ))}
+              {goal.tokens ? <Text size="sm" muted>{new Intl.NumberFormat(env.locale, { notation: 'compact' }).format(goal.tokens)} {t.used}</Text> : null}
+            </Stack>
+          </Collapsible>
+        ) : null}
+        <Collapsible title={t.more}>
+          <Stack gap="xs">
+            <Textarea label={t.more} labelHidden placeholder={t.moreHint} rows={2} value={read(drafts)[goal.id] ?? ''}
+              onChange={(v) => update(drafts, (d) => ({ ...d, [goal.id]: v }))} onSubmit={() => void change(goal.id)} />
+            <Button size="sm" variant="outline" disabled={!read(drafts)[goal.id]?.trim() || !!read(busy)} onPress={() => void change(goal.id)}>{t.plan}</Button>
+          </Stack>
+        </Collapsible>
       </Stack>
     </Card>
   )

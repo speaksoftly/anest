@@ -33,7 +33,7 @@ test('from a sentence to a running fleet, a question and an answer', async () =>
     const [launch] = h.callsOf('agent.launch') as any[]
     assert.equal(launch.agent, 'codex'); assert.match(launch.prompt, /A landing page/)
 
-    writeFileSync(join(root, '../plan.json'), JSON.stringify({ title: 'Page', gaps: [{ key: 'a', title: 'A', check: 'true' }] }))
+    writeFileSync(join(root, '../plan.json'), JSON.stringify({ title: 'Page', gaps: [{ key: 'a', title: 'A', check: 'test -f a' }] }))
     const goal = cli(root, 'goal', join(root, '../plan.json'))
     await until(() => w.posts.some((p: any) => JSON.stringify(p).includes(goal)))
     await assert.rejects(w.request('start', { goal, agents: 'nonsense' }))
@@ -73,7 +73,7 @@ test('a workspace on another machine is left alone', async () => {
   try { assert.equal((await w.request('state', { locale: 'en' }) as any).problem, 'elsewhere') } finally { await w.deactivate() }
 })
 test('the panel plans, starts, and answers', async () => {
-  const goal = { id: 'g', title: 'Page', tokens: 0, branch: 'b', problem: '', fleets: [], paused: [], questions: [{ id: 'q', gap: 'A', text: 'Red or blue?' }], gaps: [], summary: { total: 1, done: 0, human: 1, ready: 0, working: 0, waiting: 0 } }
+  const goal = { id: 'g', title: 'Page', tokens: 0, branch: 'b', problem: '', recent: [], fleets: [], paused: [], questions: [{ id: 'q', gap: 'A', text: 'Red or blue?' }], gaps: [], summary: { total: 1, done: 0, human: 1, ready: 0, working: 0, waiting: 0 } }
   const sent: any[] = [], note = (name: string) => (input: any) => { sent.push([name, input]); return null }
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: {
     state: { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, goals: [goal] } },

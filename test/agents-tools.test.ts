@@ -49,15 +49,21 @@ test('an agent can plan a goal, and another one can finish it', async () => {
 })
 test('a slow check is answered in time and its result can be fetched', async () => {
   const a = await agent(project(), 'x', 50)
-  const goal = /goal_\w+/.exec((await a.call('add_goal', { title: 'G', gaps: [{ key: 'a', title: 'A', check: 'sleep 0.6' }] })).text)![0]
-  const claim = /Claim: (\S+)/.exec((await a.call('claim_gap', { goal })).text)![1]
+  const add = (check: string) => a.call('add_goal', { title: 'G', gaps: [{ key: 'a', title: 'A', check }] })
+  const goals = async (want: RegExp) => { let r = await a.call('goals'); for (let i = 0; i < 100 && !want.test(r.text); i++) { await new Promise(r => setTimeout(r, 50)); r = await a.call('goals') } return r.text }
+  assert.match((await add('sleep 0.6')).text, /Still trying/)
+  assert.match(await goals(/already passes/), /Nothing was added/)
+  assert.match((await add('sleep 0.6; test -f a')).text, /Still trying/)
+  const goal = /goal_\w+/.exec(await goals(/goal_/))![0]
+  const c = (await a.call('claim_gap', { goal })).text, claim = /Claim: (\S+)/.exec(c)![1]
+  writeFileSync(join(/Work only inside (.+)\.$/m.exec(c)![1], 'a'), '')
   let r = await a.call('submit', { claim }); assert.match(r.text, /Still checking/)
   for (let i = 0; i < 100 && /Still/.test(r.text); i++) r = await a.call('submit', { claim })
   assert.match(r.text, /Accepted/)
 })
 test('an agent that disconnects gives its gap back, and mistakes are explained', async () => {
   const root = project(), a = await agent(root, 'x'), b = await agent(root, 'y')
-  const goal = /goal_\w+/.exec((await a.call('add_goal', { title: 'G', gaps: [{ key: 'a', title: 'A', check: 'true' }] })).text)![0]
+  const goal = /goal_\w+/.exec((await a.call('add_goal', { title: 'G', gaps: [{ key: 'a', title: 'A', check: 'test -f a' }] })).text)![0]
   await a.call('claim_gap', { goal })
   assert.match((await b.call('claim_gap', { goal })).text, /Nothing to claim/)
   await a.close()
@@ -87,7 +93,7 @@ test('the panel sees a goal from any worktree, and answers, stops and checks wha
   const root = project(), desk = new PanelDesk(), a = await agent(root, 'x')
   assert.deepEqual(desk.view({ path: root })!.goals, [])
   assert.equal(desk.view({ path: tmpdir() }), null)
-  const goal = /goal_\w+/.exec((await a.call('add_goal', { title: 'G', gaps: [{ key: 'a', title: 'A', check: 'true' }] })).text)![0]
+  const goal = /goal_\w+/.exec((await a.call('add_goal', { title: 'G', gaps: [{ key: 'a', title: 'A', check: 'test -f a' }] })).text)![0]
   const claim = /Claim: (\S+)/.exec((await a.call('claim_gap', { goal })).text)![1]
   await a.call('ask_owner', { claim, question: 'red or blue?' })
   const [q] = desk.view({ path: root })!.goals[0].questions

@@ -16,7 +16,8 @@ declare module 'orca' {
     stop: { input: { fleet: string }; output: null }
     answer: { input: { id: string; text: string }; output: null }
     look: { input: { goal: string }; output: null }
-    plan: { input: { text: string }; output: null }
+    plan: { input: { text: string; goal?: string }; output: null }
+    archive: { input: { goal: string }; output: null }
     recall: { input: { words: string }; output: MemoryView[] }
     remember: { input: { text: string }; output: null }
   }

@@ -17,6 +17,8 @@ export interface GoalView {
   gaps: { key: string; title: string; state: 'human' | 'working' | 'waiting' | 'ready'; failures: number }[]
   paused: { model: string; until: number }[]
   tokens: number
+  /** What happened last, newest first. */
+  recent: { at: number; type: string; gap: string; agent: string }[]
   /** Why the last agents stopped, when it was not because they were done. */
   problem: string
   branch: string
@@ -48,6 +50,7 @@ export class PanelDesk {
         fleets: o.fleets.map(f => ({ name: f.name, agents: f.agents, stopping: !!f.stopping })),
         questions: o.questions.map(q => ({ id: q.id, text: q.text, gap: q.gap })),
         gaps: o.gaps.map(x => ({ key: x.key, title: x.title, state: x.state, failures: x.failures })),
+        recent: o.recent.slice(0, 8).map(e => ({ at: e.at, type: e.type, gap: e.gap ?? '', agent: e.agent ?? '' })),
         paused: o.paused.map(p => ({ model: p.model, until: p.until })),
       }
     }) }
@@ -75,6 +78,7 @@ export class PanelDesk {
     return { title: ws.map.goal(goal).title, command: `${CLI} run ${ws.map.goal(goal).id} "${spec}"` }
   }
   stop({ root, fleet }: { root: string; fleet: string }) { this.workspace(root).map.stopFleet(fleet); return null }
+  archive({ root, goal }: { root: string; goal: string }) { this.workspace(root).map.archive(goal); return null }
   answer({ root, id, text }: { root: string; id: string; text: string }) {
     if (!text.trim()) throw new MapError('empty', 'Write an answer first')
     this.workspace(root).map.answer(id, text.trim())
@@ -85,27 +89,29 @@ export class PanelDesk {
   }
   remember({ root, text }: { root: string; text: string }) { this.workspace(root).map.note('owner', text); return null }
   /** What the agent that turns a sentence into a goal is asked to do. */
-  plan({ root, text }: { root: string; text: string }) {
+  plan({ root, text, goal }: { root: string; text: string; goal?: string }) {
     if (!text.trim()) throw new MapError('empty', 'Describe the goal first')
     if (!this.workspace(root).ok(root, 'rev-parse', '--verify', '-q', 'HEAD')) throw new MapError('no_commit', 'This project has no commit yet. Make a first commit, then add the goal.')
-    return { prompt: PLAN(text.trim()) }
+    const ws = this.workspace(root)
+    return { prompt: PLAN(text.trim(), goal ? `\nThis continues the goal "${ws.map.goal(goal).title}" (${goal}). What it has so far is on the branch ${ws.resultBranch(goal)}: read it there, for example with git show. Put "goal":"${goal}" in the plan and leave out the title. Use new keys. Where the owner wants something finished to change, give the new version of its test in "files": its gap opens again by itself.\n` : '') }
   }
 }
 
-const PLAN = (text: string) => `Plan this goal for a fleet of agents that work at the same time. Don't do the work yourself.
+const PLAN = (text: string, more: string) => `Plan this goal for a fleet of agents that work at the same time. Don't do the work yourself.
 
 The goal, in the owner's words:
 ${text}
-
+${more}
 1. Look at the project first, and search its shared memory: ${CLI} recall "" "<words>"
 2. Split the goal into gaps that can mostly be done side by side in different files. Each gap needs a check: a shell command that fails now and passes only when the gap is really done. Prefer real tests over looking for text.
 3. Write the tests yourself, as "files" of the plan. Agents get them but can't change them.
 4. Write the plan as JSON to a temporary file outside the project: {"title", "files":[{"path","content"}], "protect":["paths agents must not change"], "gaps":[{"key","title","spec","check","needs":["keys that must be done first"]}]}. A spec must be clear to an agent that never saw this conversation.
 5. Add it with: ${CLI} goal <file>
+   Every check is tried first. If one already passes or can't run, nothing is added: correct the plan and add it again.
 
 Ask the owner only if the goal can be read in ways that lead to different products. When it is added, say in two sentences what you planned, and that they can press Start in the Anest panel.`
 
-const METHODS = new Set(['view', 'counts', 'start', 'stop', 'answer', 'recall', 'remember', 'plan'])
+const METHODS = new Set(['view', 'counts', 'start', 'stop', 'answer', 'recall', 'remember', 'plan', 'archive'])
 
 export async function servePanel(input: Readable, output: Writable) {
   const desk = new PanelDesk()

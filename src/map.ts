@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS pauses(
   goal_id TEXT NOT NULL, model TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY(goal_id, model));
 CREATE TABLE IF NOT EXISTS replies(id TEXT PRIMARY KEY, body BLOB NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS blocked(word TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS archived(goal_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS about(id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS computers(name TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS questions(
@@ -169,6 +170,33 @@ export class GoalMap {
     })
   }
 
+  /**
+   * Continue a goal: add gaps, and open finished ones again whose check no longer passes. publish puts
+   * the files that go with them on the result, and nothing changes when it returns false.
+   */
+  extend(goalId: string, gaps: NewGap[], protect: string[], broken: string[], publish: () => boolean) {
+    if (!Array.isArray(gaps) || (!gaps.length && !broken.length)) throw new MapError('bad_goal', 'Nothing to add: there are no new gaps, and every finished check still passes')
+    return this.tx(() => {
+      const goal = this.goal(goalId)
+      this.run('DELETE FROM archived WHERE goal_id=?', goalId)
+      this.run('UPDATE goals SET protect=? WHERE id=?', JSON.stringify([...new Set([...goal.protect, ...protect])]), goalId)
+      for (const cmd of broken) for (const { id } of this.all(`SELECT id FROM gaps WHERE goal_id=? AND check_cmd=? AND status='done'`, goalId, cmd)) {
+        this.run(`UPDATE gaps SET status='open', failures=0, tries=0, rank=? WHERE id=?`, this.rank(10), id)
+        this.run(`UPDATE gaps SET blockers=blockers+1 WHERE status<>'done' AND id IN (SELECT gap_id FROM needs WHERE needs_id=?)`, id)
+        this.log('gap.reopened', { goal: goalId, gap: id })
+      }
+      this.insertGaps(goalId, gaps, 0)
+      if (!publish()) throw new MapError('moved', 'The shared result just moved')
+      this.log('goal.extended', { goal: goalId })
+    })
+  }
+  /** Put a goal away. Its result and memory stay. */
+  archive(goalId: string) {
+    this.goal(goalId)
+    if (this.fleets(goalId).length) throw new MapError('running', 'Stop its agents first')
+    this.run('INSERT OR IGNORE INTO archived VALUES(?)', goalId)
+  }
+
   private insertGaps(goalId: string, gaps: NewGap[], depth: number): string[] {
     const goal = this.goal(goalId)
     const count = this.get('SELECT count(*) n FROM gaps WHERE goal_id=?', goalId).n
@@ -211,7 +239,8 @@ export class GoalMap {
     if (!g) throw new MapError('not_found', `No goal ${id}`)
     return { ...g, protect: JSON.parse(g.protect), blocked: this.all('SELECT word FROM blocked').map(r => r.word) }
   }
-  goals(): Goal[] { return this.all('SELECT id FROM goals ORDER BY created_at').map(r => this.goal(r.id)) }
+  /** Every goal the owner has not put away. */
+  goals(): Goal[] { return this.all('SELECT id FROM goals WHERE id NOT IN (SELECT goal_id FROM archived) ORDER BY created_at').map(r => this.goal(r.id)) }
   gap(id: string): Gap {
     const g = this.get('SELECT * FROM gaps WHERE id=?', id)
     if (!g) throw new MapError('not_found', `No gap ${id}`)
@@ -592,7 +621,7 @@ export class GoalMap {
         ORDER BY status='human' DESC, active>0 DESC, blockers=0 DESC, rank DESC LIMIT ?`, goalId, limit),
       recent: this.all(`SELECT e.at, e.type, g.title gap, a.agent FROM events e LEFT JOIN gaps g ON g.id=e.gap_id
         LEFT JOIN attempts a ON a.id=e.attempt_id WHERE e.goal_id=? AND e.type IN
-        ('attempt.accepted','attempt.rejected','attempt.expired','gap.forked','human.asked','human.answered','goal.paused')
+        ('attempt.accepted','attempt.rejected','attempt.expired','gap.forked','human.asked','human.answered','goal.paused','goal.extended','gap.reopened')
         ORDER BY e.id DESC LIMIT 12`, goalId),
     }
   }

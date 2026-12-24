@@ -16,6 +16,8 @@ const HELP = `anest - agents working around a shared goal map
 
 For you:
   anest goal <plan.json>            add a goal: {title, protect:[], files:[{path,content}], tokenBudget, gaps:[{key,title,spec,check,needs}]}
+                                    with goal:<id> it continues that goal; checks that already pass are refused unless you add --anyway
+  anest archive <goal>              put a goal away; its result and memory stay
   anest status [goal]               progress and questions waiting for you
   anest ui [port]                   open a local page with progress and questions
   anest answer <question> <text>    answer a question so agents can continue
@@ -69,7 +71,9 @@ async function main() {
     case 'goal': {
       let plan: any
       try { plan = JSON.parse(readFileSync(need(0, 'plan file'), 'utf8')) } catch (e: any) { throw new MapError('bad_plan', `Can't read the plan: ${e.message}`) }
-      return print(ws.addGoal(plan))
+      const { id, reopened } = await ws.plan(plan, a.includes('--anyway'))
+      if (reopened) console.error(`${reopened} finished checks no longer pass, so their gaps are open again.`)
+      return print(id)
     }
     case 'run': {
       const goal = map.goal(need(0, 'goal')).id, name = randomBytes(2).toString('hex')
@@ -125,6 +129,7 @@ async function main() {
       catch { print('Its messages could not be removed from the shared repository now. "anest host git" removes them at its next start.') }
       return
     }
+    case 'archive': map.archive(need(0, 'goal')); return print('Put away. Its result and memory stay.')
     case 'answer': map.answer(need(0, 'question id'), a.slice(1).join(' ') || need(1, 'answer')); return print('Answered')
     case 'assign': map.assign(need(0, 'goal'), need(1, 'gap key'), need(2, 'agent')); return print('Assigned')
     default: return worker(ws)

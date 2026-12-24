@@ -45,7 +45,7 @@ export class Service {
     })
   }
 
-  async call<K extends 'view' | 'counts' | 'start' | 'stop' | 'answer' | 'recall' | 'remember' | 'plan'>(
+  async call<K extends 'view' | 'counts' | 'start' | 'stop' | 'answer' | 'recall' | 'remember' | 'plan' | 'archive'>(
     method: K, args: Parameters<PanelDesk[K]>[0]): Promise<ReturnType<PanelDesk[K]>> {
     await this.start()
     return new Promise((ok, bad) => {

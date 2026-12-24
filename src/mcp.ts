@@ -38,12 +38,12 @@ const TOOLS: Record<string, { description: string; properties?: object; required
   },
   goals: { description: 'List this project\'s goals with their progress.', readOnly: true },
   add_goal: {
-    description: 'Add a goal, split into gaps that each have a check. Only when the owner asks for it. Agents start on it when the owner starts them.',
+    description: 'Add a goal, split into gaps that each have a check. Only when the owner asks for it. Every check is tried first and must fail before the work. With "goal" it continues that goal: give new gaps, and new versions of tests that should change. Agents start on it when the owner starts them.',
     properties: {
-      title: str('The goal'), gaps: GAPS, protect: strs('Files or folders agents must not change'),
+      title: str('The goal'), goal: str('Id of the goal to continue, instead of adding a new one'), gaps: GAPS, protect: strs('Files or folders agents must not change'),
       files: { type: 'array', description: 'Tests and other files that define what done means. Agents get them and cannot change them.',
         items: { type: 'object', required: ['path', 'content'], properties: { path: str('Path inside the project'), content: str('The whole file') } } },
-    }, required: ['title', 'gaps'],
+    }, required: ['gaps'],
   },
   claim_gap: { description: 'Take the most pressing gap of a goal. Returns the task and a folder of your own to work in.', properties: { goal: str('The goal id') }, required: ['goal'] },
   submit: { description: 'Check the work in your folder and merge it if it passes. If it is still checking, call it again with the same claim.', properties: { claim, note: str('What you did') }, required: ['claim'] },
@@ -87,6 +87,13 @@ export class McpSession {
     timer.unref()
     this.held.set(id, timer)
   }
+  private planning = ''
+  /** The result, or null when it takes longer than an agent waits for a tool. */
+  private async inTime<T>(work: Promise<T>): Promise<T | null> {
+    let timer: NodeJS.Timeout
+    const late = new Promise<null>(ok => { timer = setTimeout(() => ok(null), this.answerWithinMs) })
+    try { return await Promise.race([work, late]) } finally { clearTimeout(timer!) }
+  }
   private drop(id: string) { clearInterval(this.held.get(id)); this.held.delete(id) }
 
   /** The agent is gone: free what it held and keep its files for the next one. */
@@ -121,6 +128,7 @@ export class McpSession {
   private async call(name: string, a: any): Promise<string> {
     const tool = Object.hasOwn(TOOLS, name) ? TOOLS[name] : null
     if (!tool) throw new MapError('unknown_tool', `There is no tool "${name}"`)
+    if (name === 'add_goal' && !a.goal && !a.title) throw new MapError('missing', 'Missing title')
     for (const k of tool.required ?? []) if (a[k] === undefined || a[k] === '') throw new MapError('missing', `Missing ${k}`)
     const ws = this.open(!tool.readOnly)
     if (!ws) return name === 'goals' ? 'This project has no goals yet.' : 'Nothing recorded yet.'
@@ -136,13 +144,19 @@ export class McpSession {
       }
       case 'goals': {
         if (ws instanceof JoinedWorkspace) throw new MapError('host_only', 'Goals are listed on the computer that hosts this map')
-        return ws.map.goals().map(g => { const s = ws.map.summary(g.id); return `${g.id}: ${g.title} (${s.done}/${s.total} done, ${s.ready} ready, ${s.human} waiting for the owner)` }).join('\n') || 'This project has no goals yet.'
+        const planning = this.planning
+        if (planning !== 'A goal is still being checked.') this.planning = ''
+        return (planning && `${planning}\n`) + (ws.map.goals().map(g => { const s = ws.map.summary(g.id); return `${g.id}: ${g.title} (${s.done}/${s.total} done, ${s.ready} ready, ${s.human} waiting for the owner)` }).join('\n') || 'This project has no goals yet.')
       }
       case 'add_goal': {
         if (ws instanceof JoinedWorkspace) throw new MapError('host_only', 'Add goals on the computer that hosts this map')
-        const { title, gaps, protect, files } = a
-        const id = ws.addGoal({ title, gaps, protect, files })
-        return `Added ${id} with ${gaps.length} gaps. Tell the owner it is ready to start.`
+        const { title, gaps, protect, files, goal } = a
+        const work = ws.plan({ title, gaps, protect, files, goal }).then(({ id, reopened }) => `${goal ? 'Continued' : 'Added'} ${id} with ${gaps.length} gaps${reopened ? `. ${reopened} finished gaps are open again, because their check changed` : ''}. Tell the owner it is ready to start.`)
+        const first = await this.inTime(work)
+        if (first !== null) return first
+        this.planning = 'A goal is still being checked.'
+        work.then(() => { this.planning = '' }, e => { this.planning = `The last goal was not added. ${e?.message ?? e}` })
+        return 'Still trying the checks. Call goals in a while: it is listed there when it was added, or the reason why not.'
       }
       case 'claim_gap': {
         const c = await ws.next(String(a.goal), this.client, '', '')
@@ -156,17 +170,15 @@ export class McpSession {
         let work = this.checking.get(id)
         if (!work) this.checking.set(id, work = ws.submit(id, String(a.note ?? '')))
         work.catch(() => {})
-        let timer: NodeJS.Timeout
-        const late = new Promise<null>(ok => { timer = setTimeout(() => ok(null), this.answerWithinMs) })
         try {
-          const r = await Promise.race([work, late])
+          const r = await this.inTime(work)
           if (!r) return 'Still checking. Call submit again with the same claim for the result.'
           this.checking.delete(id)
           if (r.result === 'accepted') { this.drop(id); return `Accepted and merged as ${r.commit}.` }
           if (r.result === 'conflict') return r.detail
           if (!r.submissionsLeft) this.drop(id)
           return `Not accepted. ${r.submissionsLeft ? `Fix it and submit again (${r.submissionsLeft} left).` : 'This claim is over.'}\n${r.detail}`
-        } catch (e) { this.checking.delete(id); throw e } finally { clearTimeout(timer!) }
+        } catch (e) { this.checking.delete(id); throw e }
       }
       case 'decide': { const d = await map.decide(a.claim, String(a.name), String(a.value)); return d.mine ? 'Settled.' : `Already settled. Use: ${d.value}` }
       case 'split': await map.split(a.claim, a.gaps); this.drop(a.claim); await ws.cleanup(a.claim); return 'Split. Claim the next gap.'

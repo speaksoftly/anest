@@ -24,14 +24,14 @@ export function killTree(pid: number) {
   } catch {}
 }
 
-export function runCheck(cmd: string, cwd: string, timeoutMs: number): Promise<{ ok: boolean; output: string }> {
+export function runCheck(cmd: string, cwd: string, timeoutMs: number): Promise<{ ok: boolean; output: string; code: number | null }> {
   return new Promise(done => {
     const child = spawn(shell(), ['-c', cmd], { cwd, detached: !windows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     let output = ''
     const add = (d: Buffer) => { output = (output + d).slice(-3000) }
     child.stdout.on('data', add); child.stderr.on('data', add)
     const timer = setTimeout(() => { output += '\n(check timed out)'; killTree(child.pid!) }, timeoutMs)
-    child.on('error', e => { clearTimeout(timer); done({ ok: false, output: String(e) }) })
-    child.on('close', code => { clearTimeout(timer); done({ ok: code === 0, output }) })
+    child.on('error', e => { clearTimeout(timer); done({ ok: false, output: String(e), code: null }) })
+    child.on('close', code => { clearTimeout(timer); done({ ok: code === 0, output, code }) })
   })
 }

@@ -354,3 +354,30 @@ test('checks that get in each other\'s way side by side are not blamed on the wo
   const r = await Promise.all(claims.map(c => ws.submit(c.attempt.id)))
   assert.deepEqual(r.map(x => x.result), ['accepted', 'accepted', 'accepted'])
 })
+test('a planned goal is refused when a check already passes or cannot run', async () => {
+  const { ws, root } = setup([{ key: 'z', check: 'true' }]), n = ws.map.goals().length
+  const plan = (check: string, files: any[] = []) => ws.plan({ title: 'p', files, gaps: [{ key: 'a', title: 'a', check }] })
+  await assert.rejects(plan('true'), /already passes/)
+  await assert.rejects(plan('no-such-program-here'), /can't run/)
+  assert.equal(ws.map.goals().length, n); assert.equal(git(root, 'worktree', 'list').split('\n').length, 1)
+  const { id } = await plan('cmp a spec', [{ path: 'spec', content: 'yes' }])
+  assert.equal(git(root, 'show', `${ws.resultBranch(id)}:spec`), 'yes')
+})
+test('a goal can go on after it is done, and finished work opens again when its test changes', async () => {
+  const { ws, root } = setup([{ key: 'z', check: 'true' }])
+  const { id } = await ws.plan({ title: 'p', files: [{ path: 'spec', content: 'one' }], gaps: [{ key: 'a', title: 'a', check: 'cmp a spec' }, { key: 'b', title: 'b', check: 'test -f b' }] })
+  const writer: Executor = { name: 'w', route: '', async run(p, dir) {
+    if (/gap: a/.test(p)) writeFileSync(join(dir, 'a'), readFileSync(join(dir, 'spec'))); else writeFileSync(join(dir, /gap: (\w)/.exec(p)![1]), '')
+    return { text: '', tokens: 1 }
+  } }
+  assert.equal((await runFleet(ws, id, [writer], { idleMs: 5 })).done, 2)
+  ws.map.archive(id)
+  const r = await ws.plan({ goal: id, title: '', files: [{ path: 'spec', content: 'two' }], gaps: [{ key: 'c', title: 'c', check: 'test -f c', needs: ['a'] }] })
+  assert.deepEqual(r, { id, reopened: 1 })
+  assert.ok(ws.map.goals().some(g => g.id === id), 'it is back on the list')
+  const s = ws.map.summary(id)
+  assert.deepEqual([s.total, s.done, s.ready, s.waiting], [3, 1, 1, 1])
+  assert.equal((await runFleet(ws, id, [writer], { idleMs: 5 })).done, 3)
+  assert.equal(git(root, 'show', `${ws.resultBranch(id)}:a`), 'two')
+  await assert.rejects(ws.plan({ goal: id, title: '', gaps: [] }), /Nothing to add/)
+})

@@ -101,11 +101,12 @@ export default async function activate(orca: OrcaWorkerApi) {
     return null
   })
   orca.panels.handle('answer', act(async ({ id, text }: { id: string; text: string }) => service.call('answer', { root: (await here()).root, id, text })))
+  orca.panels.handle('archive', act(async ({ goal }: { goal: string }) => service.call('archive', { root: (await here()).root, goal })))
   orca.panels.handle('remember', act(async ({ text }: { text: string }) => service.call('remember', { root: (await here()).root, text })))
   orca.panels.handle('recall', async ({ words }) => service.call('recall', { root: (await here()).root, words }))
-  orca.panels.handle('plan', act(async ({ text }: { text: string }) => {
+  orca.panels.handle('plan', act(async ({ text, goal }: { text: string; goal?: string }) => {
     const { root, workspaceId } = await here()
-    const { prompt } = await service.call('plan', { root, text })
+    const { prompt } = await service.call('plan', { root, text, goal })
     await orca.host.call('agent.launch', { workspaceId, agent: String((await orca.settings.get('planner')) ?? 'claude'), prompt })
     // The new goal should show up in the status bar even if the owner looks at another project by then.
     if (!roots.includes(root)) { roots = [root, ...roots].slice(0, MAX_PROJECTS); await orca.storage.set('projects', roots) }

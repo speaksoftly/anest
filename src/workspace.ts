@@ -126,22 +126,32 @@ export class GitSide {
 
 const CONFLICT = (files: string[]) => `The shared result moved while you worked. It was merged into your directory. Resolve the conflict markers in: ${files.join(', ')}. You don't need any git commands.`
 
+/** Long enough to see that a check fails before any work. One that still runs by then has not passed. */
+const PROVE_TIMEOUT_MS = 60_000
 /** How many results are checked together at most. */
 const BATCH = 32
 /** How many checks run side by side. The agents need the rest of the computer. */
 const SIDE_BY_SIDE = Math.min(8, Math.max(1, Math.floor(availableParallelism() / 2)))
+/** Work through a list side by side. Starts nothing more once a piece of work returns true, and returns what is left. */
+async function sideBySide<T>(items: T[], work: (item: T) => Promise<boolean | void>): Promise<T[]> {
+  const left = [...items]
+  let stop = false
+  await Promise.all(Array.from({ length: Math.min(SIDE_BY_SIDE, items.length) }, async () => {
+    while (left.length && !stop) if (await work(left.shift()!)) stop = true
+  }))
+  return left
+}
 /**
  * Runs checks side by side and returns one that fails, if any. Checks may get in each other's way, by
  * a shared file or port, so one only counts as failed when it also fails with nothing next to it.
  */
 async function firstFailure(cmds: string[], dir: string): Promise<{ cmd: string; output: string } | null> {
-  const left = [...cmds], suspects: { cmd: string; output: string }[] = []
-  await Promise.all(Array.from({ length: Math.min(SIDE_BY_SIDE, cmds.length) }, async () => {
-    while (left.length && !suspects.length) {
-      const cmd = left.shift()!, r = await runCheck(cmd, dir, CHECK_TIMEOUT_MS)
-      if (!r.ok) suspects.push({ cmd, output: r.output })
-    }
-  }))
+  const suspects: { cmd: string; output: string }[] = []
+  const left = await sideBySide(cmds, async cmd => {
+    const r = await runCheck(cmd, dir, CHECK_TIMEOUT_MS)
+    if (!r.ok) suspects.push({ cmd, output: r.output })
+    return !r.ok
+  })
   for (const { cmd, output } of suspects) {
     const r = cmds.length > 1 && SIDE_BY_SIDE > 1 ? await runCheck(cmd, dir, CHECK_TIMEOUT_MS) : { ok: false, output }
     if (!r.ok) return { cmd, output: r.output }
@@ -160,28 +170,72 @@ export class Workspace extends GitSide {
 
   /** Add a goal and the branch its results go to. The owner's current commit is where agents start. */
   addGoal({ files = [], ...goal }: NewGoal & { files?: GoalFile[] }): string {
-    if (!this.ok(this.root, 'rev-parse', '--verify', '-q', 'HEAD')) throw new MapError('no_commit', 'This project has no commit yet. Make a first commit, then add the goal.')
-    for (const f of files) {
-      const p = typeof f?.path === 'string' && typeof f.content === 'string' ? f.path.replaceAll('\\', '/') : ''
-      if (!p || /^\/|^[a-z]:|(^|\/)\.{0,2}(\/|$)|(^|\/)\.git(\/|$)/i.test(p)) throw new MapError('bad_file', `"${f?.path}" is not a file inside the project`)
-    }
-    const id = this.map.addGoal({ ...goal, protect: [...new Set([...goal.protect ?? [], ...files.map(f => f.path.replaceAll('\\', '/'))])] })
+    const paths = this.planFiles(files)
+    const id = this.map.addGoal({ ...goal, protect: [...new Set([...goal.protect ?? [], ...paths])] })
     this.startGoal(id, files)
     return id
   }
-
   startGoal(goalId: string, files: GoalFile[] = []) {
-    if (!files.length) return void this.git(this.root, 'branch', this.resultBranch(goalId), 'HEAD')
-    const dir = join(this.root, '.anest', 'wt', `start-${goalId}`)
-    this.git(this.root, 'worktree', 'add', '-q', '-b', this.resultBranch(goalId), dir, 'HEAD')
+    this.prepared('HEAD', files, dir => this.git(this.root, 'branch', this.resultBranch(goalId), this.head(dir)))
+  }
+
+  /**
+   * Add a goal written by a planner, or continue the one it names, after trying every check. A check
+   * that passes before any work, or can't run at all, would tell nobody when the gap is done.
+   */
+  async plan({ files = [], goal: existing, ...plan }: NewGoal & { files?: GoalFile[]; goal?: string }, anyway = false): Promise<{ id: string; reopened: number }> {
+    const paths = this.planFiles(files), gaps = Array.isArray(plan.gaps) ? plan.gaps : []
+    const base = existing ? this.sha(this.resultBranch(this.map.goal(existing).id)) : 'HEAD'
+    return this.prepared(base, files, async dir => {
+      const commit = this.head(dir)
+      if (!anyway) {
+        const bad: string[] = []
+        await sideBySide(gaps.filter(g => g?.check), async g => {
+          const r = await runCheck(g.check, dir, PROVE_TIMEOUT_MS)
+          if (r.ok) bad.push(`"${g.key}" already passes before any work: ${g.check}`)
+          else if (r.code === 126 || r.code === 127) bad.push(`"${g.key}" can't run: ${g.check}\n${r.output.trim().slice(-300)}`)
+        })
+        if (bad.length) throw new MapError('bad_check', `A check must fail now and pass only when its gap is done. Nothing was added.\n${bad.map(b => `- ${b}`).join('\n')}`)
+      }
+      if (!existing) {
+        const id = this.map.addGoal({ ...plan, protect: [...new Set([...plan.protect ?? [], ...paths])] })
+        this.git(this.root, 'branch', this.resultBranch(id), commit)
+        return { id, reopened: 0 }
+      }
+      // A changed test can mean that finished work has to change too.
+      const broken: string[] = []
+      await sideBySide(this.map.acceptedChecks(existing), async cmd => { if (!(await runCheck(cmd, dir, CHECK_TIMEOUT_MS)).ok) broken.push(cmd) })
+      for (const cmd of [...broken]) if ((await runCheck(cmd, dir, CHECK_TIMEOUT_MS)).ok) broken.splice(broken.indexOf(cmd), 1)
+      this.map.extend(existing, gaps, [...plan.protect ?? [], ...paths], broken, () => this.ok(this.root, 'update-ref', `refs/heads/${this.resultBranch(existing)}`, commit, base))
+      return { id: existing, reopened: broken.length }
+    })
+  }
+
+  private planFiles(files: GoalFile[]): string[] {
+    if (!this.ok(this.root, 'rev-parse', '--verify', '-q', 'HEAD')) throw new MapError('no_commit', 'This project has no commit yet. Make a first commit, then add the goal.')
+    return files.map(f => {
+      const p = typeof f?.path === 'string' && typeof f.content === 'string' ? f.path.replaceAll('\\', '/') : ''
+      if (!p || /^\/|^[a-z]:|(^|\/)\.{0,2}(\/|$)|(^|\/)\.git(\/|$)/i.test(p)) throw new MapError('bad_file', `"${f?.path}" is not a file inside the project`)
+      return p
+    })
+  }
+  /** Do something in a temporary copy of a commit that has these files added. */
+  private prepared<T>(base: string, files: GoalFile[], work: (dir: string) => T): T {
+    const dir = join(this.root, '.anest', 'wt', `plan-${randomBytes(6).toString('hex')}`)
+    this.git(this.root, 'worktree', 'add', '-q', '--detach', dir, base)
+    const clear = () => this.removeWorktree(dir)
     try {
       for (const f of files) {
         mkdirSync(dirname(join(dir, f.path)), { recursive: true })
         writeFileSync(join(dir, f.path), f.content)
       }
-      this.git(dir, 'add', '-f', '--', ...files.map(f => f.path))
+      if (files.length) this.git(dir, 'add', '-f', '--', ...files.map(f => f.path))
       if (!this.ok(dir, 'diff', '--cached', '--quiet')) this.git(dir, 'commit', '-q', '--no-verify', '-m', 'What this goal must pass')
-    } finally { this.removeWorktree(dir) }
+      const out = work(dir)
+      if (out instanceof Promise) return out.finally(clear) as T
+      clear()
+      return out
+    } catch (e) { clear(); throw e }
   }
 
   /** Claim a gap and prepare an isolated copy of the current shared result for it. */
