@@ -24,4 +24,7 @@ Changed on 24 December 2026, before any run counted:
 - The first real run (calc, hierarchy) does not count. Its agents were started in the wrong folder, and OpenCode waited
   in silence at the usage limit. Both were faults in Anest, fixed before the next run.
 
+No run has counted yet, because the free allowance is used up. Until there are results, nothing here shows that the goal
+map is better than the other two ways.
+
 These tasks are small. They say little about work with hundreds of gaps.
