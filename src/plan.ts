@@ -10,6 +10,24 @@ import type { Workspace } from './workspace.ts'
 
 const ROUNDS = 4
 
+/**
+ * What an agent could get past without doing the work, as far as that shows in the plan itself: checks that
+ * only look whether a file is there, and tests that the working agent would write or could change itself.
+ */
+export function weakChecks(plan: any, exists: (path: string) => boolean): string[] {
+  const list = (x: any) => Array.isArray(x) ? x : [], path = (p: string) => p.replaceAll('\\', '/').replace(/^\.\//, '')
+  const given = list(plan?.files).map(f => path(String(f?.path))), safe = [...given, ...list(plan?.protect).map(p => path(String(p)))]
+  const kept = (p: string) => safe.some(s => p === s || p.startsWith(s.endsWith('/') ? s : `${s}/`))
+  return list(plan?.gaps).flatMap(g => {
+    const check = String(g?.check ?? '').trim()
+    const parts = check.split(/\s*(?:&&|;)\s*/).filter(Boolean)
+    if (parts.length && parts.every(p => /^(test|\[)\s+-[a-zA-Z]\s+[^\s|&]+(\s+\])?$/.test(p))) return [`"${g.key}" only looks whether something is there, so an empty file passes: ${check}`]
+    const tests = [...check.matchAll(/(?<![\w./-])[\w./-]+\.\w+/g)].map(m => path(m[0])).filter(p => /(^|[/._-])(tests?|specs?|__tests__)([/._-]|$)/i.test(p) && !kept(p))
+    return tests.map(p => exists(p) ? `"${g.key}" uses ${p}, which agents may change. Add it to "protect".`
+      : `"${g.key}" uses ${p}, which doesn't exist, so the agent that does the work would write its own test. Put it in "files".`)
+  })
+}
+
 /** dir is the checkout the owner is looking at. goal is one to continue. */
 export async function planGoal(ws: Workspace, planner: Executor, text: string, o: { dir: string; goal?: string; stop?: AbortSignal; log?: (l: string) => void }): Promise<{ id: string; said: string; tokens: number; unsaved: boolean; reopened: number }> {
   if (!text.trim()) throw new MapError('empty', 'Describe the goal first')
@@ -18,7 +36,7 @@ export async function planGoal(ws: Workspace, planner: Executor, text: string, o
   const name = `.anest/plan-${randomBytes(4).toString('hex')}.json`, file = join(o.dir, name)
   mkdirSync(join(o.dir, '.anest'), { recursive: true })
   const task = PLAN(text.trim(), name, o.goal ? CONTINUES(ws, o.goal) : '')
-  let news = '', session: string | undefined, tokens = 0
+  let news = '', session: string | undefined, tokens = 0, hinted = false
   try {
     for (let round = 1; ; round++) {
       let r: Turn | null = null
@@ -30,6 +48,11 @@ export async function planGoal(ws: Workspace, planner: Executor, text: string, o
         if (!existsSync(file)) throw new MapError('no_plan', `There is no file ${name}`)
         let plan: any
         try { plan = JSON.parse(readText(file)) } catch (e: any) { throw new MapError('bad_plan', `The plan is not valid JSON: ${e.message}`) }
+        // Said once. The planner may have a reason.
+        const weak = hinted ? [] : o.goal
+          ? weakChecks({ ...plan, protect: [...ws.map.goal(o.goal).protect, ...Array.isArray(plan?.protect) ? plan.protect : []] }, p => ws.ok(ws.root, 'cat-file', '-e', `${ws.resultBranch(o.goal!)}:${p}`))
+          : weakChecks(plan, p => existsSync(join(o.dir, p)))
+        if (weak.length) { hinted = true; throw new MapError('weak_check', `Some checks can pass without the work being done:\n${weak.map(w => `- ${w}`).join('\n')}\nMake them stronger. If one really can't be, leave it as it is, and it will be accepted.`) }
         o.log?.('Trying every check of the plan')
         const { id, unsaved, reopened } = await ws.plan({ ...plan, goal: o.goal }, { from: o.dir })
         ws.map.addTokens(id, tokens)
@@ -53,8 +76,8 @@ The goal, in the owner's words:
 ${text}
 ${more}
 1. Look at the project first, and search its shared memory: ${CLI} recall "" "<words>"
-2. Split the goal into gaps that can mostly be done side by side in different files. Each gap needs a check: a shell command that fails now and passes only when the gap is really done. Prefer real tests over looking for text.
-3. Write the tests yourself, as "files" of the plan. Agents get them but can't change them.
+2. Split the goal into gaps that can mostly be done side by side in different files. Each gap needs a check: a shell command that fails now and passes only when the gap is really done. Prefer real tests over looking for text or for files that are there.
+3. Write the tests yourself, as "files" of the plan. Agents get them but can't change them. Name tests the project already has under "protect".
 4. Write the plan as JSON (UTF-8) to ${file}, which Git ignores: {"title", "files":[{"path","content"}], "protect":["paths agents must not change"], "gaps":[{"key","title","spec","check","needs":["keys that must be done first"]}]}. Checks run in a POSIX shell, in fresh copies of the project. Dependencies named in a lock file are installed there; for anything else add "setup":"the command that installs them". A spec must be clear to an agent that never saw this conversation.
 
 Change nothing else in the project. When you stop, every check is tried. If one already passes or can't run, you get the plan back to correct it.
