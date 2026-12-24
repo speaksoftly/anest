@@ -59,7 +59,7 @@ Fixed before its first run:
 
 ### Result, 24 December 2026
 
-9 runs on Windows, all of them counted. Every run is in `results/large-claude.jsonl`.
+9 runs on Windows, all of them counted. Every run is in `results/large-claude-sonnet.jsonl`.
 
 | | hidden tests | finished | seconds (each run) | tokens |
 |---|---|---|---|---|
@@ -105,4 +105,26 @@ Fixed before its first run:
   good, within 5 points. Both halves are also published separately. If it does not win, Anest says nowhere that the map
   is a better way to share out work than a manager.
 
-No run of the third experiment has counted yet.
+### Result, 24 December 2026
+
+18 runs on Windows, all of them counted, in `results/uneven-claude-sonnet.jsonl` and `results/uneven-cut-claude-sonnet.jsonl`.
+
+| | hidden tests | seconds, no trouble | seconds, one cut off | average of all six | tokens |
+|---|---|---|---|---|---|
+| one agent | 52 or 53 of 53 | 200, 219, 213 | 253, 217, 216 | 220 | 91,322 |
+| manager and five workers | 53 of 53 | 161, 189, 322 | 165, 318, 166 | 220 | 339,517 |
+| goal map, five agents | 53 of 53 | 265, 152, 160 | 276, 174, 255 | 214 | 310,235 |
+
+**By the letter of the rule the map won, but this result shows no difference.** 6 seconds on average is far less than
+the runs of one way differ among themselves. In the half where an agent was cut off, the map was the slowest.
+
+Two things spoiled the experiment:
+
+- In 5 of the 12 runs with several agents, one of them waited two minutes for a command that never ended, four times
+  because the command waited for input that nobody could type. That happened with the map (3) and the manager (2), and
+  cost more time than any difference between them.
+- After 45 seconds agent-2 mostly had nothing to do, so cutting it off tested little. The manager never had to hand
+  anything over. On the map two half-finished pieces were taken over, after about 1.5 and 12 seconds, with the files
+  that were there.
+
+What it did show: agents on the map now started the longest way first, in every run.

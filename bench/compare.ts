@@ -153,6 +153,8 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
         ws.map.assign(goal, key, who === 'agent-2' ? others[i % others.length] : who)
       }
     }
+    // Somebody who is gone doesn't look for work any more.
+    if (cut && !alone) { const next = ws.next.bind(ws); ws.next = (...a: Parameters<typeof next>) => a[1] === 'agent-2' && off.signal.aborted ? null : next(...a) }
     let replanned: Promise<void> | undefined
     const cutter = cut ? setTimeout(() => { console.log(`    ${alone ? 'the agent is cut off' : GONE}`); off.abort(); replanned = again() }, start + Number(cut) * 1000 - Date.now()) : undefined
     const go = () => runFleet(ws, goal, fleet,
