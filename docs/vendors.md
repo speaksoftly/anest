@@ -4,7 +4,7 @@
 
 | 供应商 | 接入方式 | 账号 | 状态 |
 |---|---|---|---|
-| Anthropic | Claude Code | 有（Max） | 待真实测试，目前只有模拟测试 |
+| Anthropic | Claude Code | 有（Max） | 单独使用已通过：2 个 Claude Code 在 Windows 上做完官网，6 块都一次通过检查。与别家的双向接力还没测 |
 | OpenAI | Codex | 有（另一台电脑） | **通过**，与 DeepSeek 双向，Windows |
 | DeepSeek | OpenCode 免费模型 `deepseek-v4.1-flash-free` | 不需要 | **通过**，与 Codex、混元双向，Windows |
 | 腾讯混元 | OpenCode 免费模型 `hy4-flash-free` | 不需要 | **通过**，与 DeepSeek 双向，Windows |

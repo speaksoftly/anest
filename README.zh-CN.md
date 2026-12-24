@@ -2,7 +2,7 @@
 
 ![Orca 里的 Anest 面板（示例项目）](assets/panel.png)
 
-一个人带领一群自己协作的智能体。早期测试版。
+一个人带领一群自己协作的智能体。公开测试版。[官网](https://speaksoftly.github.io/anest/)
 
 智能体没有固定岗位，也没有经理。大家共用一张**目标地图**：要做成什么、已经知道什么、还缺什么，以及怎样检查每一块真的做完了。智能体自己认领缺口，各自在独立的文件夹里工作，只有通过检查的成果才会合并。
 
@@ -15,7 +15,7 @@
 需要 Orca 1.4.276、Node 22.18 或更新版本，以及 Git。
 
 ```sh
-orca plugin install speaksoftly/anest   # 仓库还是私有时，需要有访问权限
+orca plugin install speaksoftly/anest
 orca plugin install /path/to/anest      # 或者从文件夹安装
 ```
 
