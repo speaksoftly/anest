@@ -98,3 +98,13 @@ test('a plan the owner wants to run starts by itself, once, and others do not', 
     assert.equal(started.length, 1); assert.match(started[0].command, new RegExp(`run ${second} `))
   } finally { await w.deactivate() }
 })
+test('what the owner wrote stays until the plan is there', async () => {
+  const goal = (id: string) => ({ id, title: id, tokens: 0, branch: 'b', problem: '', recent: [], fleets: [], paused: [], questions: [], gaps: [], summary: { total: 1, done: 0, human: 0, ready: 1, working: 0, waiting: 0, owed: 0 } })
+  const state = (...goals: string[]) => ({ problem: 'none' as const, detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, goals: goals.map(goal) } })
+  const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: { state: state('one'), plan: () => null } as any }) })
+  await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: '开始规划' })
+  assert.equal(view.valueOf({ label: '新目标' }), '做一个网站')
+  await view.post('state', state('one', 'two'))
+  assert.equal(view.valueOf({ label: '新目标' }), '')
+  await view.unmount()
+})

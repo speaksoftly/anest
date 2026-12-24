@@ -26,9 +26,15 @@ async function run(name: string, work: () => Promise<unknown>) {
   try { await work() } catch (e: any) { set(error, e?.message ?? String(e)) } finally { set(busy, '') }
 }
 const show = (s: State) => {
-  // A new goal has arrived, so the note about planning it has done its job.
+  // What the owner wrote stays until its plan is here, in case the agent never got it.
   const before = read(state)?.project, now = s.project
-  if (before && now && before.root === now.root && (now.goals.length > before.goals.length || now.goals.some(g => g.summary.total > (before.goals.find(b => b.id === g.id)?.summary.total ?? Infinity)))) set(planned, '')
+  if (before && now && before.root === now.root && read(planned)) {
+    const old = new Map(before.goals.map((g) => [g.id, g.summary.total])), grown = now.goals.find((g) => g.summary.total > (old.get(g.id) ?? 0))
+    if (grown) {
+      set(planned, '')
+      if (old.has(grown.id)) update(drafts, ({ [grown.id]: _, ...rest }) => rest); else set(goalText, '')
+    }
+  }
   if (before?.root !== now?.root) { set(found, null); set(planned, '') }
   set(state, s)
 }
@@ -40,12 +46,11 @@ export function setup(ctx: PanelContext) {
 
 const change = (goal: string, go: boolean) => run('plan', async () => {
   await plugin.request('plan', { text: read(drafts)[goal] ?? '', goal, go })
-  update(drafts, ({ [goal]: _, ...rest }) => rest)
   set(planned, go ? 'planGoes' : 'planned')
 })
 const plan = (go: boolean) => run('plan', async () => {
   await plugin.request('plan', { text: read(goalText), go })
-  set(goalText, ''); set(planned, go ? 'planGoes' : 'planned')
+  set(planned, go ? 'planGoes' : 'planned')
 })
 const search = () => run('search', async () => set(found, await plugin.request('recall', { words: read(query) })))
 const save = () => run('save', async () => { await plugin.request('remember', { text: read(tell) }); set(tell, ''); if (read(found)) set(found, await plugin.request('recall', { words: read(query) })) })

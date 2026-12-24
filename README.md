@@ -15,10 +15,11 @@ handoffs, plus the files of unfinished work. Another model can continue without 
 ## In Orca
 
 This repository is also an [Orca](https://github.com/stablyai/orca) plugin (Orca 1.4.276 or newer, Git, and Node on your PATH).
-Load the folder, read what it asks for, and approve it:
+Install it, read what it asks for, and approve it:
 
 ```sh
-orca plugin dev load /path/to/anest
+orca plugin install speaksoftly/anest   # needs access to this repository while it is private
+orca plugin install /path/to/anest      # or a folder
 ```
 
 Open the Anest panel in the right sidebar, write what you want, and press Plan it. An agent turns it into
