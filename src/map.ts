@@ -59,6 +59,8 @@ export interface Summary { total: number; done: number; human: number; ready: nu
 /** One of the maps a goal is spread over: its name in ids, its own goal there, and what of it is in the whole. */
 export interface Area { tag: string; goal_id: string; area_goal: string; first_memory: number; joined: number }
 
+/** Spaces around a text and Windows line endings depend on how it was handed over, not on what it says. */
+export const plain = (text: string) => text.replaceAll('\r\n', '\n').trim()
 export class MapError extends Error {
   code: string
   constructor(code: string, message: string) { super(message); this.code = code }
@@ -636,8 +638,6 @@ export class GoalMap {
     })
   }
   private settled(goalId: string, key: string, value: string, attemptId: string, insteadOf: string | undefined, write: (text: string) => number) {
-    // Spaces around a value and Windows line endings depend on how it was handed over, not on what it says.
-    const plain = (text: string) => text.replaceAll('\r\n', '\n').trim()
     key = plain(key); value = plain(value)
     if (!key || !value) throw new MapError('empty', 'Nothing was settled: give a name and a value')
     const old = this.get('SELECT value FROM decisions WHERE goal_id=? AND key=?', goalId, key)?.value as string | undefined

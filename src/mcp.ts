@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
 import { standing } from './always.ts'
-import { MapError, type Memory } from './map.ts'
+import { MapError, plain, type Memory } from './map.ts'
 import { Workspace, findRoot, type SubmitResult } from './workspace.ts'
 import { JoinedWorkspace, isJoined } from './remote.ts'
 
@@ -185,7 +185,7 @@ export class McpSession {
           return `Not accepted. ${r.submissionsLeft ? `Fix it and submit again (${r.submissionsLeft} left).` : 'This claim is over.'}\n${r.detail}`
         } catch (e) { this.checking.delete(id); throw e }
       }
-      case 'decide': { const d = await map.decide(a.claim, String(a.name), String(a.value), a.instead_of === undefined ? undefined : String(a.instead_of)); return d.value === String(a.value).replaceAll('\r\n', '\n').trim() ? 'Settled.' : `Already settled. Use: ${d.value}` }
+      case 'decide': { const d = await map.decide(a.claim, String(a.name), String(a.value), a.instead_of === undefined ? undefined : String(a.instead_of)); return d.value === plain(String(a.value)) ? 'Settled.' : `Already settled. Use: ${d.value}` }
       case 'split': await map.split(a.claim, a.gaps); this.drop(a.claim); await ws.cleanup(a.claim); return 'Split. Claim the next gap.'
       case 'ask_owner': await map.ask(a.claim, String(a.question)); this.drop(a.claim); await ws.cleanup(a.claim); return 'Asked. The owner will see it.'
       default: await ws.giveUp(a.claim, String(a.note ?? '')); this.drop(a.claim); return 'Released.'

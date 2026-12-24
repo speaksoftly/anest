@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { basename, resolve } from 'node:path'
 import { always, alwaysFile, setAlways } from './always.ts'
-import { MapError } from './map.ts'
+import { MapError, plain } from './map.ts'
 import { runAll } from './queue.ts'
 import { Workspace, findRoot } from './workspace.ts'
 import { JoinedWorkspace, invitation, isJoined, join } from './remote.ts'
@@ -349,7 +349,8 @@ async function worker(ws: Workspace | JoinedWorkspace) {
       // A wrong value would mislead every agent, so nothing that looks like a mistake is settled.
       if (!name || !value || more.length || (file && a[2]) || [name, value].some(x => x.startsWith('--')))
         throw new MapError('usage', `Nothing was settled. Use: ${CLI} decide ${claim} NAME "<value>", or --file FILE in place of the value. To change a choice, add --instead-of "<value now>" or --instead-of-file FILE. Quotes that your shell cuts up need a file.`)
-      return print(await map.decide(claim, name, value, instead))
+      const { value: now } = await map.decide(claim, name, value, instead)
+      return print(now === plain(value) ? 'Settled.' : `Already settled, nothing was changed. Use: ${now}`)
     }
     case 'split': await map.split(need(0, 'claim'), JSON.parse(readText(need(1, 'gaps file')))); await ws.cleanup(a[0]); return print('Split. Claim the next gap.')
     case 'ask': await map.ask(need(0, 'claim'), noteText('question')); await ws.cleanup(a[0]); return print('Asked. Claim the next gap.')

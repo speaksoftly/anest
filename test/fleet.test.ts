@@ -98,6 +98,7 @@ test('a note can come from a file, and one that a shell cut into pieces is refus
   writeFileSync(join(c.dir, '.anest', 'was.txt'), 'say "hi"\r\nand more')
   cli('decide', c.attempt.id, 'nav', 'top', '--instead-of-file', '.anest/was.txt')
   assert.throws(() => cli('decide', c.attempt.id, 'nav', 'left', '--instead-of', 'bottom'), /Nothing was changed[^]*top/)
+  assert.match(cli('decide', c.attempt.id, 'nav', 'left'), /nothing was changed[^]*top/, 'also when the same agent settled it')
   for (const wrong of [['nav', 'left', '--instead-of'], ['nav', '--file'], ['nav', '--file', 'missing.txt']])
     assert.throws(() => cli('decide', c.attempt.id, ...wrong), (e: any) => /Nothing was done/.test(e.stderr) && e.stderr.length < 200)
   assert.match(ws.map.decided(goal).find(d => d.text.startsWith('nav'))!.text, /^nav: top /)
