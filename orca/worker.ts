@@ -39,10 +39,15 @@ export default async function activate(orca: OrcaWorkerApi) {
     const w = paths.get(id)
     return w ? { id, ...w } : null
   }
-  const agents = async () => String(await orca.storage.get('agents') ?? (await orca.settings.get('agents')) ?? '')
+  /** What the owner used last, by project, so agents chosen for one project are never offered in another. */
+  const used = async () => { const u = await orca.storage.get('usedAgents'); return (u && typeof u === 'object' && !Array.isArray(u) ? u : {}) as Record<string, string> }
+  const remember = async (root: string, agents: string) => {
+    const { [root]: _, ...others } = await used()
+    await orca.storage.set('usedAgents', Object.fromEntries([[root, agents], ...Object.entries(others)].slice(0, MAX_PROJECTS)))
+  }
 
   const state = async (): Promise<State> => {
-    const base = { detail: '', project: null, agents: await agents() }
+    const base = { detail: '', project: null, agents: '' }
     const w = await focused()
     if (!w) return { ...base, problem: 'no-project' }
     if (!w.here) return { ...base, problem: 'elsewhere' }
@@ -52,7 +57,8 @@ export default async function activate(orca: OrcaWorkerApi) {
         roots = [project.root, ...roots].slice(0, MAX_PROJECTS)
         await orca.storage.set('projects', roots)
       }
-      return { ...base, problem: project ? 'none' : 'no-project', project }
+      const agents = project ? (await used())[project.root] ?? String((await orca.settings.get('agents')) ?? '') : ''
+      return { ...base, problem: project ? 'none' : 'no-project', project, agents }
     } catch (e: any) {
       if (e instanceof NoNode) return { ...base, problem: 'node', detail: e.message.slice(0, 300) }
       throw e
@@ -92,7 +98,7 @@ export default async function activate(orca: OrcaWorkerApi) {
     const { root, workspaceId } = await here()
     const { title, command } = await service.call('start', { root, goal, agents })
     await terminal(workspaceId, title, command)
-    await orca.storage.set('agents', agents)
+    await remember(root, agents)
   }))
   orca.panels.handle('stop', act(async ({ fleet }: { fleet: string }) => service.call('stop', { root: (await here()).root, fleet })))
   // The result opens as a workspace of its own, so the owner reviews and merges it the way they do everything in Orca.
@@ -111,7 +117,7 @@ export default async function activate(orca: OrcaWorkerApi) {
     const { root, workspaceId } = await here()
     const { command } = await service.call('plan', { root, text, agents, goal, go, planner: String((await orca.settings.get('planner')) ?? '') })
     await terminal(workspaceId, text, command)
-    await orca.storage.set('agents', agents)
+    await remember(root, agents)
     // The new goal should show up in the status bar even if the owner looks at another project by then.
     if (!roots.includes(root)) { roots = [root, ...roots].slice(0, MAX_PROJECTS); await orca.storage.set('projects', roots) }
   }))

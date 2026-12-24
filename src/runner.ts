@@ -159,6 +159,7 @@ export class CodexExecutor implements Executor {
   }
 }
 
+class MissingAgent extends Error { constructor(command: string) { super(`"${command}" can't be started. Install it and sign in, or check that it is on your PATH.`) } }
 const LIMIT = /usage limit|rate limit|too many requests|429|quota/i
 
 /**
@@ -259,7 +260,7 @@ function runText(command: string, args: string[], input: string, cwd: string, st
       log = lines.pop()!.slice(-20_000)
       lines.forEach(onLog)
     })
-    child.on('error', e => { clearTimeout(watch); bad(e) })
+    child.on('error', (e: NodeJS.ErrnoException) => { clearTimeout(watch); bad(e.code === 'ENOENT' ? new MissingAgent(command) : e) })
     child.on('close', code => {
       clearTimeout(watch)
       if (silent) return bad(new Error(`No sign of life for ${SILENT_MS / 60_000} minutes`))

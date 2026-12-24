@@ -13,8 +13,9 @@ function project() {
   git(root, 'init', '-q', '-b', 'main'); writeFileSync(join(root, 'f'), ''); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'init')
   return root
 }
-function host(path: string, hostId = 'local') {
+function host(path: string, hostId = 'local', storage = {}) {
   return mockHost({
+    storage,
     settings: { agents: '', planner: '' },
     results: {
       'workspace.readContext': { workspaceId: 'w1', branch: 'main', displayName: 'x', terminals: [] },
@@ -113,4 +114,11 @@ test('what the owner wrote stays until the plan is there', async () => {
   await view.post('state', state('one', 'two'))
   assert.equal(view.valueOf({ label: '新目标' }), '')
   await view.unmount()
+})
+test('each project remembers its own agents', async () => {
+  const one = project(), two = project(), storage = { usedAgents: { [one]: 'claude:3' } }
+  for (const [root, agents] of [[one, 'claude:3'], [two, '']]) {
+    const w = await mountWorker(worker, { host: host(root, 'local', storage) })
+    try { assert.equal((await w.request('state', { locale: 'en' }) as any).agents, agents) } finally { await w.deactivate() }
+  }
 })

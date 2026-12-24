@@ -38,7 +38,7 @@ const show = (s: State) => {
   }
   const mine = read(planned)
   if (mine && now?.planning?.problem && now.planning.id !== mine.after) set(planned, null)
-  if (before?.root !== now?.root) { set(found, null); set(planned, null) }
+  if (before?.root !== now?.root) { set(found, null); set(planned, null); set(agents, null) }
   set(state, s)
 }
 

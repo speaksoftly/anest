@@ -23,7 +23,7 @@
       }
     ],
     "settings": [
-      { "key": "agents", "title": "Agents to start", "description": "Such as claude:2, codex+low or opencode/some-model:2. The panel remembers what you used last.", "type": "string", "default": "" },
+      { "key": "agents", "title": "Agents to start", "description": "Such as claude:2, codex+low or opencode/some-model:2. The panel remembers what you used last in each project.", "type": "string", "default": "" },
       { "key": "planner", "title": "Agent that plans goals", "description": "Turns your sentence into a goal with checks. Leave it empty to use the first of the agents.", "type": "string", "default": "" }
     ]
   },

@@ -92,12 +92,13 @@ async function main() {
       if (!file) a.shift()
       const custom = customAgents(root), [who = 'claude', spec] = a, [planner] = parseFleet(who, custom)
       if (spec) parseFleet(spec, custom) // A typing error should show before the wait, not after it.
+      entitle(text)
       print(`${planner.name} is planning. This can take some minutes.`)
       const id = randomBytes(4).toString('hex'), beat = () => { try { map.planSeen(id, text) } catch { /* The map was busy. Try again next time. */ } }
       beat()
       const timer = setInterval(beat, 5000)
       const r = await stoppable(stop => planGoal(ws, planner, text, { dir: checkout(), goal, stop: stop.signal, log: print }))
-        .then(r => { map.planEnded(id); return r }, e => { map.planEnded(id, String(e.message)); throw e }).finally(() => clearInterval(timer))
+        .then(r => { map.planEnded(id); return r }, e => { map.planEnded(id, String(e.message)); throw e instanceof MapError ? e : new MapError('planner', `${planner.name}: ${e.message}`) }).finally(() => clearInterval(timer))
       print(`${r.said}\n\n${map.goal(r.id).title} (${r.id}): ${map.summary(r.id).total} gaps`)
       if (r.unsaved) print('Agents start from your last commit. Changes you have not committed are not included.')
       if (r.reopened) print(`${r.reopened} finished checks no longer pass, so their gaps are open again.`)
@@ -108,6 +109,7 @@ async function main() {
     case 'run': {
       const goal = map.goal(need(0, 'goal')).id, name = randomBytes(2).toString('hex')
       const spec = a[1] ?? 'claude:2', fleet = parseFleet(spec, customAgents(root))
+      entitle(map.goal(goal).title)
       return print(await stoppable(stop => {
         const beat = () => { try { if (map.fleetSeen(name, goal, spec)) stop.abort() } catch { /* The map was busy. Try again next time. */ } }
         beat()
@@ -208,6 +210,8 @@ function showRefused(ws: JoinedWorkspace) {
   for (const r of ws.refused(own)) print(`NOT RECORDED, the host refused an earlier note: ${r.why}\n  Its text: ${r.text}`)
 }
 
+/** Names the terminal, which a shell may have named after itself. */
+const entitle = (what: string) => { if (process.stdout.isTTY) process.stdout.write(`\x1b]0;Anest: ${what.replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ').slice(0, 60)}\x07`) }
 const checkout = () => execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
 
 /** The text of a note. Shells differ in what they do to quotes, so a text that arrived in pieces is refused, and a file always works. */
