@@ -107,10 +107,18 @@ export default async function activate(orca: OrcaWorkerApi) {
   orca.panels.handle('stop', act(async ({ fleet }: { fleet: string }) => service.call('stop', { root: (await here()).root, fleet })))
   // The result opens as a workspace of its own, so the owner reviews and merges it the way they do everything in Orca.
   orca.panels.handle('look', async ({ goal }) => {
-    const { goals, projectId } = await here(), g = goals.find(g => g.id === goal)
+    const { goals, projectId, root } = await here(), g = goals.find(g => g.id === goal)
     if (!g || !projectId) throw new Error('This project is not available')
+    const known = await orca.storage.get('opened'), opened = (known && typeof known === 'object' && !Array.isArray(known) ? known : {}) as Record<string, string>
+    const old = opened[goal] && (await orca.host.call('workspace.list')).workspaces.find(w => w.id === opened[goal])
+    const r = await service.call('look', { root, goal, ...(old && { path: old.path }) })
+    if (old && r.how !== 'beside') { await orca.host.call('workspace.open', { workspaceId: old.id }); return r }
     await orca.host.call('workspace.create', { projectId, name: g.title.slice(0, 60), baseBranch: g.branch, open: true })
-    return null
+      .then(async ({ workspaceId }) => {
+        const { [goal]: _, ...others } = opened
+        await orca.storage.set('opened', Object.fromEntries([[goal, workspaceId], ...Object.entries(others)].slice(0, 100)))
+      })
+    return r
   })
   orca.panels.handle('answer', act(async ({ id, text }: { id: string; text: string }) => service.call('answer', { root: (await here()).root, id, text })))
   orca.panels.handle('archive', act(async ({ goal }: { goal: string }) => service.call('archive', { root: (await here()).root, goal })))

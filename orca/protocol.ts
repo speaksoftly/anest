@@ -1,5 +1,5 @@
 // What the panel asks its worker, and what the worker tells the panel.
-import type { Limits, MemoryView, ProjectView } from '../src/panel.ts'
+import type { Limits, MemoryView, Opened, ProjectView } from '../src/panel.ts'
 
 export interface State {
   /** Why there is nothing to show, when there isn't. */
@@ -16,7 +16,7 @@ declare module 'orca' {
     start: { input: { goal: string; agents: string; limits?: Limits }; output: null }
     stop: { input: { fleet: string }; output: null }
     answer: { input: { id: string; text: string }; output: null }
-    look: { input: { goal: string }; output: null }
+    look: { input: { goal: string }; output: Opened }
     plan: { input: { text: string; agents: string; goal?: string; go?: boolean; limits?: Limits }; output: null }
     archive: { input: { goal: string }; output: null }
     recall: { input: { words: string }; output: MemoryView[] }

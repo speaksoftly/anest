@@ -64,6 +64,8 @@ For agents:
   anest recall <goal> [words]       search the shared memory
   anest mcp                         the shared memory and map as tools, for any agent that supports MCP`
 
+// Node's advice to programmers would only worry the owner.
+process.noDeprecation = true
 let [cmd, ...a] = process.argv.slice(2)
 const need = (i: number, what: string) => { if (!a[i]) throw new MapError('usage', `Missing ${what}. All commands: ${CLI} help`); return a[i] }
 const print = (x: unknown) => console.log(typeof x === 'string' ? x : JSON.stringify(x, null, 2))
@@ -107,7 +109,8 @@ async function main() {
       const id = randomBytes(4).toString('hex'), beat = () => { try { map.planSeen(id, text) } catch { /* The map was busy. Try again next time. */ } }
       beat()
       const timer = setInterval(beat, 5000)
-      const r = await stoppable(stop => planGoal(ws, planner, text, { dir: checkout(), goal, stop: stop.signal, stopAt, onUse, log: print }), minutes)
+      const r = await stoppable(stop => planGoal(ws, planner, text, { dir: checkout(), goal, stop: stop.signal, stopAt, onUse, log: print,
+        onStep: step => { try { map.planStep(id, step) } catch { /* Only for show. */ } } }), minutes)
         .then(r => { map.planEnded(id); return r }, e => { if (over) e = new MapError('over', `${over} No goal was added.`); map.planEnded(id, String(e.message)); throw e instanceof MapError ? e : new MapError('planner', `${planner.name}: ${e.message}`) }).finally(() => clearInterval(timer))
       print(`${r.said}\n\n${map.goal(r.id).title} (${r.id}): ${map.summary(r.id).total} gaps`)
       if (r.unsaved) print('Agents start from your last commit. Changes you have not committed are not included.')

@@ -6,7 +6,7 @@ import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
 import { always, setAlways } from './always.ts'
-import { MapError } from './map.ts'
+import { MapError, type PlanStep } from './map.ts'
 import { isJoined } from './remote.ts'
 import { CLI, installedAgents, parseFleet } from './runner.ts'
 import { Workspace, findRoot } from './workspace.ts'
@@ -31,7 +31,7 @@ export interface GoalView {
 }
 export interface ProjectView { root: string; name: string; joined: boolean; goals: GoalView[]
   /** An agent that is planning, or what went wrong with the last one. */
-  planning: { id: string; words: string; problem: string | null } | null
+  planning: { id: string; words: string; problem: string | null; since: number; step: PlanStep } | null
   /** Programs of agents found on this computer. */
   installed: string[]
   /** How much of each vendor's plan is used, in percent, as its agents last said. */
@@ -40,6 +40,8 @@ export interface ProjectView { root: string; name: string; joined: boolean; goal
   always: string }
 /** Where the owner wants agents to stop, as typed in the panel. Empty means no line. */
 export interface Limits { fiveHour: string; week: string; minutes: string }
+/** What happened to the workspace that shows a result, and how to use what is in it. */
+export interface Opened { how: 'new' | 'again' | 'updated' | 'beside'; page: string; script: string }
 export interface MemoryView { id: number; kind: string; text: string; source: string; gap: string }
 
 const GOALS = 10, GAPS = 40
@@ -93,6 +95,23 @@ export class PanelDesk {
     return { title: ws.map.goal(goal).title, command: `${CLI} run ${ws.map.goal(goal).id} "${fleetSpec(root, agents)}"${stop}` }
   }
   stop({ root, fleet }: { root: string; fleet: string }) { this.workspace(root).map.stopFleet(fleet); return null }
+  /**
+   * Before the owner opens a result again: bring the workspace they have for it up to date. One with work of
+   * their own is left alone, and the result opens beside it.
+   */
+  look({ root, goal, path }: { root: string; goal: string; path?: string }): Opened {
+    const ws = this.workspace(root), branch = ws.resultBranch(ws.map.goal(goal).id), files = ws.git(root, 'ls-tree', '-r', '--name-only', '-z', branch).split('\0')
+    const page = files.filter(f => /(^|\/)index\.html$/i.test(f)).sort((x, y) => x.split('/').length - y.split('/').length)[0] ?? ''
+    let script = ''
+    if (files.includes('package.json')) try { const { scripts = {} } = JSON.parse(ws.git(root, 'show', `${branch}:package.json`)); script = ['dev', 'start'].find(s => scripts[s]) ?? '' } catch { /* Not for us to judge. */ }
+    let how: Opened['how'] = 'new'
+    if (path) {
+      how = 'beside'
+      if (ws.ok(path, 'merge-base', '--is-ancestor', branch, 'HEAD')) how = 'again'
+      else if (ws.ok(path, 'merge-base', '--is-ancestor', 'HEAD', branch) && !ws.git(path, 'status', '--porcelain', '-uno') && ws.ok(path, 'merge', '--ff-only', '-q', branch)) how = 'updated'
+    }
+    return { how, page, script }
+  }
   archive({ root, goal }: { root: string; goal: string }) { this.workspace(root).map.archive(goal); return null }
   answer({ root, id, text }: { root: string; id: string; text: string }) {
     if (!text.trim()) throw new MapError('empty', 'Write an answer first')
@@ -139,7 +158,7 @@ function stopFlags(limits?: Limits): string {
   return `${at && ` --stop-at "${at}"`}${minutes && ` --minutes ${minutes}`}`
 }
 
-const METHODS = new Set(['view', 'counts', 'start', 'stop', 'answer', 'recall', 'remember', 'plan', 'archive', 'always'])
+const METHODS = new Set(['view', 'counts', 'start', 'stop', 'answer', 'recall', 'remember', 'plan', 'archive', 'always', 'look'])
 
 export async function servePanel(input: Readable, output: Writable) {
   const desk = new PanelDesk()

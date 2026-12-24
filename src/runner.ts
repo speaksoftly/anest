@@ -299,8 +299,10 @@ const SILENT_MS = Number(process.env.ANEST_SILENT_MINUTES || 45) * 60_000
 /**
  * Orca takes a program started in its terminal for the terminal's own agent. A whole fleet in there must not look like one.
  * PWD is where the owner's shell is. OpenCode believes it over the folder it was started in.
+ * What an agent commits itself is signed like all other work of the fleet, not with the owner's name.
  */
-function agentEnv(dir: string) { return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ORCA_.*|PWD|OLDPWD)$/i.test(k))), PWD: dir } }
+function agentEnv(dir: string) { return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ORCA_.*|PWD|OLDPWD)$/i.test(k))), PWD: dir,
+  GIT_AUTHOR_NAME: 'Anest', GIT_AUTHOR_EMAIL: 'anest@localhost', GIT_COMMITTER_NAME: 'Anest', GIT_COMMITTER_EMAIL: 'anest@localhost' } }
 
 /** Run a command that prints one JSON object per line. Resolves with the end of its error output. */
 async function runJson(command: string, args: string[], input: string, cwd: string, stop: AbortSignal | undefined, onLine: (m: any) => void, onLog?: (line: string) => void): Promise<string> {

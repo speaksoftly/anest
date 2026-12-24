@@ -54,6 +54,9 @@ export interface Summary { total: number; done: number; human: number; ready: nu
   /** 1 while results were published that still have to pass every earlier check. The goal is not complete before that. */
   owed: number }
 
+/** What a planning agent is at: writing the plan, waiting while every check is tried, or correcting it. */
+export type PlanStep = 'planning' | 'checking' | 'correcting'
+
 /** Spaces around a text and Windows line endings depend on how it was handed over, not on what it says. */
 export const plain = (text: string) => text.replaceAll('\r\n', '\n').trim()
 export class MapError extends Error {
@@ -124,6 +127,7 @@ CREATE TABLE IF NOT EXISTS debts(goal_id TEXT PRIMARY KEY, checked TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS archived(goal_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY, words TEXT NOT NULL, seen_at INTEGER NOT NULL, ended INTEGER NOT NULL DEFAULT 0, problem TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS plan_use(vendor TEXT PRIMARY KEY, used TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS plan_steps(id TEXT PRIMARY KEY, started INTEGER NOT NULL, step TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS about(id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS computers(name TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS questions(
@@ -767,14 +771,18 @@ export class GoalMap {
   }
 
   /** Called when an agent starts to plan and every few seconds after. */
-  planSeen(id: string, words: string) { this.run('INSERT INTO plans(id,words,seen_at) VALUES(?,?,?) ON CONFLICT DO UPDATE SET seen_at=excluded.seen_at', id, words.slice(0, 200), this.now()) }
+  planSeen(id: string, words: string) {
+    this.run('INSERT INTO plans(id,words,seen_at) VALUES(?,?,?) ON CONFLICT DO UPDATE SET seen_at=excluded.seen_at', id, words.slice(0, 200), this.now())
+    this.run("INSERT OR IGNORE INTO plan_steps VALUES(?,?,'planning')", id, this.now())
+  }
+  planStep(id: string, step: PlanStep) { this.run('UPDATE plan_steps SET step=? WHERE id=?', step, id) }
   planEnded(id: string, problem = '') { this.run('UPDATE plans SET ended=1, problem=? WHERE id=?', problem.slice(0, 1000), id) }
   /** The latest planning, unless it went well. */
-  planning(): { id: string; words: string; problem: string | null } | null {
-    const p = this.get('SELECT * FROM plans ORDER BY rowid DESC LIMIT 1')
+  planning(): { id: string; words: string; problem: string | null; since: number; step: PlanStep } | null {
+    const p = this.get('SELECT p.*, s.started, s.step FROM plans p LEFT JOIN plan_steps s ON s.id=p.id ORDER BY p.rowid DESC LIMIT 1')
     if (!p || (p.ended && !p.problem)) return null
     const gone = !p.ended && p.seen_at < this.now() - LIMITS.fleetSilentMs
-    return { id: p.id, words: p.words, problem: p.ended ? p.problem : gone ? 'It stopped without saying why. Look at its terminal.' : null }
+    return { id: p.id, words: p.words, since: p.started ?? p.seen_at, step: p.step ?? 'planning', problem: p.ended ? p.problem : gone ? 'It stopped without saying why. Look at its terminal.' : null }
   }
 
   /** How the models did on a goal, or on all of them, so the owner can choose whom to start. */

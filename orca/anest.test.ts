@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, mockHost, mount, mountWorker, test } from 'orca/testing'
@@ -9,25 +9,25 @@ import * as worker from './worker'
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim()
 const cli = (cwd: string, ...a: string[]) => execFileSync('node', ['--disable-warning=ExperimentalWarning', new URL('../src/cli.ts', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'), ...a], { cwd, encoding: 'utf8' }).trim()
 function project() {
-  const root = mkdtempSync(join(tmpdir(), 'anest-orca-'))
+  const root = join(mkdtempSync(join(tmpdir(), 'anest-orca-')), 'p'); mkdirSync(root)
   git(root, 'init', '-q', '-b', 'main'); writeFileSync(join(root, 'f'), ''); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'init')
   return root
 }
-function host(path: string, hostId = 'local', storage = {}) {
+function host(path: string, hostId = 'local', storage = {}, more: any[] = []) {
   return mockHost({
     storage,
     settings: { agents: '', planner: '' },
     results: {
       'workspace.readContext': { workspaceId: 'w1', branch: 'main', displayName: 'x', terminals: [] },
-      'workspace.list': { workspaces: [{ id: 'w1', kind: 'worktree', name: 'x', path, branch: 'main', hostId, projectId: 'p1' }], truncated: false },
-      'workspace.create': { workspaceId: 'w2' }, 'terminal.create': { terminalId: 't1' }, 'statusBar.update': { ok: true }, 'notifications.show': { delivered: true },
+      'workspace.list': () => ({ workspaces: [{ id: 'w1', kind: 'worktree', name: 'x', path, branch: 'main', hostId, projectId: 'p1' }, ...more], truncated: false }),
+      'workspace.create': { workspaceId: 'w2' }, 'workspace.open': { opened: true }, 'terminal.create': { terminalId: 't1' }, 'statusBar.update': { ok: true }, 'notifications.show': { delivered: true },
     },
   })
 }
 const until = async (what: () => unknown) => { for (let i = 0; i < 200; i++) { if (await what()) return; await new Promise(r => setTimeout(r, 50)) } assert.fail('Nothing happened in time') }
 
 test('from a sentence to a running fleet, a question and an answer', async () => {
-  const root = project(), h = host(root), w = await mountWorker(worker, { host: h })
+  const root = project(), more: any[] = [], h = host(root, 'local', {}, more), w = await mountWorker(worker, { host: h })
   try {
     assert.deepEqual((await w.request('state', { locale: 'zh-CN' }) as any).project.goals, [])
     assert.equal((await w.request('state', { locale: 'zh-CN' }) as any).agents, '', 'nothing is spent before the owner chose')
@@ -57,6 +57,16 @@ test('from a sentence to a running fleet, a question and an answer', async () =>
     await w.request('look', { goal })
     assert.deepEqual(h.callsOf('workspace.create'), [{ projectId: 'p1', name: 'Page', baseBranch: `anest/${goal}/result`, open: true }])
     await w.request('remember', { text: 'We ship on Tuesday' })
+    // The same result again, a newer one, and one beside work of the owner.
+    const copy = join(root, '../copy'), look = async () => (await w.request('look', { goal }) as any).how, commit = (cwd: string, f: string) => { writeFileSync(join(cwd, f), f); git(cwd, 'add', '-A'); git(cwd, 'commit', '-qm', f) }
+    git(root, 'worktree', 'add', '-q', '-b', 'mine', copy, `anest/${goal}/result`)
+    more.push({ id: 'w2', kind: 'worktree', name: 'Page', path: copy, branch: 'mine', hostId: 'local', projectId: 'p1' })
+    assert.equal(await look(), 'again')
+    const next = join(root, '../next'); git(root, 'worktree', 'add', '-q', next, `anest/${goal}/result`); commit(next, 'index.html')
+    assert.deepEqual(await w.request('look', { goal }), { how: 'updated', page: 'index.html', script: '' }); assert.ok(existsSync(join(copy, 'index.html')))
+    assert.equal(h.callsOf('workspace.create').length, 1); assert.equal(h.callsOf('workspace.open').length, 2)
+    commit(next, 'more'); writeFileSync(join(copy, 'index.html'), 'my own words')
+    assert.equal(await look(), 'beside'); assert.equal(readFileSync(join(copy, 'index.html'), 'utf8'), 'my own words'); assert.equal(h.callsOf('workspace.create').length, 2)
     assert.equal((await w.request('recall', { words: 'tuesday' }) as any)[0].source, 'owner')
     assert.deepEqual(w.refusals, [])
   } finally { await w.deactivate() }
@@ -84,8 +94,11 @@ test('the panel plans, starts, and answers', async () => {
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: {
     state: { problem: 'none', detail: '', agents: 'claude:2', limits: { fiveHour: '', week: '', minutes: '' }, project: { root: '/p', name: 'site', joined: false, installed: ['claude'], always: '', use: [], planning: null, goals: [goal] } },
     plan: note('plan'), start: note('start'), answer: note('answer') } as any }) })
-  await view.type({ label: '新目标' }, '做一个网站'); await view.toggle({ label: '停止条件：未设置' }); await view.type({ label: '每周额度用到（%）' }, '65'); await view.press({ role: 'button', text: '开始规划' })
+  await view.type({ label: '新目标' }, '做一个网站'); await view.toggle({ label: '停止条件' }); await view.type({ label: '每周额度用到（%）' }, '65'); await view.press({ role: 'button', text: '开始规划' })
   await view.type({ label: '你的回答' }, '蓝色'); await view.press({ role: 'button', text: '发送' })
+  // For a moment Orca sees no project, as when a result opens. What was typed must stay.
+  const seen = { problem: 'none' as const, detail: '', agents: 'claude:2', limits: { fiveHour: '', week: '90', minutes: '20' }, project: { root: '/p', name: 'site', joined: false, installed: ['claude'], always: '', use: [], planning: null, goals: [goal] } }
+  await view.post('state', { ...seen, problem: 'no-project', project: null }); await view.post('state', seen)
   await view.press({ role: 'button', text: '启动' })
   const limits = { fiveHour: '', week: '65', minutes: '' }
   assert.deepEqual(sent, [['plan', { text: '做一个网站', agents: 'claude:2', limits, go: false }], ['answer', { id: 'q', text: '蓝色' }], ['start', { goal: 'g', agents: 'claude:2', limits }]])
@@ -127,7 +140,7 @@ test('what the owner wrote stays until the plan is there', async () => {
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: { state: state('one'), plan: () => null } as any }) })
   await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: '开始规划' })
   assert.equal(view.valueOf({ label: '新目标' }), '做一个网站')
-  const failed = state('one'); (failed.project as any).planning = { id: 'p1', words: '做', problem: '检查不合格' }
+  const failed = state('one'); (failed.project as any).planning = { id: 'p1', words: '做', problem: '检查不合格', since: 0, step: 'checking' }
   await view.post('state', failed)
   assert.ok(view.find({ text: /规划没有成功/ })); assert.equal(view.valueOf({ label: '新目标' }), '做一个网站')
   await view.press({ role: 'button', text: '开始规划' })
