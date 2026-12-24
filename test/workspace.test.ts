@@ -162,6 +162,7 @@ test('the command in the brief works from inside a claimed directory', () => {
   const c = ws.next(goal, 'x')!
   const line = brief(c).split('\n').find(l => l.includes(' fact '))!.slice(2).replace(/"<.*>"/, '"hello"')
   execSync(line, { cwd: c.dir })
+  for (const l of brief(c).split('\n').filter(l => l.includes('cli.ts"'))) assert.doesNotMatch(l.replace(/"[^"]*"/g, ''), /[<>#|&]/)
   ws.map.release(c.attempt.id)
   assert.deepEqual(ws.next(goal, 'y')!.memory.map(m => m.text), ['hello'])
 })
@@ -199,9 +200,10 @@ test('one vendor running out does not stop the others', async () => {
   let limited = 0
   const out: Executor = { name: 'claude', route: '', async run() { if (!limited++) throw new UsageLimitError('limit'); return { text: '', tokens: 0 } } }
   const fine: Executor = { name: 'codex', route: '', async run() { return { text: '', tokens: 0 } } }
-  const start = Date.now(); let codexDone = 0
-  const r = await runFleet(ws, goal, [out, fine], { idleMs: 5, limitWaitMs: 3000, log: l => { if (/agent-2 .*accepted/.test(l)) codexDone = Date.now() - start } })
-  assert.equal(r.done, 3); assert.ok(codexDone && codexDone < 3000)
+  const order: string[] = []
+  // Git is several times slower on Windows. What counts is that codex finishes while claude still waits.
+  const r = await runFleet(ws, goal, [out, fine], { idleMs: 5, limitWaitMs: process.platform === 'win32' ? 15_000 : 3000, log: l => { const m = /(agent-\d) .*accepted/.exec(l); if (m) order.push(m[1]) } })
+  assert.equal(r.done, 3); assert.deepEqual(order, ['agent-2', 'agent-2', 'agent-1'])
 })
 test('Codex output is read for result, usage and limits', async () => {
   const { dir, command, say } = fakeCli(), started = { type: 'thread.started', thread_id: 't1' }
@@ -241,7 +243,7 @@ test('OpenCode output is read for result, usage and limits, always with a named 
 })
 test('the shared trial passes good agents and catches one that keeps knowledge to itself', async () => {
   const agent = (name: string, silent = false): Executor => ({ name, route: '', async run(prompt, dir) {
-    const cli = (kind: string, text: string) => execSync(`${/- (node .* fact \w+)/.exec(prompt)![1].replace(' fact ', ` ${kind} `)} "${text}"`, { cwd: dir })
+    const cli = (kind: string, text: string) => execSync(`${/^  (node .* fact \w+)/m.exec(prompt)![1].replace(' fact ', ` ${kind} `)} "${text}"`, { cwd: dir })
     const told = /told the badge code: (\S+)/.exec(prompt)
     if (told) {
       writeFileSync(join(dir, 'badge.json'), '{"name":"Sample Conference"}')

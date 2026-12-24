@@ -1,0 +1,35 @@
+{
+  "title": "A small static site generator",
+  "spec": "ES modules, no dependencies.",
+  "gaps": [
+    {
+      "key": "page",
+      "title": "Read a page file",
+      "spec": "src/page.js exports page(text) returning {title, order, draft, body}. A file may start with a block between two lines of ---, holding \"key: value\" lines. order is a number (default 0), draft is true only for \"true\". Without a title key, the title is the first \"# \" heading, otherwise 'Untitled'. body is the text after the block, without leading blank lines. An unclosed block throws Error('Unclosed header'). ES modules, no dependencies.",
+      "check": "node --test tests/page.test.js"
+    },
+    {
+      "key": "markdown",
+      "title": "Turn Markdown into HTML",
+      "spec": "src/markdown.js exports markdown(text). Blocks are separated by blank lines and joined with \"\\n\": \"# \" to \"### \" become <h1> to <h3>, lines starting with \"- \" become <ul> with one <li> per line written as <ul><li>a</li><li>b</li></ul>, code between lines of ``` becomes <pre><code>…</code></pre> with its line breaks and blank lines kept, everything else <p> with its lines joined by a space. Inline: `code`, **bold** as <strong>, *italic* as <em>, [text](url) as <a href=\"url\">. All text is escaped (& < > \"), nothing inside code is formatted, and a link whose url starts with javascript: (any case) becomes only its text. ES modules, no dependencies.",
+      "check": "node --test tests/markdown.test.js"
+    },
+    {
+      "key": "layout",
+      "title": "Page layout with navigation",
+      "spec": "src/layout.js exports layout({title, html, nav, current}). nav is [{title, path}]. Returns a document starting with <!doctype html> with <title>, a <nav> of <a href=\"path\">title</a> where the current path has aria-current=\"page\" after the href, and <main> holding html. Titles and paths are escaped. ES modules, no dependencies.",
+      "check": "node --test tests/layout.test.js"
+    },
+    {
+      "key": "build",
+      "title": "The build command",
+      "spec": "src/build.js: node src/build.js <from> <to> turns every .md file directly inside <from> into <to>/<name>.html and prints \"Built <n> pages\". Pages are ordered in the navigation by order, then title. Drafts are left out everywhere. Navigation paths are \"<name>.html\". <to> is created when missing. When <from> does not exist it prints \"Error: <from> not found\" to stderr and exits with 1. An error in a page prints \"Error: <file name>: <message>\", exits with 1, and writes no pages at all. ES modules, no dependencies.",
+      "check": "node --test tests/build.test.js",
+      "needs": [
+        "page",
+        "markdown",
+        "layout"
+      ]
+    }
+  ]
+}

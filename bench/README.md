@@ -1,0 +1,16 @@
+# Comparing ways of working
+
+`node bench/compare.ts <agent> [results.jsonl] [runs] [minutes]` gives the same work to one agent, to a manager with
+three workers, and to three agents around the goal map. `simulate` tries the experiment without a model.
+
+Fixed before the first real run:
+
+- Three tasks (`tasks/`), four gaps each. Every gap has the same written behaviour and visible tests in all three ways.
+- The same model, time limit and number of tries. The manager's own tokens count.
+- The score is the share of hidden tests that pass on the result. They test only behaviour that is written down, the
+  reference answers in `solution/` pass all of them, and they are never in an agent's folder.
+- The goal map stays the default only if its hidden-test score is at least as good as both others, within 5 points,
+  and it is faster than the better of them. Otherwise the design changes.
+- All results are published, also when the goal map loses. Two runs per combination are few: a small difference means nothing.
+
+These tasks are small. They say little about work with hundreds of gaps.

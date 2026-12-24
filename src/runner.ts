@@ -68,13 +68,21 @@ export function brief(c: Next, cli = CLI): string {
     c.gap.parallel > 1 ? 'Other agents may be trying this gap in other ways. Pick your own approach.' : '',
     [
       'You can change the shared map while you work. Just run these commands. You never need to read how they are made, and files outside your directory are off limits:',
-      `- ${cli} fact ${id} "<something other agents need to know>"   # add --all when it matters beyond this area, --replaces <#> to correct a wrong one`,
-      `- ${cli} deadend ${id} "<what you tried and why it failed>"`,
-      `- ${cli} handoff ${id} "<done, next step, open risks>"   # update this at each milestone; another model may have to continue from it alone`,
-      `- ${cli} recall ${c.goal.id} "<words>"   # search everything agents have recorded`,
-      `- ${cli} decide ${id} <name> "<value>"   # settles a shared choice; if somebody settled it first, use theirs`,
-      `- ${cli} split ${id} <file.json>   # when the gap is too big: [{"key","title","spec","check","needs":[]}]`,
-      `- ${cli} ask ${id} "<question>"   # only for something the owner alone can decide, or that can't be undone`,
+      // Commands stand alone on their line, without comments or bare < >, because agents paste them into cmd as they are.
+      '- Something other agents need to know. Add --all when it matters beyond this area, or --replaces NUMBER to correct a wrong one:',
+      `  ${cli} fact ${id} "<text>"`,
+      '- Something you tried, and why it failed:',
+      `  ${cli} deadend ${id} "<text>"`,
+      '- What is done, the next step and open risks. Update this at each milestone; another model may have to continue from it alone:',
+      `  ${cli} handoff ${id} "<text>"`,
+      '- Search everything agents have recorded:',
+      `  ${cli} recall ${c.goal.id} "<words>"`,
+      '- Settle a shared choice. If somebody settled it first, use theirs:',
+      `  ${cli} decide ${id} NAME "<value>"`,
+      '- Split the gap when it is too big. The file holds [{"key","title","spec","check","needs":[]}]:',
+      `  ${cli} split ${id} FILE.json`,
+      '- Ask the owner, only for something they alone can decide or that can\'t be undone:',
+      `  ${cli} ask ${id} "<question>"`,
     ].join('\n'),
   ].filter(Boolean).join('\n\n')
 }

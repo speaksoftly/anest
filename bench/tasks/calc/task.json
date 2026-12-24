@@ -1,0 +1,35 @@
+{
+  "title": "A command-line calculator",
+  "spec": "ES modules, no dependencies. Works with Node 22.",
+  "gaps": [
+    {
+      "key": "tokens",
+      "title": "Split an expression into tokens",
+      "spec": "src/tokens.js exports tokens(text), an array of {type:'number',value:Number} , {type:'op',value} for + - * / ^ ( ) and ',' and {type:'name',value} for letters. Numbers may have decimals and exponents such as 1.5e3 or .5. Spaces are ignored. Any other character throws an Error whose message is exactly: Unexpected \"<char>\" at <position from 0> ES modules, no dependencies. Works with Node 22.",
+      "check": "node --test tests/tokens.test.js"
+    },
+    {
+      "key": "parse",
+      "title": "Turn tokens into a tree",
+      "spec": "src/parse.js exports parse(tokens). Nodes: {num}, {name}, {neg:node}, {op,left,right}, {call,args}. * and / bind tighter than + and -, ^ binds tighter still and is right associative. Unary minus binds looser than ^ and tighter than *, so -2^2 is -(2^2) and 2^-1 is allowed. Throws Error('Unexpected end') when input stops early, and Error('Unexpected \"<value>\"') for a token that does not fit, including leftovers. ES modules, no dependencies. Works with Node 22.",
+      "check": "node --test tests/parse.test.js"
+    },
+    {
+      "key": "evaluate",
+      "title": "Work out the value of a tree",
+      "spec": "src/evaluate.js exports evaluate(node, vars = {}). Knows pi, e, and the functions sqrt, abs, min, max, round (round(x, digits = 0)). Vars win over constants. Throws Error('Division by zero'), Error('Unknown name \"x\"') and Error('Unknown function \"f\"'). ES modules, no dependencies. Works with Node 22.",
+      "check": "node --test tests/evaluate.test.js"
+    },
+    {
+      "key": "cli",
+      "title": "The calc command",
+      "spec": "src/calc.js: node src/calc.js \"<expression>\" [name=value ...] prints the result. Results are shown with at most 10 significant digits and without trailing zeros, and never as -0. On any error it prints \"Error: <message>\" to stderr and exits with 1. Without an expression it prints \"Usage: calc <expression> [name=value ...]\" to stderr and exits with 2. ES modules, no dependencies. Works with Node 22.",
+      "check": "node --test tests/cli.test.js",
+      "needs": [
+        "tokens",
+        "parse",
+        "evaluate"
+      ]
+    }
+  ]
+}

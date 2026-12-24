@@ -1,0 +1,35 @@
+{
+  "title": "Monthly invoices from a time sheet",
+  "spec": "ES modules, no dependencies. All money is in whole cents until it is printed.",
+  "gaps": [
+    {
+      "key": "csv",
+      "title": "Read CSV",
+      "spec": "src/csv.js exports csv(text), an array of objects keyed by the header row. Supports quoted fields with commas, doubled quotes and line breaks inside, CRLF or LF, and skips empty lines. A row with a different number of fields throws Error('Line <n>: expected <a> fields, found <b>') where n counts lines of the file from 1 and is the line the row starts on. ES modules, no dependencies. All money is in whole cents until it is printed.",
+      "check": "node --test tests/csv.test.js"
+    },
+    {
+      "key": "entries",
+      "title": "Validate time entries",
+      "spec": "src/entries.js exports entries(rows). Rows have date, client, hours, rate as text. Returns {date, client, minutes, rate} where minutes is a whole number, rate is cents per hour, client is trimmed. hours is decimal (1.5) or h:mm (1:30). Throws Error('Row <n>: bad <field>') for the first bad field in the order date, client, hours, rate; n starts at 1. A date must really exist and be YYYY-MM-DD. Zero or negative hours and negative rates are bad. ES modules, no dependencies. All money is in whole cents until it is printed.",
+      "check": "node --test tests/entries.test.js"
+    },
+    {
+      "key": "bill",
+      "title": "Add up one month",
+      "spec": "src/bill.js exports bill(entries, month, taxPercent). month is 'YYYY-MM'. Returns one invoice per client sorted by name: {client, minutes, net, tax, total} in cents. Each entry's amount is rounded half up to a cent before adding. Tax is worked out on the sum and rounded half up. ES modules, no dependencies. All money is in whole cents until it is printed.",
+      "check": "node --test tests/bill.test.js"
+    },
+    {
+      "key": "cli",
+      "title": "The invoice command",
+      "spec": "src/invoice.js: node src/invoice.js <file.csv> <YYYY-MM> [--tax <percent>] prints, for each client, \"<client>: <h:mm> h, net <0.00>, tax <0.00>, total <0.00>\", then \"Total: <0.00>\". Tax defaults to 0. Thousands are not separated. No entries that month prints \"Nothing to invoice for <month>\". Errors print \"Error: <message>\" to stderr and exit with 1; a file that can't be read is reported as \"Error: Cannot read <file>\". ES modules, no dependencies. All money is in whole cents until it is printed.",
+      "check": "node --test tests/cli.test.js",
+      "needs": [
+        "csv",
+        "entries",
+        "bill"
+      ]
+    }
+  ]
+}
