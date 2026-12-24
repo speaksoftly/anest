@@ -122,6 +122,9 @@ export class GitSide {
     if (!this.ok(this.root, 'worktree', 'remove', '--force', dir)) try { rmSync(dir, { recursive: true, force: true }) } catch {}
   }
 
+  /** Its work is in the shared result. */
+  dropBranch(attemptId: string) { this.ok(this.root, 'branch', '-q', '-D', this.branch(attemptId)) }
+
   /** Pack branches for another computer, leaving out history it already has. */
   pack(branches: string[], have: string[]): Buffer {
     const known = have.filter(c => /^[0-9a-f]{40,64}$/.test(c) && this.has(c)).map(c => `^${c}`)
@@ -301,6 +304,11 @@ export class Workspace extends GitSide {
     }
   }
 
+  /** Agents that crashed leave their folders behind. Their files are saved on their branches, and the folders go. */
+  clearLeftovers() {
+    for (const id of this.map.longOver(readdirSync(join(this.root, '.anest', 'wt')).filter(f => f.startsWith('try_')))) this.cleanup(id)
+  }
+
   /** Install dependencies in a copy, unless the same ones are there already. Returns what went wrong. */
   private async install(goal: Goal, dir: string): Promise<{ cmd: string; output: string } | null> {
     const cmd = setupCommand(goal, dir)
@@ -341,7 +349,10 @@ export class Workspace extends GitSide {
     if (left.length) return { result: 'conflict', detail: CONFLICT(left) }
     const r = await this.verify(attemptId, this.commit(attemptId, `${gap.title}\n\n${note}`), note)
     if (r.result === 'conflict') return this.mergeShared(attemptId, gap.goal_id)
-    if (r.result === 'accepted') this.removeWorktree(this.worktree(attemptId)) // Everything in it is already merged.
+    if (r.result === 'accepted') { // Everything in it is already merged.
+      this.removeWorktree(this.worktree(attemptId))
+      this.dropBranch(attemptId)
+    }
     else if (!r.submissionsLeft) this.cleanup(attemptId)
     return r
   }

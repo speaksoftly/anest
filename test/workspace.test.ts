@@ -185,3 +185,23 @@ test('a goal starts from the branch the owner is looking at, and says when chang
   writeFileSync(join(side, 'new'), 'y')
   assert.equal((await plan()).unsaved, true)
 })
+test('files of an agent that asked the owner reach the one that goes on', () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'true' }])
+  const one = ws.next(goal, 'x')!
+  writeFileSync(join(one.dir, 'half'), '1')
+  const q = ws.map.ask(one.attempt.id, 'Red?'); ws.cleanup(one.attempt.id); ws.map.answer(q, 'Yes')
+  const two = ws.next(goal, 'y')!
+  assert.equal(two.previousBranch, ws.branch(one.attempt.id))
+  assert.equal(git(two.dir, 'show', `${two.previousBranch}:half`), '1')
+})
+test('nothing is left lying around: merged branches go, and folders of crashed agents after a while', async () => {
+  const { root, ws, goal } = setup([{ key: 'a', check: 'true', priority: 1 }, { key: 'b', check: 'true' }])
+  const done = ws.next(goal, 'x')!, crashed = ws.next(goal, 'y')!
+  assert.equal((await ws.submit(done.attempt.id)).result, 'accepted')
+  assert.equal(git(root, 'branch', '--list', ws.branch(done.attempt.id)), '')
+  writeFileSync(join(crashed.dir, 'half'), '1')
+  ws.clearLeftovers(); assert.ok(existsSync(crashed.dir))
+  const now = (ws.map as any).now
+  for (const minutes of [16, 32]) { (ws.map as any).now = () => now() + minutes * 60_000; ws.clearLeftovers() }
+  assert.ok(!existsSync(crashed.dir)); assert.equal(git(root, 'show', `${ws.branch(crashed.attempt.id)}:half`), '1')
+})

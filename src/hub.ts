@@ -82,6 +82,7 @@ async function handle(ws: Workspace, computer: string, request: Buffer): Promise
       const id = own(args[0])
       ws.unpack(body, [ws.branch(id)])
       const value = await ws.verify(id, ws.sha(ws.branch(id)), String(args[1] ?? ''))
+      if (value.result === 'accepted') ws.dropBranch(id)
       sweepLater(ws, map.attempt(id).gap_id)
       return frame({ value })
     }

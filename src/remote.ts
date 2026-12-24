@@ -243,6 +243,7 @@ export class JoinedWorkspace extends GitSide {
       return this.mergeShared(attemptId, goal)
     }
     if (r.result === 'accepted' || !r.submissionsLeft) { this.end(attemptId); this.removeWorktree(this.worktree(attemptId)) }
+    if (r.result === 'accepted') this.dropBranch(attemptId)
     return r
   }
 

@@ -100,6 +100,7 @@ async function main() {
       return print(await stoppable(stop => {
         const beat = () => { try { if (map.fleetSeen(name, goal, spec)) stop.abort() } catch { /* The map was busy. Try again next time. */ } }
         beat()
+        ws.clearLeftovers()
         const timer = setInterval(beat, 1000)
         return runFleet(ws, goal, fleet, { log: print, waitForOwner: true, name, stop: stop.signal })
           .then(r => { map.fleetEnded(name, r.errors.at(-1)); return r }, e => { map.fleetEnded(name, String(e.message)); throw e })

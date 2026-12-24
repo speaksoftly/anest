@@ -140,6 +140,7 @@ function terms(text: string): Set<string> {
     for (let i = 0; i + 1 < run.length; i++) out.add(run.slice(i, i + 2))
   return out
 }
+const ASKED = 'Waiting for the owner'
 /** Keys that are easy to tell by their shape. */
 const SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY|\b(sk-[\w-]{20,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|xox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{35})/
 const overlap = (a: Set<string>, b: Set<string>) => { let n = 0; for (const t of a) if (b.has(t)) n++; return n }
@@ -191,7 +192,7 @@ export class GoalMap {
       const id = newId('goal')
       this.run(`INSERT INTO goals(id,title,strategy,protect,token_budget,max_gaps,created_at)
         VALUES(?,?,?,?,?,?,?)`, id, g.title, g.strategy ?? 'map', JSON.stringify(g.protect ?? []),
-        g.tokenBudget ?? 0, g.maxGaps ?? 1000, this.now())
+        g.tokenBudget ?? 0, g.maxGaps ?? Math.max(1000, 4 * g.gaps.length), this.now())
       if (typeof g.setup === 'string') this.run('INSERT INTO setups VALUES(?,?)', id, g.setup.trim())
       this.insertGaps(id, g.gaps, 0)
       this.log('goal.added', { goal: id }, g.title)
@@ -358,8 +359,8 @@ export class GoalMap {
   }
 
   private previous(gapId: string) {
-    const a = this.get(`SELECT id, agent, model FROM attempts WHERE gap_id=? AND status IN ('released','expired','rejected')
-      ORDER BY ended_at DESC, rowid DESC LIMIT 1`, gapId)
+    const a = this.get(`SELECT id, agent, model FROM attempts WHERE gap_id=? AND (status IN ('released','expired','rejected') OR note=?)
+      ORDER BY ended_at DESC, rowid DESC LIMIT 1`, gapId, ASKED)
     return a ? { id: a.id as string, source: GoalMap.source(a) } : null
   }
   private static source(a: { agent: string; model: string }) { return a.model ? `${a.agent} (${a.model})` : a.agent }
@@ -528,6 +529,12 @@ export class GoalMap {
     })
   }
 
+  /** Attempts that ended a while ago, among these. What is left of them on disk can go. */
+  longOver(ids: string[]): string[] {
+    this.reapExpired()
+    return this.all(`SELECT id FROM attempts WHERE id IN (SELECT value FROM json_each(?)) AND status<>'active' AND ended_at<?`, JSON.stringify(ids), this.now() - LIMITS.leaseMs).map(r => r.id)
+  }
+
   /** Record a failed check. Returns how many more submissions this attempt may make. */
   fail(attemptId: string, note: string): number {
     return this.tx(() => {
@@ -634,7 +641,7 @@ export class GoalMap {
     this.run(`UPDATE gaps SET status='human' WHERE id=?`, gap.id)
     this.log('human.asked', { goal: gap.goal_id, gap: gap.id }, text)
     for (const a of this.all(`SELECT id FROM attempts WHERE gap_id=? AND status='active'`, gap.id))
-      this.end(a.id, 'superseded', 'Waiting for the owner')
+      this.end(a.id, 'superseded', ASKED)
     return id
   }
   ask(attemptId: string, text: string): string {
