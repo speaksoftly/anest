@@ -179,7 +179,7 @@ export class GoalMap {
       throw e
     }
   }
-  /** Parsing takes longer than most of these statements run, so each is prepared once. */
+  /** Parsing takes longer than most of these statements run, so each is prepared once. Node 22.18 can't bind numbered parameters such as ?1. */
   private statements = new Map<string, StatementSync>()
   private sql(text: string): StatementSync {
     let s = this.statements.get(text)
@@ -356,7 +356,7 @@ export class GoalMap {
   private relevant(goalId: string, gap: Gap): Memory[] {
     // Each part is read newest first from its own index and stops at the limit, so a long history costs nothing.
     const near = this.all(`${GoalMap.MEMORY} WHERE m.id IN (SELECT id FROM memory WHERE replaced_by IS NULL AND
-      (gap_id=?1 OR gap_id IN (SELECT needs_id FROM needs WHERE gap_id=?1)) ORDER BY id DESC LIMIT 30) ORDER BY m.gap_id=?1 DESC, m.id DESC`, gap.id)
+      (gap_id=? OR gap_id IN (SELECT needs_id FROM needs WHERE gap_id=?)) ORDER BY id DESC LIMIT 30) ORDER BY m.gap_id=? DESC, m.id DESC`, gap.id, gap.id, gap.id)
     const decided = this.all(`${GoalMap.MEMORY} WHERE m.goal_id=? AND m.replaced_by IS NULL AND m.kind='decision' ORDER BY m.id DESC LIMIT 30`, goalId)
     const region = [[goalId, gap.region], [goalId, 'all'], ['', 'all']].flatMap(([goal, region]) => this.all(`${GoalMap.MEMORY}
       WHERE m.goal_id=? AND m.region=? AND m.replaced_by IS NULL AND m.kind<>'handoff' ORDER BY m.id DESC LIMIT 100`, goal, region))
@@ -524,9 +524,9 @@ export class GoalMap {
   took(goalId: string, cmd: string, ms: number) { this.run('INSERT INTO timings VALUES(?,?,?) ON CONFLICT DO UPDATE SET ms=excluded.ms', goalId, cmd, Math.round(ms)) }
   /** Finished checks that these changes are most likely to break: those of gaps they build on, and of gaps whose files they touch. */
   checksNear(goalId: string, gapIds: string[], paths: string[]): string[] {
-    return this.all(`SELECT DISTINCT check_cmd FROM gaps WHERE goal_id=?1 AND status='done' AND (
-      id IN (SELECT needs_id FROM needs WHERE gap_id IN (SELECT value FROM json_each(?2))) OR
-      id IN (SELECT gap_id FROM touches WHERE goal_id=?1 AND path IN (SELECT value FROM json_each(?3))))`, goalId, JSON.stringify(gapIds), JSON.stringify(paths)).map(r => r.check_cmd)
+    return this.all(`SELECT DISTINCT check_cmd FROM gaps WHERE goal_id=? AND status='done' AND (
+      id IN (SELECT needs_id FROM needs WHERE gap_id IN (SELECT value FROM json_each(?))) OR
+      id IN (SELECT gap_id FROM touches WHERE goal_id=? AND path IN (SELECT value FROM json_each(?))))`, goalId, JSON.stringify(gapIds), goalId, JSON.stringify(paths)).map(r => r.check_cmd)
   }
 
   /** Take on the full round of checks a goal still owes. One at a time; a holder that vanished is replaced. */
@@ -754,8 +754,8 @@ export class GoalMap {
   results(goalId = ''): { model: string; accepted: number; rejected: number; unfinished: number; minutes: number }[] {
     return this.all(`SELECT a.model, sum(a.status='accepted') accepted, sum(a.status='rejected') rejected, sum(a.status IN ('expired','released')) unfinished,
         round(avg(CASE WHEN a.status='accepted' THEN (a.ended_at-a.started_at)/60000.0 END), 1) minutes
-      FROM attempts a JOIN gaps g ON g.id=a.gap_id WHERE a.model<>'' AND a.status<>'active' AND (?1='' OR g.goal_id=?1)
-      GROUP BY a.model ORDER BY accepted DESC`, goalId)
+      FROM attempts a JOIN gaps g ON g.id=a.gap_id WHERE a.model<>'' AND a.status<>'active' AND (?='' OR g.goal_id=?)
+      GROUP BY a.model ORDER BY accepted DESC`, goalId, goalId)
   }
 
   /** What the owner's page shows. Finished gaps are only counted, so the page stays small. */
@@ -783,7 +783,7 @@ export class GoalMap {
   summary(goalId: string) {
     const n = this.get(`SELECT count(*) total, sum(status='done') done, sum(status='human') human,
       sum(status='open' AND blockers=0 AND active=0) ready, sum(status='open' AND active>0) working,
-      sum(status='open' AND blockers>0) waiting, (SELECT count(*) FROM debts WHERE goal_id=?1) owed FROM gaps WHERE goal_id=?1`, goalId)
+      sum(status='open' AND blockers>0) waiting, (SELECT count(*) FROM debts WHERE goal_id=?) owed FROM gaps WHERE goal_id=?`, goalId, goalId)
     for (const k in n) n[k] = Number(n[k] ?? 0)
     return n as Summary
   }
