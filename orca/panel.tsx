@@ -229,6 +229,10 @@ export default function Panel() {
         {wait || (planning && planning.problem === null) ? <Text size="sm" muted>{t[wait?.words ?? 'planned']}</Text> : null}
         {!wait && planning?.problem ? <Callout tone="danger" title={t.planFailed}><Text size="sm">{say(planning.problem)}</Text></Callout> : null}
       </Stack>
+      {goals.filter((g) => g.summary.done < g.summary.total).length > 1 && !goals.some((g) => g.fleets.length) ? (
+        <Button variant="outline" icon="play" disabled={!chosen().trim() || !!read(busy)}
+          onPress={() => void run('all', () => plugin.request('start', { goal: 'all', agents: chosen() }))}>{t.all}</Button>
+      ) : null}
       {goals.length ? goals.map((g, i) => <Goal key={g.id} goal={g} open={i === 0} />) : wait || planning ? null : <EmptyState icon="flag" title={t.noGoals} description={t.noGoalsHint} />}
       <Memory />
       <Always text={s.project.always} />

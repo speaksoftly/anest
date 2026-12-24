@@ -131,6 +131,8 @@ Orca 已经做好了终端、工作区、多种智能体和代码审阅，Anest 
 - `src/runner.ts`：启动智能体。执行器是一个很小的接口，目前有 Claude Code、Codex、OpenCode 和自定义命令，可以混用。
 - `src/server.ts`、`src/page.html`：本机的“等你决定”页面，只监听本机，并用随机口令保护。
 - `orca/`、`orca-plugin.json`：Orca 里的面板和后台程序。后台程序只传话，地图在用户自己的 Node 里运行。
+- `src/queue.ts`：一队智能体依次做完所有目标。
+- `src/always.ts`：用户对所有项目通用的要求，存在用户主目录里，随每次认领和规划一起交给智能体。
 - `src/panel.ts`、`src/mcp.ts`：面板的数据服务，以及给任意智能体用的共享记忆工具。
 - `src/cli.ts`：人和智能体共用的命令。任何能运行命令的智能体都能加入。
 

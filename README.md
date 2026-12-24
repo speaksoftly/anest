@@ -47,6 +47,9 @@ git init -b main && git add -A && git commit -m start
 /path/to/anest/bin/anest ui                 # progress, and questions only you can answer
 ```
 
+`anest run all claude:2` works through every goal of the project, one after the other, so you can line up work and leave.
+A goal that waits for your answer holds up no other.
+
 `anest always "Use pnpm"` records what you want of every agent in every project, whatever its vendor.
 
 `anest report <goal>` tells you what to know about a result: the choices agents made for you, what they left open, and what changed.
