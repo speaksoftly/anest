@@ -412,3 +412,16 @@ test('with many slow checks only the likely ones hold up a result, and the full 
   assert.throws(() => show('poisonk0')); assert.equal(show('end'), '')
   assert.ok(ws.map.events(goal).some(x => x.type === 'gap.reopened'))
 })
+test('one sentence on the command line becomes a goal and is worked on', () => {
+  const { root } = setup([{ key: 'z', check: 'true' }])
+  const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url)), script = join(root, '.anest', 'agent.mjs')
+  // Plans when asked to plan, and otherwise does the work.
+  writeFileSync(script, `import { writeFileSync, mkdirSync } from 'node:fs'; import { execFileSync } from 'node:child_process'
+let p = ''; for await (const d of process.stdin) p += d
+if (/^Plan this goal/.test(p)) { mkdirSync('.anest', { recursive: true }); writeFileSync('.anest/plan.json', JSON.stringify({ title: /words:\\n(.*)/.exec(p)[1], gaps: [{ key: 'a', title: 'A', check: 'test -f a' }] })); execFileSync(process.execPath, [${JSON.stringify(cli)}, 'goal', '.anest/plan.json']) }
+else writeFileSync('a', '')`)
+  writeFileSync(join(root, '.anest', 'agents.json'), JSON.stringify({ me: [process.execPath, script] }))
+  const run = (...a: string[]) => execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, ...a], { cwd: root, encoding: 'utf8', stdio: 'pipe' })
+  assert.throws(() => run('plan', 'A page', 'me', 'nonsense'), /Can't read/)
+  assert.match(run('plan', 'A page', 'me', 'me:1'), /A page \(goal_\w+\): 1 gaps[\s\S]*accepted[\s\S]*"done": 1/)
+})

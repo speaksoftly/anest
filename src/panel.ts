@@ -105,8 +105,8 @@ ${more}
 1. Look at the project first, and search its shared memory: ${CLI} recall "" "<words>"
 2. Split the goal into gaps that can mostly be done side by side in different files. Each gap needs a check: a shell command that fails now and passes only when the gap is really done. Prefer real tests over looking for text.
 3. Write the tests yourself, as "files" of the plan. Agents get them but can't change them.
-4. Write the plan as JSON to a temporary file outside the project: {"title", "files":[{"path","content"}], "protect":["paths agents must not change"], "gaps":[{"key","title","spec","check","needs":["keys that must be done first"]}]}. A spec must be clear to an agent that never saw this conversation.
-5. Add it with: ${CLI} goal <file>
+4. Write the plan as JSON (UTF-8) to .anest/plan.json, which Git ignores: {"title", "files":[{"path","content"}], "protect":["paths agents must not change"], "gaps":[{"key","title","spec","check","needs":["keys that must be done first"]}]}. A spec must be clear to an agent that never saw this conversation.
+5. Add it with: ${CLI} goal .anest/plan.json
    Every check is tried first. If one already passes or can't run, nothing is added: correct the plan and add it again.
 
 Ask the owner only if the goal can be read in ways that lead to different products. When it is added, say in two sentences what you planned, and that they can press Start in the Anest panel.`

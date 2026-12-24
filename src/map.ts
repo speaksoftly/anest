@@ -249,8 +249,9 @@ export class GoalMap {
   goal(id: string): Goal {
     const g = this.get('SELECT * FROM goals WHERE id=?', id)
     if (!g) throw new MapError('not_found', `No goal ${id}`)
-    return { ...g, protect: JSON.parse(g.protect), blocked: this.all('SELECT word FROM blocked').map(r => r.word) }
+    return { ...g, protect: JSON.parse(g.protect), blocked: this.blockedVendors() }
   }
+  blockedVendors(): string[] { return this.all('SELECT word FROM blocked').map(r => r.word) }
   /** Every goal the owner has not put away. */
   goals(): Goal[] { return this.all('SELECT id FROM goals WHERE id NOT IN (SELECT goal_id FROM archived) ORDER BY created_at').map(r => this.goal(r.id)) }
   gap(id: string): Gap {

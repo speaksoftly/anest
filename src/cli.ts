@@ -10,11 +10,13 @@ import { serve } from './server.ts'
 import { CLI, brief, parseFleet, runFleet, type Executor } from './runner.ts'
 import { trial } from './trial.ts'
 import { serveMcp, showMemory } from './mcp.ts'
-import { servePanel } from './panel.ts'
+import { PanelDesk, servePanel } from './panel.ts'
 
 const HELP = `anest - agents working around a shared goal map
 
 For you:
+  anest plan "<what you want>" [agent] [fleet]
+                                    let an agent write the plan; with a fleet, start on it at once
   anest goal <plan.json>            add a goal: {title, protect:[], files:[{path,content}], tokenBudget, gaps:[{key,title,spec,check,needs}]}
                                     with goal:<id> it continues that goal; checks that already pass are refused unless you add --anyway
   anest archive <goal>              put a goal away; its result and memory stay
@@ -46,7 +48,7 @@ For agents:
   anest recall <goal> [words]       search the shared memory
   anest mcp                         the shared memory and map as tools, for any agent that supports MCP`
 
-const [cmd, ...a] = process.argv.slice(2)
+let [cmd, ...a] = process.argv.slice(2)
 const need = (i: number, what: string) => { if (!a[i]) throw new MapError('usage', `Missing ${what}\n\n${HELP}`); return a[i] }
 const print = (x: unknown) => console.log(typeof x === 'string' ? x : JSON.stringify(x, null, 2))
 
@@ -74,6 +76,20 @@ async function main() {
       const { id, reopened } = await ws.plan(plan, a.includes('--anyway'))
       if (reopened) console.error(`${reopened} finished checks no longer pass, so their gaps are open again.`)
       return print(id)
+    }
+    case 'plan': {
+      const custom = customAgents(root), [planner] = parseFleet(a[1] ?? 'claude', custom)
+      for (const word of map.blockedVendors()) if (planner.route.toLowerCase().includes(word)) throw new MapError('blocked', `${planner.name} uses "${word}", which you blocked.`)
+      if (a[2]) parseFleet(a[2], custom) // A typing error should show before the wait, not after it.
+      const { prompt } = new PanelDesk().plan({ root, text: need(0, 'what you want') }), before = new Set(map.goals().map(g => g.id))
+      const r = await stoppable(stop => planner.run(prompt, root, undefined, stop.signal))
+      const made = map.goals().filter(g => !before.has(g.id))
+      print(r.text)
+      if (!made.length) throw new MapError('no_plan', 'No goal was added.')
+      for (const g of made) print(`${g.title} (${g.id}): ${map.summary(g.id).total} gaps`)
+      if (!a[2]) return
+      cmd = 'run'; a.splice(0, a.length, made[0].id, a[2])
+      return main()
     }
     case 'run': {
       const goal = map.goal(need(0, 'goal')).id, name = randomBytes(2).toString('hex')

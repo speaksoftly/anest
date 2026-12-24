@@ -32,6 +32,10 @@ Other programs that support MCP can use the same memory: run `node /path/to/anes
 ## From the command line
 
 ```sh
+# From a sentence: an agent writes the plan, then two work on it
+/path/to/anest/bin/anest plan "A landing page for my bakery" claude claude:2
+
+# Or with a plan you wrote
 cp -r examples/two-agents /tmp/demo && cd /tmp/demo
 git init -b main && git add -A && git commit -m start
 /path/to/anest/bin/anest goal plan.json     # prints the goal id
