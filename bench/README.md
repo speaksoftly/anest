@@ -128,3 +128,27 @@ Two things spoiled the experiment:
   that were there.
 
 What it did show: agents on the map now started the longest way first, in every run.
+
+## Fourth experiment: the same again, without what spoiled the third
+
+```
+node bench/compare.ts claude@sonnet fourth.jsonl 3 30 uneven 5
+node bench/compare.ts claude@sonnet fourth-cut.jsonl 3 30 uneven 5 20
+```
+
+What changed in Anest since the third, for all three ways alike: a Bash command that waits for input ends at once, and
+agents are told where temporary files go. In the experiment itself, agent-2 is cut off after 20 seconds instead of 45,
+because in all six earlier runs with several agents it was then still busy with a large piece that the longest chain
+needs, and an agent that is gone no longer looks for work.
+
+Fixed before its first run:
+
+- Everything else as in the third: the task, the sizes, the model, the number of agents, 18 runs, the way of scoring.
+- The task is no longer new to us. Nothing in how pieces are shared out was changed after seeing its results.
+- The map wins only if, over all six runs, its average time **and** its median are lower than those of both others, by
+  at least 10%, with hidden tests as good, within 5 points. A smaller lead is called no difference. This is stricter
+  than before, because the third result met the old rule without meaning anything.
+- The third result stays published. The two are not added together.
+- This is the last experiment on this question before the first release. Whatever it says goes into the description.
+
+No run of the fourth experiment has counted yet.

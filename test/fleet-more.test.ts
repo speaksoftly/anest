@@ -45,6 +45,19 @@ test('an agent works in its own folder, also when the shell of the owner says wh
   const [cwd, pwd, author] = JSON.parse(readFileSync(join(cli.dir, 'where'), 'utf8'))
   assert.equal(realpathSync(cwd), realpathSync(dir)); assert.equal(pwd, dir); assert.equal(author, 'Anest')
 })
+test('a Bash command of an agent that waits for input ends at once, and pipes inside it still work', async () => {
+  // Beside Git, as on Windows "bash" may be another one.
+  const bash = process.platform === 'win32' ? join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '..', '..', '..', 'bin', 'bash.exe') : 'bash'
+  const command = `cat > empty; printf fed | bash -c cat > fed; printf 'cat\\n' > s.sh; printf script | bash s.sh > script; echo \\$OWN > own`
+  const cli = fakeCli(`const { spawn } = await import('node:child_process')
+const c = spawn(${JSON.stringify(bash)}, ['-c', ${JSON.stringify(command.replaceAll('\\$', '$'))}], { cwd: process.cwd(), stdio: ['pipe', 'inherit', 'inherit'] })
+setTimeout(() => c.kill(), 20000).unref()`), dir = mkdtempSync(join(tmpdir(), 'copy-')), own = join(dir, 'own.sh'), before = process.env.BASH_ENV
+  writeFileSync(own, 'OWN=kept\n'); process.env.BASH_ENV = own
+  const start = Date.now()
+  try { await new OpenCodeExecutor('v/m', cli.command).run('x', dir).catch(() => {}) } finally { if (before === undefined) delete process.env.BASH_ENV; else process.env.BASH_ENV = before }
+  assert.ok(Date.now() - start < 15_000, 'it waited for input')
+  assert.deepEqual(['empty', 'fed', 'script', 'own'].map(f => readFileSync(join(dir, f), 'utf8').trim()), ['', 'fed', 'script', 'kept'])
+})
 test('OpenCode waiting in silence at a usage limit is ended, and a limit it got past is not', async () => {
   const log = (small: boolean) => `process.stderr.write('timestamp=x level=ERROR message="stream error" small=${small} agent=build error.error="AI_APICallError: Free usage limit reached."\\n')`
   const waits = fakeCli(`${log(false)}; setTimeout(() => {}, 60000)`)

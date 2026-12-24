@@ -74,7 +74,7 @@ export function brief(c: Next, cli = CLI, installed = false): string {
     `Take on whatever role the gap needs. Work only inside ${c.dir}.`,
     standing(c.always ?? ''),
     `It is done when this passes there: ${c.gap.check_cmd}`,
-    'Nobody types into your commands. One that waits for input, such as a cat > FILE without its text, only loses minutes.',
+    'Temporary files go in .anest/ in your directory, which is never part of your work. Nobody types into your commands.',
     c.setup ? `${installed ? 'The project\'s dependencies are installed.' : 'The project\'s dependencies may be missing in this directory.'} They come from: ${c.setup}` : '',
     process.platform === 'win32' ? 'This is Windows. If your shell is PowerShell, run one command at a time and don\'t use &&, head or ls -la, and put code that needs quotes in a script file instead of on the command line, because PowerShell drops them. Write files as UTF-8, in PowerShell with Set-Content -Encoding utf8. Texts with quotes or with letters beyond English always go through --file. Checks themselves run in a POSIX shell.' : '',
     c.goal.protect.length ? `Never change: ${c.goal.protect.join(', ')}` : '',
@@ -305,7 +305,9 @@ const SILENT_MS = Number(process.env.ANEST_SILENT_MINUTES || 45) * 60_000
  * PWD is where the owner's shell is. OpenCode believes it over the folder it was started in.
  * What an agent commits itself is signed like all other work of the fleet, not with the owner's name.
  */
-function agentEnv(dir: string) { return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ORCA_.*|PWD|OLDPWD)$/i.test(k))), PWD: dir,
+const NO_INPUT = fileURLToPath(new URL('./no-input.sh', import.meta.url)).replaceAll('\\', '/')
+function agentEnv(dir: string) { return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ORCA_.*|PWD|OLDPWD|ANEST_NO_INPUT)$/i.test(k))), PWD: dir,
+  BASH_ENV: NO_INPUT, ...(process.env.BASH_ENV && process.env.BASH_ENV !== NO_INPUT && { ANEST_OWN_BASH_ENV: process.env.BASH_ENV }),
   GIT_AUTHOR_NAME: 'Anest', GIT_AUTHOR_EMAIL: 'anest@localhost', GIT_COMMITTER_NAME: 'Anest', GIT_COMMITTER_EMAIL: 'anest@localhost' } }
 
 /** Run a command that prints one JSON object per line. Resolves with the end of its error output. */
