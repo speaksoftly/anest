@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { git, setup, fleet } from './project.ts'
 import { fakeCli } from './fake.ts'
-import { ClaudeCodeExecutor, CodexExecutor, UsageLimitError, codexPlan, parseFleet, runFleet, type Executor } from '../src/runner.ts'
+import { ClaudeCodeExecutor, CodexExecutor, UsageLimitError, codexPlan, windowsFinds, parseFleet, runFleet, type Executor } from '../src/runner.ts'
 
 test('a fleet finishes dependent gaps, retrying with the failure in hand', async () => {
   const { ws, goal } = setup([{ key: 'a', check: 'test -f a' }, { key: 'b', check: 'grep -q ok b', needs: ['a'] }])
@@ -27,6 +27,12 @@ test('an agent that is missing or signed out stops at once, and the gap is not b
     assert.equal(out.done, 0); assert.equal(out.ready, 1); assert.equal(out.errors.length, 1); assert.match(out.errors[0], why)
   }
   assert.equal(ws.map.gaps(goal)[0].tries, 0); assert.deepEqual(ws.map.results(), [])
+})
+test('on Windows a missing program is recognised without reading the message of the shell', () => {
+  const { dir } = fakeCli(); writeFileSync(join(dir, 'agent.CMD'), '')
+  const env = { Path: `C:\\nowhere;"${dir}"`, PATHEXT: '.EXE;.CMD' }
+  assert.ok(windowsFinds('agent', '/', env)); assert.ok(windowsFinds(join(dir, 'agent'), '/', env)); assert.ok(windowsFinds(join(dir, 'agent.CMD'), '/', env))
+  assert.ok(!windowsFinds('other', '/', env)); assert.ok(!windowsFinds(join(dir, 'other'), '/', env))
 })
 test('an agent that keeps failing frees its gap and stops instead of looping', async () => {
   const { ws, goal } = setup([{ key: 'a', check: 'true' }])

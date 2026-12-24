@@ -1,6 +1,6 @@
 // Runs a fleet against one goal. Agents pull work; nothing here decides who does what.
 import { spawn } from 'node:child_process'
-import { closeSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -192,6 +192,14 @@ export function codexPlan(session: string, home = process.env.CODEX_HOME || join
   } catch { /* Not knowing is fine: at the limit itself Codex says so. */ }
 }
 
+/** Whether Windows would find this program. Its shell says that one is missing only in its own language. */
+export function windowsFinds(command: string, cwd: string, env: Record<string, string | undefined> = process.env): boolean {
+  const get = (name: string) => Object.entries(env).find(([k]) => k.toUpperCase() === name)?.[1] ?? ''
+  const folders = /[\\/]/.test(command) ? [''] : ['', ...get('PATH').split(';').map(p => p.replace(/"/g, '')).filter(Boolean)]
+  const endings = ['', ...(get('PATHEXT') || '.COM;.EXE;.BAT;.CMD').split(';')]
+  return folders.some(f => endings.some(e => existsSync(resolve(cwd, f, command + e))))
+}
+
 /** Trying again won't help until the owner does something. */
 class Unavailable extends Error {}
 const SIGNED_OUT = /authentication error|not (logged|signed) in|run \/login|invalid api key|401 unauthorized|ProviderAuthError/i
@@ -300,7 +308,9 @@ function runText(command: string, args: string[], input: string, cwd: string, st
     child.on('close', code => {
       clearTimeout(watch)
       if (silent) return bad(new Error(`No sign of life for ${SILENT_MS / 60_000} minutes`))
-      stop?.removeEventListener('abort', end); onLine?.(out); ok({ code, out, err })
+      stop?.removeEventListener('abort', end); onLine?.(out)
+      if (windows && code && !windowsFinds(command, cwd)) return bad(new MissingAgent(command))
+      ok({ code, out, err })
     })
     child.stdin.on('error', () => {})
     child.stdin.end(input)
