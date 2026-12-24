@@ -39,11 +39,11 @@ test('OpenCode output is read for result, usage and limits, always with a named 
   await assert.rejects(new OpenCodeExecutor('v/m', command).run('x', dir), (e: any) => e instanceof UsageLimitError && e.session === 's1')
 })
 test('an agent works in its own folder, also when the shell of the owner says where it is itself', async () => {
-  const cli = fakeCli("writeFileSync(at('./where'), JSON.stringify([process.cwd(), process.env.PWD]))"), dir = mkdtempSync(join(tmpdir(), 'copy-')), before = process.env.PWD
+  const cli = fakeCli("writeFileSync(at('./where'), JSON.stringify([process.cwd(), process.env.PWD, process.env.GIT_AUTHOR_NAME]))"), dir = mkdtempSync(join(tmpdir(), 'copy-')), before = process.env.PWD
   process.env.PWD = tmpdir()
   try { await new OpenCodeExecutor('v/m', cli.command).run('x', dir).catch(() => {}) } finally { if (before === undefined) delete process.env.PWD; else process.env.PWD = before }
-  const [cwd, pwd] = JSON.parse(readFileSync(join(cli.dir, 'where'), 'utf8'))
-  assert.equal(realpathSync(cwd), realpathSync(dir)); assert.equal(pwd, dir)
+  const [cwd, pwd, author] = JSON.parse(readFileSync(join(cli.dir, 'where'), 'utf8'))
+  assert.equal(realpathSync(cwd), realpathSync(dir)); assert.equal(pwd, dir); assert.equal(author, 'Anest')
 })
 test('OpenCode waiting in silence at a usage limit is ended, and a limit it got past is not', async () => {
   const log = (small: boolean) => `process.stderr.write('timestamp=x level=ERROR message="stream error" small=${small} agent=build error.error="AI_APICallError: Free usage limit reached."\\n')`

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { standing } from './always.ts'
-import { MapError } from './map.ts'
+import { MapError, type PlanStep } from './map.ts'
 import { ALL_USED, CLI, UsageLimitError, watchPlans, type Executor, type RunOptions, type Turn } from './runner.ts'
 import { readText } from './process.ts'
 import type { Workspace } from './workspace.ts'
@@ -30,7 +30,7 @@ export function weakChecks(plan: any, exists: (path: string) => boolean): string
 }
 
 /** dir is the checkout the owner is looking at. goal is one to continue. halted says that the owner's line was reached, though the plan was already there. */
-export async function planGoal(ws: Workspace, planner: Executor, text: string, o: { dir: string; goal?: string } & Pick<RunOptions, 'stop' | 'stopAt' | 'planWaitMs' | 'onUse' | 'log'>): Promise<{ id: string; said: string; tokens: number; unsaved: boolean; reopened: number; halted?: string }> {
+export async function planGoal(ws: Workspace, planner: Executor, text: string, o: { dir: string; goal?: string; onStep?: (step: PlanStep) => void } & Pick<RunOptions, 'stop' | 'stopAt' | 'planWaitMs' | 'onUse' | 'log'>): Promise<{ id: string; said: string; tokens: number; unsaved: boolean; reopened: number; halted?: string }> {
   if (!text.trim()) throw new MapError('empty', 'Describe the goal first')
   for (const word of ws.map.blockedVendors()) if (planner.route.toLowerCase().includes(word)) throw new MapError('blocked', `${planner.name} uses "${word}", which you blocked. Nothing was started.`)
   if (o.goal) ws.map.goal(o.goal)
@@ -62,14 +62,14 @@ export async function planGoal(ws: Workspace, planner: Executor, text: string, o
           ? weakChecks({ ...plan, protect: [...ws.map.goal(o.goal).protect, ...Array.isArray(plan?.protect) ? plan.protect : []] }, p => ws.ok(ws.root, 'cat-file', '-e', `${ws.resultBranch(o.goal!)}:${p}`))
           : weakChecks(plan, p => existsSync(join(o.dir, p)))
         if (weak.length) { hinted = true; throw new MapError('weak_check', `Some checks can pass without the work being done:\n${weak.map(w => `- ${w}`).join('\n')}\nMake them stronger. If one really can't be, leave it as it is, and it will be accepted.`) }
-        o.log?.('Trying every check of the plan')
+        o.log?.('Trying every check of the plan'); o.onStep?.('checking')
         const { id, unsaved, reopened } = await ws.plan({ ...plan, goal: o.goal }, { from: o.dir })
         ws.map.addTokens(id, tokens)
         return { id, said: r.text, tokens, unsaved, reopened, ...(halted && { halted }) }
       } catch (e) {
         // What the agent can't correct is for the owner.
         if (halted || !(e instanceof MapError) || round === ROUNDS || ['no_commit', 'not_found', 'moved'].includes(e.code)) throw e
-        o.log?.(`The plan is not good enough yet: ${e.message.split('\n')[0]}`)
+        o.log?.(`The plan is not good enough yet: ${e.message.split('\n')[0]}`); o.onStep?.('correcting')
         news = `The plan was not added:\n${e.message}\n\nCorrect ${name}. It is tried again when you stop.`
       }
     }

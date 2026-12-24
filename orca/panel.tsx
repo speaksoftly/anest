@@ -2,11 +2,13 @@ import {
   atom, read, set, update, plugin, env, Badge, Button, Callout, Card, Collapsible, EmptyState, Heading, Input, List, ListItem, Progress, Row, Spinner, Stack, Text, Textarea,
   type PanelContext
 } from 'orca'
-import type { GoalView, Limits, MemoryView, ProjectView } from '../src/panel.ts'
+import type { GoalView, Limits, MemoryView, Opened, ProjectView } from '../src/panel.ts'
 import type { State } from './protocol'
 import { say, words } from './words'
 
 const state = atom<State | null>(null)
+/** The project seen last. Orca may say for a moment that there is none, and nothing the owner typed may get lost by that. */
+const last = atom<ProjectView | null>(null)
 const error = atom('')
 const busy = atom('')
 /** Set from the press of a button until its plan is there or failed. after is the planning before it. */
@@ -15,6 +17,8 @@ const goalText = atom('goalText', '', { persist: 'workspace' })
 const agents = atom<string | null>(null)
 const limits = atom<Limits | null>(null)
 const drafts = atom<Record<string, string>>('drafts', {})
+/** The result the owner opened last. */
+const opened = atom<({ goal: string } & Opened) | null>(null)
 const query = atom('query', '')
 const found = atom<MemoryView[] | null>(null)
 const tell = atom('tell', '')
@@ -34,7 +38,7 @@ async function run(name: string, work: () => Promise<unknown>) {
 }
 const show = (s: State) => {
   // What the owner wrote stays until its plan is here, in case the agent never got it.
-  const before = read(state)?.project, now = s.project
+  const before = read(last), now = s.project
   if (before && now && before.root === now.root && read(planned)) {
     const old = new Map(before.goals.map((g) => [g.id, g.summary.total])), grown = now.goals.find((g) => g.summary.total > (old.get(g.id) ?? 0))
     if (grown) {
@@ -44,7 +48,8 @@ const show = (s: State) => {
   }
   const mine = read(planned)
   if (mine && now?.planning?.problem && now.planning.id !== mine.after) set(planned, null)
-  if (before?.root !== now?.root) { set(found, null); set(planned, null); set(agents, null); set(limits, null) }
+  if (now) set(last, now)
+  if (now && before && before.root !== now.root) { set(found, null); set(planned, null); set(agents, null); set(limits, null); set(opened, null) }
   set(state, s)
 }
 
@@ -85,7 +90,7 @@ function PlanButtons({ ready, plan }: { ready: boolean; plan: (go: boolean) => v
   )
 }
 
-/** Where agents stop. What is set shows in the title, so nobody has to open it to be sure. */
+/** Where agents stop. What is set always shows below, so nobody has to open it to be sure. */
 function Line({ use }: { use: ProjectView['use'] }) {
   const t = words(), l = line(), change = (part: Partial<Limits>) => set(limits, { ...line(), ...part }), percent = (s: string) => `${s.replace(/[%％\s]/g, '')}%`
   const shown = [l.fiveHour.trim() && `${t.fiveHour} ${percent(l.fiveHour)}`, l.week.trim() && `${t.week} ${percent(l.week)}`, l.minutes.trim() && `${l.minutes.trim()} ${t.minutes}`].filter(Boolean).join(t.comma)
@@ -94,7 +99,7 @@ function Line({ use }: { use: ProjectView['use'] }) {
       {use.map((u) => (
         <Text key={u.vendor} size="sm" muted>{`${u.vendor} ${t.usedNow} ${[u['5h'] !== undefined && `${t.fiveHour} ${Math.round(u['5h'])}%`, u.week !== undefined && `${t.week} ${Math.round(u.week)}%`].filter(Boolean).join(t.comma) || `${Math.round(u.all)}%`} (${time(u.at)})`}</Text>
       ))}
-      <Collapsible title={`${t.line}${shown || t.lineNone}`}>
+      <Collapsible title={t.line}>
         <Stack gap="xs">
           <Input label={t.fiveHourLine} value={l.fiveHour} onChange={(v) => change({ fiveHour: v })} />
           <Input label={t.weekLine} value={l.week} onChange={(v) => change({ week: v })} />
@@ -102,12 +107,18 @@ function Line({ use }: { use: ProjectView['use'] }) {
           <Text size="sm" muted>{t.lineHint}</Text>
         </Stack>
       </Collapsible>
+      {shown ? <Text size="sm">{`${t.lineAt}${shown}`}</Text> : null}
     </Stack>
   )
 }
 
+function shownAs(o: Opened) {
+  const t = words()
+  return [t.opened[o.how], o.script ? t.script.replace('$', `npm run ${o.script}`) : o.page ? t.page.replace('$', o.page) : ''].filter(Boolean).join(t.space)
+}
+
 function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
-  const t = words(), s = goal.summary, complete = s.done === s.total && !s.owed
+  const t = words(), s = goal.summary, done = complete(goal)
   return (
     <Card title={goal.title}>
       <Stack gap="sm">
@@ -126,7 +137,7 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
         {goal.paused.map((p) => (
           <Text key={p.model} size="sm" tone="warning">{p.model} {t.paused} {time(p.until)}</Text>
         ))}
-        {goal.problem && !complete ? <Callout tone={/^Stopped/.test(goal.problem) ? 'warning' : 'danger'} title={/^Stopped/.test(goal.problem) ? t.reached : t.gaveUp}><Text size="sm">{say(goal.problem)}</Text></Callout> : null}
+        {goal.problem && !done ? <Callout tone={/^Stopped/.test(goal.problem) ? 'warning' : 'danger'} title={/^Stopped/.test(goal.problem) ? t.reached : t.gaveUp}><Text size="sm">{say(goal.problem)}</Text></Callout> : null}
         {goal.fleets.map((f) => (
           <Row key={f.name} justify="between">
             <Text size="sm" truncate>{f.agents}</Text>
@@ -134,18 +145,19 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
               onPress={() => void run(f.name, () => plugin.request('stop', { fleet: f.name }))}>{f.stopping ? t.stopping : t.stop}</Button>
           </Row>
         ))}
-        {complete ? (
+        {done ? (
           <Row justify="between">
             <Text size="sm" tone="success">{t.complete}</Text>
             <Row gap="xs">
               <Button size="sm" variant="outline" disabled={!!read(busy)} onPress={() => void run(goal.id, () => plugin.request('archive', { goal: goal.id }))}>{t.archive}</Button>
-              <Button size="sm" disabled={!!read(busy)} onPress={() => void run(goal.id, () => plugin.request('look', { goal: goal.id }))}>{t.look}</Button>
+              <Button size="sm" disabled={!!read(busy)} onPress={() => void run(goal.id, async () => set(opened, { goal: goal.id, ...await plugin.request('look', { goal: goal.id }) }))}>{t.look}</Button>
             </Row>
           </Row>
         ) : goal.fleets.length ? null : (
           <Button icon="play" disabled={!chosen().trim() || !!read(busy)}
             onPress={() => void run(goal.id, () => plugin.request('start', { goal: goal.id, agents: chosen(), limits: line() }))}>{t.start}</Button>
         )}
+        {done && read(opened)?.goal === goal.id ? <Text size="sm" muted>{shownAs(read(opened)!)}</Text> : null}
         {goal.gaps.length ? (
           <Collapsible title={`${t.pieces} (${s.total - s.done})`} defaultOpen={open}>
             <Stack gap="xs">
@@ -159,7 +171,7 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
           </Collapsible>
         ) : null}
         {goal.decided.length ? (
-          <Collapsible title={`${t.decided} (${goal.decided.length})`} defaultOpen={complete}>
+          <Collapsible title={`${t.decided} (${goal.decided.length})`} defaultOpen={done}>
             <Stack gap="xs">
               {goal.decided.map((d) => <Text key={String(d.id)} size="sm">{d.text}</Text>)}
               <Text size="sm" muted>{t.decidedHint}</Text>
@@ -222,6 +234,9 @@ function Always({ text }: { text: string }) {
   )
 }
 
+const minutes = (since: number) => { const n = Math.floor((Date.now() - since) / 60_000); return n > 0 ? words().since.replace('$', String(n)) : '' }
+const complete = (g: GoalView) => g.summary.done === g.summary.total && !g.summary.owed
+
 export default function Panel() {
   const t = words(), s = read(state)
   const wrong = read(error) ? <Callout tone="danger" title={say(read(error))} /> : null
@@ -231,6 +246,8 @@ export default function Panel() {
   if (!s.project) return <EmptyState icon="folder" title={t.noProject} description={t.noProjectHint} />
   if (s.project.joined) return <EmptyState icon="link" title={t.joined} description={t.joinedHint} />
   const { goals, name, planning } = s.project, wait = read(planned)
+  // Finished goals look like the one the owner is at, and have the same buttons.
+  const past = goals.filter((g, i) => i > 0 && complete(g)), current = goals.filter((g) => !past.includes(g))
   return (
     <Stack gap="md">
       <Heading>{name}</Heading>
@@ -251,13 +268,15 @@ export default function Panel() {
         <Line use={s.project.use} />
         <PlanButtons ready={!!read(goalText).trim()} plan={(go) => void plan(go)} />
         {wait || (planning && planning.problem === null) ? <Text size="sm" muted>{t[wait?.words ?? 'planned']}</Text> : null}
+        {planning && planning.problem === null ? <Text size="sm" muted>{t.steps[planning.step]}{minutes(planning.since)}</Text> : null}
         {!wait && planning?.problem ? <Callout tone="danger" title={t.planFailed}><Text size="sm">{say(planning.problem)}</Text></Callout> : null}
       </Stack>
       {goals.filter((g) => g.summary.done < g.summary.total).length > 1 && !goals.some((g) => g.fleets.length) ? (
         <Button variant="outline" icon="play" disabled={!chosen().trim() || !!read(busy)}
           onPress={() => void run('all', () => plugin.request('start', { goal: 'all', agents: chosen(), limits: line() }))}>{t.all}</Button>
       ) : null}
-      {goals.length ? goals.map((g, i) => <Goal key={g.id} goal={g} open={i === 0} />) : wait || planning ? null : <EmptyState icon="flag" title={t.noGoals} description={t.noGoalsHint} />}
+      {goals.length ? current.map((g, i) => <Goal key={g.id} goal={g} open={i === 0} />) : wait || planning ? null : <EmptyState icon="flag" title={t.noGoals} description={t.noGoalsHint} />}
+      {past.length ? <Collapsible title={`${t.past} (${past.length})`}><Stack gap="md">{past.map((g) => <Goal key={g.id} goal={g} open={false} />)}</Stack></Collapsible> : null}
       <Memory />
       <Always text={s.project.always} />
     </Stack>
