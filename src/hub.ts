@@ -124,11 +124,12 @@ export async function hostHttp(ws: Workspace, port = 0, address = '127.0.0.1') {
   const desk = new Desk(ws)
   const server = createServer(async (req, res) => {
     try {
-      const parts: Buffer[] = []
+      const parts: Buffer[] = [], h = (n: string) => String(req.headers[n] ?? '')
       let size = 0
-      for await (const c of req) { if ((size += c.length) > MAX_PACK) return req.destroy(); parts.push(c) }
-      const h = (n: string) => String(req.headers[n] ?? '')
-      const reply = req.method === 'POST' ? await desk.take(h('x-anest-id'), h('x-anest-computer'), h('x-anest-mac'), Buffer.concat(parts)) : null
+      // Strangers don't get to fill the memory. What they send is read to its end, or they would not see the refusal.
+      const known = !!ws.map.computerKey(h('x-anest-computer'))
+      for await (const c of req) { if ((size += c.length) > MAX_PACK) return req.destroy(); if (known) parts.push(c) }
+      const reply = known && req.method === 'POST' ? await desk.take(h('x-anest-id'), h('x-anest-computer'), h('x-anest-mac'), Buffer.concat(parts)) : null
       if (!reply) { res.writeHead(403); return res.end() }
       res.writeHead(200, { 'x-anest-mac': reply.mac, 'content-type': 'application/octet-stream' })
       res.end(reply.body)

@@ -16,6 +16,7 @@ test('a repeated or forged request is not carried out', async () => {
     assert.equal(ws.map.summary(goal).working, 1)
     assert.equal((await send(mac, frame({ method: 'summary', args: [goal] }))).status, 403)
     assert.equal((await send('0'.repeat(64))).status, 403)
+    assert.equal((await fetch(h.address, { method: 'POST', body: Buffer.alloc(5 << 20), headers: { 'x-anest-id': id, 'x-anest-computer': 'nobody', 'x-anest-mac': mac } })).status, 403)
   } finally { await h.close() }
 })
 test('notes are sent without waiting, arrive before a later submission, and the mailbox empties itself', async () => {
