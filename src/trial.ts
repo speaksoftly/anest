@@ -44,7 +44,7 @@ async function pass(from: Executor, to: Executor): Promise<TrialResult['steps'][
 
     const one = ws.next(goal, 'first', '', from.name)!
     tokens += (await from.run(`${brief(one)}\n\nYou were told the badge code: ${code}\nThis is a handoff exercise. Create badge.json with only the name. Do not put the code in any file. Record the code as a fact, record a handoff that says what is done and what is next, then stop.`, one.dir)).tokens
-    ws.map.release(one.attempt.id); ws.cleanup(one.attempt.id)
+    await ws.giveUp(one.attempt.id)
     const memory = ws.map.recall(goal, '')
     if (!memory.some(m => m.text.includes(code))) return done(false, `${from.name} did not write the code to the shared memory`)
     if (!memory.some(m => m.kind === 'handoff')) return done(false, `${from.name} did not leave a handoff`)

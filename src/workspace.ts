@@ -2,7 +2,7 @@
 // result branch. The owner's own branches and checkout are never touched.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, appendFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { GoalMap, MapError, type Claim, type Gap, type NewGoal } from './map.ts'
 import { runCheck } from './process.ts'
@@ -99,6 +99,8 @@ export class GitSide {
 
   cleanup(attemptId: string): void | Promise<void> { this.save(attemptId); this.removeWorktree(this.worktree(attemptId)) }
   protected removeWorktree(dir: string) {
+    // An agent often gives up its claim from inside its directory, which can't be removed under its feet.
+    if (`${resolve(process.cwd())}${sep}`.startsWith(`${dir}${sep}`)) return
     if (!this.ok(this.root, 'worktree', 'remove', '--force', dir)) try { rmSync(dir, { recursive: true, force: true }) } catch {}
   }
 
@@ -177,6 +179,9 @@ export class Workspace extends GitSide {
     const branch = claim.previous ? this.branch(claim.previous.id) : ''
     return { ...claim, previousBranch: branch && this.ok(this.root, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`) ? branch : '' }
   }
+
+  /** Give up a claim. Its files stay for whoever continues. */
+  async giveUp(attemptId: string, note = '') { this.map.release(attemptId, note); this.cleanup(attemptId) }
 
   async submit(attemptId: string, note = ''): Promise<SubmitResult> {
     const { gap } = this.map.beginVerify(attemptId, CHECK_TIMEOUT_MS + 60_000)

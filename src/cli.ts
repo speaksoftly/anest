@@ -132,11 +132,6 @@ function sharedRepo(root: string, name = 'origin') {
   return execFileSync('git', ['remote', 'get-url', name], { cwd: root, encoding: 'utf8' }).trim()
 }
 
-/** An agent usually runs this from inside its directory, which can't be removed under its feet. */
-async function leave(ws: Workspace | JoinedWorkspace, attemptId: string) {
-  if (!resolve(process.cwd()).startsWith(ws.worktree(attemptId))) await ws.cleanup(attemptId)
-}
-
 /** Ctrl+C, closing the terminal and "anest stop" all end the agents properly instead of leaving them behind. */
 async function stoppable<T>(work: (stop: AbortController) => Promise<T>): Promise<T> {
   const stop = new AbortController()
@@ -168,16 +163,21 @@ async function worker(ws: Workspace | JoinedWorkspace) {
     }
     case 'fact': case 'deadend': {
       const claim = need(0, 'claim'), text = need(1, 'text'), at = a.indexOf('--replaces')
-      const id = await map.remember(claim, text, { kind: cmd === 'fact' ? 'fact' : 'dead-end', everywhere: a.includes('--all'),
-        replaces: at < 0 ? undefined : Number(need(at + 1, 'memory number').replace('#', '')) })
-      return print(`Recorded as #${id}`)
+      const o = { kind: cmd === 'fact' ? 'fact' as const : 'dead-end' as const, everywhere: a.includes('--all'),
+        replaces: at < 0 ? undefined : Number(need(at + 1, 'memory number').replace('#', '')) }
+      if (ws instanceof JoinedWorkspace) { await ws.tell('remember', [claim, text, o]); return print('Sent to the shared memory') }
+      return print(`Recorded as #${ws.map.remember(claim, text, o)}`)
     }
-    case 'handoff': await map.handoff(need(0, 'claim'), need(1, 'text')); return print('Recorded')
+    case 'handoff': {
+      const args = [need(0, 'claim'), need(1, 'text')] as const
+      if (ws instanceof JoinedWorkspace) await ws.tell('handoff', [...args]); else ws.map.handoff(...args)
+      return print('Recorded')
+    }
     case 'recall': return print(showMemory(await map.recall(a[0] ?? '', a.slice(1).join(' '))) || 'Nothing recorded about that.')
     case 'decide': return print(await map.decide(need(0, 'claim'), need(1, 'name'), need(2, 'value')))
-    case 'split': await map.split(need(0, 'claim'), JSON.parse(readFileSync(need(1, 'gaps file'), 'utf8'))); await leave(ws, a[0]); return print('Split. Claim the next gap.')
-    case 'ask': await map.ask(need(0, 'claim'), need(1, 'question')); await leave(ws, a[0]); return print('Asked. Claim the next gap.')
-    case 'release': await map.release(need(0, 'claim'), a.slice(1).join(' ')); await leave(ws, a[0]); return print('Released')
+    case 'split': await map.split(need(0, 'claim'), JSON.parse(readFileSync(need(1, 'gaps file'), 'utf8'))); await ws.cleanup(a[0]); return print('Split. Claim the next gap.')
+    case 'ask': await map.ask(need(0, 'claim'), need(1, 'question')); await ws.cleanup(a[0]); return print('Asked. Claim the next gap.')
+    case 'release': await ws.giveUp(need(0, 'claim'), a.slice(1).join(' ')); return print('Released')
     default: throw new MapError('usage', `Unknown command here: "${cmd}"\n\n${HELP}`)
   }
 }

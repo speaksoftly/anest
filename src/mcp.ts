@@ -93,7 +93,7 @@ export class McpSession {
   async close() {
     for (const id of [...this.held.keys()]) {
       this.drop(id)
-      try { await this.ws!.map.release(id); await this.ws!.cleanup(id) } catch {}
+      try { await this.ws!.giveUp(id) } catch {}
     }
   }
 
@@ -171,7 +171,7 @@ export class McpSession {
       case 'decide': { const d = await map.decide(a.claim, String(a.name), String(a.value)); return d.mine ? 'Settled.' : `Already settled. Use: ${d.value}` }
       case 'split': await map.split(a.claim, a.gaps); this.drop(a.claim); await ws.cleanup(a.claim); return 'Split. Claim the next gap.'
       case 'ask_owner': await map.ask(a.claim, String(a.question)); this.drop(a.claim); await ws.cleanup(a.claim); return 'Asked. The owner will see it.'
-      default: await map.release(a.claim, String(a.note ?? '')); this.drop(a.claim); await ws.cleanup(a.claim); return 'Released.'
+      default: await ws.giveUp(a.claim, String(a.note ?? '')); this.drop(a.claim); return 'Released.'
     }
   }
 }

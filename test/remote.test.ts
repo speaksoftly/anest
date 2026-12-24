@@ -28,7 +28,7 @@ async function twoComputers(way: Way, gaps: any[]) {
   const host = setup(gaps)
   const bare = mkdtempSync(join(tmpdir(), 'shared-'))
   git(bare, 'init', '-q', '--bare')
-  const open = async (port = 0) => way === 'http' ? hostHttp(host.ws, port) : { ...hostGit(host.ws, bare, { pollMs: 30 }), address: `git+${bare}` }
+  const open = async (port = 0) => way === 'http' ? hostHttp(host.ws, port) : { ...hostGit(host.ws, bare, { pollMs: 30, unreadMs: 2000 }), address: `git+${bare}` }
   const server = await open()
   const quick = { pollMs: 30, waitMs: 20_000 }
   const joinAs = async (name: string) => {
@@ -60,7 +60,7 @@ for (const way of ['http', 'git'] as Way[]) test(`unfinished work and its handof
     const one = (await far.next(goal, 'x', '', 'codex'))!
     writeFileSync(join(one.dir, 'draft'), 'v1')
     await far.map.handoff(one.attempt.id, 'draft is in draft')
-    await far.map.release(one.attempt.id); await far.cleanup(one.attempt.id)
+    await far.giveUp(one.attempt.id)
     const two = ws.next(goal, 'y', '', 'claude')!
     assert.equal(git(two.dir, 'show', `${two.previousBranch}:draft`), 'v1')
     assert.match(two.memory[0].source, /^desk\/x \(codex\)$/)
@@ -108,8 +108,13 @@ test('a repeated or forged request is not carried out', async () => {
     assert.equal((await send('0'.repeat(64))).status, 403)
   } finally { await h.close() }
 })
-test('the mailbox is left empty', async () => {
-  const { goal, server, far, bare } = await twoComputers('git', [{ key: 'a', check: 'true' }])
-  await far.map.summary(goal); await server.close()
-  assert.equal(git(bare, 'for-each-ref'), '')
+test('notes are sent without waiting, arrive before a later submission, and the mailbox empties itself', async () => {
+  const { ws, goal, server, far, bare } = await twoComputers('git', [{ key: 'a', check: 'true' }])
+  const c = (await far.next(goal, 'x'))!
+  await far.tell('remember', [c.attempt.id, 'one']); await far.tell('handoff', [c.attempt.id, 'two'])
+  assert.equal((await far.submit(c.attempt.id)).result, 'accepted')
+  assert.deepEqual(ws.map.recall(goal, '').map(m => m.text), ['two', 'one'])
+  for (let i = 0; i < 200 && git(bare, 'for-each-ref'); i++) await new Promise(r => setTimeout(r, 50))
+  assert.equal(git(bare, 'for-each-ref'), ''); await server.close()
+  assert.equal(git(far.root, 'for-each-ref', 'refs/anest-in'), '')
 })

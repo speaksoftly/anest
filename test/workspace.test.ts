@@ -220,8 +220,8 @@ test('a fleet can mix vendors', () => {
 test('model and effort can be chosen, and Codex never falls back to this computer\'s effort', async () => {
   const cli = fakeCli(), p = cli.command
   const args = async (e: Executor) => { await e.run('x', cli.dir).catch(() => {}); return cli.args() }
-  assert.match(await args(new CodexExecutor(p)), /model_reasoning_effort=medium/)
-  assert.match(await args(new CodexExecutor(p, { model: 'm.1', effort: 'low' })), /model_reasoning_effort=low --model m\.1/)
+  assert.match(await args(new CodexExecutor(p)), /--effort medium/)
+  assert.match(await args(new CodexExecutor(p, { model: 'm.1', effort: 'low' })), /--effort low --model m\.1/)
   assert.match(await args(new ClaudeCodeExecutor(p, { model: 'opus', effort: 'high' })), /--model opus --effort high/)
   assert.deepEqual(parseFleet('claude@opus+high:2,codex+low,v/m+max').map(e => e.name), ['claude', 'claude', 'codex', 'v/m'])
 })

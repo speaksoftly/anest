@@ -27,7 +27,7 @@ class Host {
     this.link = link
     this.key = hashSecret(link.secret)
     this.waitMs = p.waitMs ?? 11 * 3600_000 // the host forgets requests older than 12 hours
-    this.pollMs = p.pollMs ?? 2000
+    this.pollMs = p.pollMs ?? (link.host.startsWith('git+') ? 500 : 2000)
     if (link.host.startsWith('git+')) this.box = new Mailbox(root, link.host.slice(4))
   }
 
@@ -66,17 +66,35 @@ class Host {
     })
   }
 
+  /** Send without waiting for the reply. What was sent is safe in the repository, and is carried out in order. */
+  async tell(method: string, args: unknown[]): Promise<void> {
+    if (!this.box) return void await this.call(method, args)
+    const id = newRequestId(), data = frame({ method, args }), giveUp = Date.now() + this.waitMs
+    for (;;) {
+      try { return await this.box.put({ [`ask/${this.link.computer}/${id}`]: frame({ mac: sign(this.key, id, this.link.computer, data) }, data) }) }
+      catch (e) { if (Date.now() >= giveUp) throw e }
+      await sleep(this.pollMs)
+    }
+  }
+
+  private read: string[] = []
   private async viaGit(id: string, mac: string, data: Buffer, giveUp: number) {
     const ask = `ask/${this.link.computer}/${id}`, answer = `reply/${this.link.computer}/${id}`
     let sent = false, gone = 0, last: any
     for (;;) {
       try {
-        if (!sent) { await this.box!.put({ [ask]: frame({ mac }, data) }); sent = true }
+        if (!sent) {
+          // Replies read earlier are cleared along the way. The host clears what is left.
+          const read = this.read
+          await this.box!.put({ [ask]: frame({ mac }, data) }, read)
+          this.read = this.read.filter(r => !read.includes(r)); sent = true
+        }
         const waiting = await this.box!.list(`*/${this.link.computer}/${id}`)
         const sha = waiting.get(answer)
         if (sha) {
-          const { head, body } = unframe(await this.box!.read(answer, sha))
-          await this.box!.put({}, [answer]).catch(() => {})
+          const { head, body } = unframe(await this.box!.read(sha))
+          this.read = [...this.read, answer]
+          await this.box!.forget([ask, answer])
           return { mac: String(head.mac ?? ''), body }
         }
         // The request and its reply can both be out of sight for a moment while they are swapped.
@@ -102,6 +120,9 @@ export class JoinedWorkspace extends GitSide {
     this.host = new Host(this.root, JSON.parse(readFileSync(file(this.root), 'utf8')), patience)
     this.map = new Proxy({}, { get: (_, method) => async (...args: unknown[]) => (await this.host.call(String(method), args)).value }) as any
   }
+
+  /** Record something without waiting for the host, so an agent isn't held up by the distance. */
+  tell(method: 'remember' | 'handoff', args: unknown[]) { return this.host.tell(method, args) }
 
   private results() {
     return this.git(this.root, 'for-each-ref', '--format=%(objectname)', 'refs/heads/anest/*/result').split('\n').filter(Boolean)
@@ -143,6 +164,13 @@ export class JoinedWorkspace extends GitSide {
     }
     if (r.result === 'accepted' || !r.submissionsLeft) this.removeWorktree(this.worktree(attemptId))
     return r
+  }
+
+  /** Give up a claim and hand over its files, in one message. */
+  async giveUp(attemptId: string, note = '') {
+    this.save(attemptId)
+    await this.host.call('keep', [attemptId, note], this.packed(attemptId))
+    this.removeWorktree(this.worktree(attemptId))
   }
 
   /** Send unfinished work to the host, so an agent on any computer can continue it. */
