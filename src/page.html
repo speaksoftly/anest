@@ -19,7 +19,7 @@ const zh=!/^en/i.test(navigator.language)
 document.documentElement.lang=zh?'zh-CN':'en'
 const T=zh?{none:'还没有目标。用 anest goal <plan.json> 添加一个。',locked:'请用终端里打印的完整地址打开这个页面。',gone:'连不上 Anest，正在重试。',ask:'等你决定',send:'回答',ph:'写下你的决定',failed:'没有提交成功：',progress:s=>`已完成 ${s.done}/${s.total}，进行中 ${s.working}`,tokens:'已用 token：',paused:' 额度已用完，将在此时间后继续：',left:'还没完成',recent:'最近进展',done:'目标已完成。',
 state:{human:'等你决定',working:'进行中',waiting:'等待前置',ready:'待认领'},tries:n=>`失败 ${n} 次，`,
-ev:{'attempt.accepted':'通过','attempt.rejected':'未通过','attempt.expired':'认领过期','gap.forked':'改为多路尝试','human.asked':'提出问题','human.answered':'你已回答','goal.paused':'额度用完，暂停'}}
+ev:{'attempt.accepted':'通过','attempt.rejected':'未通过','attempt.expired':'认领过期','gap.forked':'改为多路尝试','human.asked':'提出问题','human.answered':'你已回答','goal.paused':'等额度恢复'}}
 :{none:'No goals yet. Add one with: anest goal <plan.json>',locked:'Open this page with the full address printed in your terminal.',gone:'Can’t reach Anest. Retrying.',ask:'Needs your decision',send:'Answer',ph:'Write your decision',failed:'Not sent: ',progress:s=>`${s.done} of ${s.total} done, ${s.working} in progress`,tokens:'Tokens used: ',paused:' reached its usage limit. Continues after ',left:'Not done yet',recent:'Recent progress',done:'This goal is complete.',
 state:{human:'Needs you',working:'In progress',waiting:'Waiting',ready:'Ready'},tries:n=>`failed ${n}×, `,
 ev:{'attempt.accepted':'passed','attempt.rejected':'did not pass','attempt.expired':'claim expired','gap.forked':'trying several ways','human.asked':'asked you','human.answered':'you answered','goal.paused':'paused, usage limit'}}

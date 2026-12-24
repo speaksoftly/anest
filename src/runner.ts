@@ -1,6 +1,8 @@
 // Runs a fleet against one goal. Agents pull work; nothing here decides who does what.
 import { spawn } from 'node:child_process'
-import { basename, resolve } from 'node:path'
+import { closeSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { killTree, runCheck } from './process.ts'
 import { MapError, type Goal, type Summary } from './map.ts'
@@ -19,7 +21,9 @@ export interface Executor {
   run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<Turn>
 }
 /** session lets the same agent go on later, knowing what it already did. */
-export interface Turn { text: string; tokens: number; session?: string }
+export interface Turn { text: string; tokens: number; session?: string; plan?: PlanUse }
+/** How full the owner's plan is, in percent, and when it starts again, in milliseconds. */
+export interface PlanUse { used: number; resetsAt?: number }
 
 /** The model and how hard it should think, when the owner chooses them. */
 export interface Tune { model?: string; effort?: string }
@@ -104,7 +108,7 @@ export class ClaudeCodeExecutor implements Executor {
   constructor(command = 'claude', tune: Tune = {}) { this.command = command; this.tune = tune }
   get route() { return `${this.command} ${this.tune.model ?? ''} ${process.env.ANTHROPIC_BASE_URL ?? ''} ${process.env.ANTHROPIC_MODEL ?? ''}` }
   async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<Turn> {
-    let result: any, resetsAt: number | undefined
+    let result: any, resetsAt: number | undefined, plan: PlanUse | undefined
     const err = await runJson(this.command, ['-p', '--output-format', 'stream-json', '--verbose',
       '--permission-mode', 'auto', '--permission-prompts', 'none',
       // Nobody is watching, so the owner's mail, chat and other connected services stay out of reach.
@@ -112,13 +116,14 @@ export class ClaudeCodeExecutor implements Executor {
       ...(this.tune.model ? ['--model', this.tune.model] : []), ...(this.tune.effort ? ['--effort', this.tune.effort] : []), ...(resume ? ['--resume', resume] : [])], prompt, dir, stop, m => {
       if (m.type === 'result') result = m
       const limit = m.type === 'rate_limit_event' && m.rate_limit_info
+      if (typeof limit?.utilization === 'number') plan = { used: limit.utilization * 100, resetsAt: limit.resetsAt && limit.resetsAt * 1000 }
       if (limit?.status === 'rejected' && limit.resetsAt) resetsAt = limit.resetsAt * 1000
     })
     if (!result) throw new Error(err || 'Claude Code returned no result')
     const u = result.usage ?? {}
     const tokens = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0)
     const text = String(result.result ?? '')
-    if (!result.is_error) return { text, tokens, session: result.session_id }
+    if (!result.is_error) return { text, tokens, session: result.session_id, ...(plan && { plan }) }
     if (result.api_error_status === 429 || /hit your .*limit|usage limit reached/i.test(text))
       throw new UsageLimitError(text, { resetsAt, session: result.session_id, tokens })
     throw new Error(text || 'Claude Code failed')
@@ -154,11 +159,37 @@ export class CodexExecutor implements Executor {
       const before = (session && this.counted.get(session)) || 0
       if (session) this.counted.set(session, tokens)
       // Codex starts from zero again after it shortens a long conversation.
-      return { text, tokens: tokens >= before ? tokens - before : tokens, session }
+      const plan = session && codexPlan(session)
+      return { text, tokens: tokens >= before ? tokens - before : tokens, session, ...(plan && { plan }) }
     }
     if (/usage limit|rate limit|429/i.test(failure)) throw new UsageLimitError(failure, { session, tokens })
     throw new Error(failure || err || 'Codex returned no result')
   }
+}
+
+/** Codex writes how full the plan is only to its own record of the session. The fullest window counts. */
+export function codexPlan(session: string, home = process.env.CODEX_HOME || join(homedir(), '.codex')): PlanUse | undefined {
+  try {
+    const root = join(home, 'sessions'), newest = (dir: string) => readdirSync(dir).filter(n => /^\d+$/.test(n)).sort().reverse()
+    // A session that goes on stays in the folder of the day it began.
+    const days = newest(root).slice(0, 2).flatMap(y => newest(join(root, y)).slice(0, 2).flatMap(m => newest(join(root, y, m)).slice(0, 7).map(d => join(root, y, m, d))))
+    for (const day of days) {
+      const name = readdirSync(day).find(n => n.endsWith(`${session}.jsonl`))
+      if (!name) continue
+      const fd = openSync(join(day, name), 'r')
+      try {
+        const size = fstatSync(fd).size, tail = Buffer.alloc(Math.min(size, 1 << 18))
+        readSync(fd, tail, 0, tail.length, size - tail.length)
+        for (const line of tail.toString('utf8').split('\n').reverse()) {
+          if (!line.includes('"rate_limits"')) continue
+          let limits: any
+          try { limits = JSON.parse(line).payload?.rate_limits } catch { continue }
+          const [fullest] = [limits?.primary, limits?.secondary].filter(w => typeof w?.used_percent === 'number').sort((a, b) => b.used_percent - a.used_percent)
+          if (fullest) return { used: fullest.used_percent, resetsAt: fullest.resets_at && fullest.resets_at * 1000 }
+        }
+      } finally { closeSync(fd) }
+    }
+  } catch { /* Not knowing is fine: at the limit itself Codex says so. */ }
 }
 
 /** Trying again won't help until the owner does something. */
@@ -363,6 +394,17 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
     }
   }
 
+  /** Agents leave the last part of a plan to the owner, who also works with it. */
+  const leaveSome = async (name: string, plan?: PlanUse) => {
+    if (!plan) return
+    const keep = (await ws.map.goal(goalId)).kept?.[name] ?? 10
+    if (!keep || plan.used < 100 - keep || await ws.map.pausedUntil(goalId, name)) return
+    const until = Math.max(plan.resetsAt ?? 0, Date.now() + 60_000)
+    const why = `${Math.round(plan.used)}% of the plan is used, and the rest is left for you`
+    await ws.map.pause(goalId, name, until, why)
+    log(`${name}: ${why}. Waiting until ${new Date(until).toLocaleString()}. To let agents use more: anest keep ${name} <percent>`)
+  }
+
   const unavailable = new Set<string>(), proven = new Set<string>()
   let told = false, sweepFailed = 0
   const worker = async (agent: string, executor: Executor) => {
@@ -403,6 +445,7 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
           const r = again || await work(executor, news ? `${task}\n\n${news}` : task, c.dir)
           session = r.session
           await ws.map.addTokens(goalId, r.tokens)
+          await leaveSome(executor.name, r.plan)
           if (stopped()) throw new Error('Stopped')
           failedInARow = 0; proven.add(executor.name)
           const s = await ws.submit(id, r.text.slice(0, 1000))

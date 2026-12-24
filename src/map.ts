@@ -23,6 +23,8 @@ export interface Goal {
   /** What installs the project's dependencies in a fresh copy. null: look at the project. */
   setup: string | null
   tokens_used: number; max_gaps: number; blocked: string[]
+  /** The share of each plan that agents leave to the owner, in percent, where the owner chose one. */
+  kept: Record<string, number>
 }
 export interface NewGap {
   key: string; title: string; spec?: string; check: string; needs?: string[]
@@ -110,6 +112,7 @@ CREATE TABLE IF NOT EXISTS pauses(
   goal_id TEXT NOT NULL, model TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY(goal_id, model));
 CREATE TABLE IF NOT EXISTS replies(id TEXT PRIMARY KEY, body BLOB NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS blocked(word TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS kept(vendor TEXT PRIMARY KEY, percent INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS setups(goal_id TEXT PRIMARY KEY, cmd TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS timings(goal_id TEXT NOT NULL, cmd TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY(goal_id, cmd));
 CREATE TABLE IF NOT EXISTS touches(goal_id TEXT NOT NULL, path TEXT NOT NULL, gap_id TEXT NOT NULL, PRIMARY KEY(goal_id, path, gap_id));
@@ -280,7 +283,8 @@ export class GoalMap {
   goal(id: string): Goal {
     const g = this.get('SELECT * FROM goals WHERE id=?', id)
     if (!g) throw new MapError('not_found', `No goal ${id}`)
-    return { ...g, protect: JSON.parse(g.protect), blocked: this.blockedVendors(), setup: this.get('SELECT cmd FROM setups WHERE goal_id=?', id)?.cmd ?? null }
+    return { ...g, protect: JSON.parse(g.protect), blocked: this.blockedVendors(),
+      kept: Object.fromEntries(this.all('SELECT vendor, percent FROM kept').map(r => [r.vendor, r.percent])), setup: this.get('SELECT cmd FROM setups WHERE goal_id=?', id)?.cmd ?? null }
   }
   blockedVendors(): string[] { return this.all('SELECT word FROM blocked').map(r => r.word) }
   /** Every goal the owner has not put away. */
@@ -692,6 +696,16 @@ export class GoalMap {
       this.log('goal.paused', { goal: goalId }, `${model}: ${why}`)
     })
   }
+  /** How much of a plan agents leave to the owner. Whoever is waiting looks again, because this may let them go on. */
+  leaveToOwner(vendor: string, percent: number) {
+    if (!['claude', 'codex'].includes(vendor)) throw new MapError('usage', 'Only claude and codex say how much of their plan is used')
+    if (!Number.isInteger(percent) || percent < 0 || percent > 100) throw new MapError('usage', 'Give a whole number from 0 to 100')
+    this.tx(() => {
+      this.run('INSERT INTO kept VALUES(?,?) ON CONFLICT DO UPDATE SET percent=excluded.percent', vendor, percent)
+      this.run('DELETE FROM pauses WHERE model=?', vendor)
+    })
+  }
+
   /** When this vendor may continue, or 0 when it isn't paused. */
   pausedUntil(goalId: string, model: string): number {
     return this.get('SELECT until FROM pauses WHERE goal_id=? AND model=? AND until>?', goalId, model, this.now())?.until ?? 0

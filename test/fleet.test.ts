@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { git, setup, fleet } from './project.ts'
 import { fakeCli } from './fake.ts'
-import { ClaudeCodeExecutor, CodexExecutor, UsageLimitError, parseFleet, runFleet, type Executor } from '../src/runner.ts'
+import { ClaudeCodeExecutor, CodexExecutor, UsageLimitError, codexPlan, parseFleet, runFleet, type Executor } from '../src/runner.ts'
 
 test('a fleet finishes dependent gaps, retrying with the failure in hand', async () => {
   const { ws, goal } = setup([{ key: 'a', check: 'test -f a' }, { key: 'b', check: 'grep -q ok b', needs: ['a'] }])
@@ -120,6 +120,26 @@ test('one vendor running out leaves its gap to the others, who do not wait', asy
   const order: string[] = []
   const r = await runFleet(ws, goal, [out, fine], { idleMs: 5, limitWaitMs: 60_000, log: l => { const m = /(agent-\d) .*accepted/.exec(l); if (m) order.push(m[1]) } })
   assert.equal(r.done, 3); assert.deepEqual(order, ['agent-2', 'agent-2', 'agent-2'])
+})
+test('agents leave the last part of a plan to the owner, who can change how much', async () => {
+  const { ws, goal } = setup(['a', 'b', 'c'].map(key => ({ key, check: 'true' })))
+  let turns = 0
+  const claude: Executor = { name: 'claude', route: '', async run() { turns++; return { text: '', tokens: 0, plan: { used: 91, resetsAt: Date.now() + 9e6 } } } }
+  const codex: Executor = { name: 'codex', route: '', async run() { return { text: '', tokens: 0 } } }
+  assert.equal((await runFleet(ws, goal, [claude, codex], { idleMs: 5 })).done, 3); assert.equal(turns, 1)
+  ws.map.leaveToOwner('claude', 5); assert.equal(ws.map.pausedUntil(goal, 'claude'), 0)
+  const more = ws.plan({ goal, gaps: ['d', 'e'].map(key => ({ key, title: key, check: 'true' })) } as any, { anyway: true } as any)
+  await more; await runFleet(ws, goal, [claude], { idleMs: 5 }); assert.equal(turns, 3)
+  assert.throws(() => ws.map.leaveToOwner('claude', 101), /0 to 100/)
+})
+test('how full the plan is comes from the event of Claude Code and the session record of Codex', async () => {
+  const { dir, command, say } = fakeCli()
+  say({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', utilization: 0.92, resetsAt: 2000 } }, { type: 'result', is_error: false, session_id: 's1', result: '' })
+  assert.deepEqual((await new ClaudeCodeExecutor(command).run('x', dir)).plan, { used: 92, resetsAt: 2_000_000 })
+  const day = join(dir, 'sessions', '2026', '12', '24'); mkdirSync(day, { recursive: true })
+  const line = (a: number, b: number) => JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary: { used_percent: a, resets_at: 1 }, secondary: { used_percent: b, resets_at: 2 } } } })
+  writeFileSync(join(day, 'rollout-2026-12-24T01-02-03-t1.jsonl'), `${line(1, 2)}\n${line(20, 93)}\n{"type":"other"}\n`)
+  assert.deepEqual(codexPlan('t1', dir), { used: 93, resetsAt: 2000 }); assert.equal(codexPlan('t2', dir), undefined)
 })
 test('Codex output is read for result, usage and limits', async () => {
   const { dir, command, say } = fakeCli(), started = { type: 'thread.started', thread_id: 't1' }

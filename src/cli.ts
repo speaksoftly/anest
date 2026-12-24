@@ -32,6 +32,8 @@ For you:
   anest stop <goal>                 stop its running agents; their unfinished files are kept
   anest note <text>                 tell every agent of this project something
   anest assign <goal> <gap> <agent> hierarchy strategy only
+  anest keep <claude|codex> <percent>
+                                    leave this share of your plan to yourself (default 10); agents wait or hand over
   anest block <vendor>              never start agents that use this vendor, model or address
   anest trial <agent> <agent>       check that two agents really share memory, using sample data only
 
@@ -151,6 +153,11 @@ async function main() {
       const name = need(0, 'computer name'), where = need(1, 'git or the address of this computer')
       const host = where === 'git' ? `git+${map.id()}+${await sharedRepo(root, a[2])}` : where.replace(/\/$/, '')
       return print(`On the other computer, run:\n  anest join "${invitation(host, name, map.invite(name))}" <new folder>\nThis invitation is a password. It is shown only once.`)
+    }
+    case 'keep': {
+      const n = Number(need(1, 'percent').replace('%', ''))
+      map.leaveToOwner(need(0, 'claude or codex'), n)
+      return print(n ? `Agents stop when ${100 - n}% of your ${a[0]} plan is used.` : `Agents may use all of your ${a[0]} plan.`)
     }
     case 'block': map.block(need(0, 'vendor')); return print(`Agents that use "${a[0]}" will not be started.`)
     case 'unblock': map.unblock(need(0, 'vendor')); return print('Unblocked')
