@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工作方式 · Anest</title>
+<meta name="description" content="看智能体怎样从目标地图上认领缺口、通过检查再合并，怎样一起攻克难题，又怎样共享同一份记忆。">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<style>
+  .intro { padding-bottom: 0; }
+  .intro .lead { max-width: 36em; }
+
+  /* 演示：全页的中心 */
+  .demo { padding: clamp(1.25rem, 3.5vw, 2.5rem); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  .demo { overflow-x: clip; } /* 智能体移动、手机转屏时，不把页面撑宽 */
+  .demo .log { max-width: none; margin-top: var(--s4); padding-bottom: 0; color: var(--ink); font-size: var(--text-l); line-height: 1.6; }
+  .demo .actions { margin-top: var(--s2); }
+  .demo [data-map="start"] { min-width: 7.5rem; }
+  .demo [aria-disabled="true"] { border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+  .demo + p { margin-top: var(--s2); }
+
+  /* 一个缺口的四种状态，和演示里的方块同样写法 */
+  .states { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); padding: 0; list-style: none; }
+  p + .states, .states + p, p + .memory, .memory + p { margin-top: var(--s4); }
+  .states > li { margin: 0; }
+  .states .gap { font-weight: 650; }
+  .states .gap small { font-weight: 400; }
+  .states p { margin-top: .75rem; color: var(--muted); font-size: 1rem; }
+
+  .hard { align-items: center; }
+
+  /* 四种记忆：名称、含义、例子 */
+  .memory { border-top: 1px solid var(--line-strong); }
+  .memory > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--s1) var(--s4); padding-block: var(--s3); border-bottom: 1px solid var(--line); }
+  .memory dt { font-size: var(--h3); font-weight: 650; line-height: 1.5; }
+  .memory dd { margin: 0; }
+  .memory .example { color: var(--muted); }
+
+  @media (max-width: 60rem) {
+    .hard { grid-template-columns: minmax(0, 1fr); }
+    .hard .map { max-width: 32rem; }
+    .states { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 48rem) {
+    .memory > div { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 40rem) {
+    .states { grid-template-columns: minmax(0, 1fr); }
+    .states > li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s2); align-items: center; }
+    .states p { margin: 0; }
+    .demo { padding: 1.25rem 1rem; }
+    .demo .actions { gap: .5rem; }
+    .demo .button { flex: 1; min-width: 0; padding-inline: .5rem; white-space: nowrap; }
+  }
+  /* 很窄的手机：智能体的名字和它在做的事上下排 */
+  @media (max-width: 22rem) {
+    #map .am-dock li { flex-direction: column; align-items: flex-start; }
+    #map .am-node { padding-inline: 6px; }
+  }
+</style>
+<noscript><style>.demo .log, .demo .actions { display: none; }</style></noscript>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header><nav aria-label="主导航"><a class="brand" href="index.html">Anest</a><ul><li><a href="index.html">首页</a></li><li><a href="how.html" aria-current="page">工作方式</a></li><li><a href="start.html">开始使用</a></li></ul></nav></header>
+
+<main id="main">
+  <section class="intro">
+    <h1><span class="phrase">没有经理，</span><span class="phrase">只有一张地图</span></h1>
+    <p class="lead">你的目标会拆成许多小块，画成“目标地图”。还没做的小块叫缺口。智能体自己来认领，检查通过才合并。</p>
+  </section>
+
+  <section aria-label="目标地图演示">
+    <div class="demo">
+      <div id="map"><noscript><p>这段演示需要 JavaScript。下面的文字讲的是同一件事。</p></noscript></div>
+      <p class="log" data-map="status" aria-live="polite"></p>
+      <div class="actions">
+        <button class="button" type="button" data-map="start">开始</button>
+        <button class="button quiet" type="button" data-map="step">走一步</button>
+        <button class="button quiet" type="button" data-map="reset">重来</button>
+      </div>
+    </div>
+    <p class="small muted">这是示意动画。甲、乙、丙不是真实的智能体，成败由程序安排。</p>
+  </section>
+
+  <section aria-labelledby="claim">
+    <h2 id="claim"><span class="phrase">一个缺口，</span><span class="phrase">从等待到合并</span></h2>
+    <p>智能体没有固定岗位。谁空着，谁就从地图上认领下一个能做的缺口。</p>
+    <ul class="states">
+      <li><div class="gap" data-state="waiting">月度统计<small>等待中</small></div><p>它要用到账目列表。列表没合并，它就先等着。</p></li>
+      <li><div class="gap" data-state="ready">月度统计<small>可认领</small></div><p>列表合并了。空闲的智能体可以认领它。</p></li>
+      <li><div class="gap" data-state="working">月度统计<small>乙在做</small></div><p>乙认领后，别人去做其他缺口。</p></li>
+      <li><div class="gap" data-state="done">月度统计<small>已合并</small></div><p>检查通过，成果合并，后面的缺口随之打开。</p></li>
+    </ul>
+    <p>检查没通过，就不合并。缺口回到地图上，等下一次认领。</p>
+  </section>
+
+  <section class="split hard" aria-labelledby="hard">
+    <div>
+      <h2 id="hard"><span class="phrase">失败两次，</span><span class="phrase">就换几种方法一起试</span></h2>
+      <p>同一个缺口失败两次，就算难题。最多三个智能体会同时动手，每个用不同的方法。</p>
+      <p>谁先通过检查，就用谁的。</p>
+    </div>
+    <svg class="map" viewBox="0 0 480 340" role="img" aria-label="“导出表格”失败两次后，三个智能体用不同方法同时尝试。乙先通过检查，胜出。">
+      <path class="edge" d="M162 170C240 170 230 50 308 50"/>
+      <path class="edge" d="M162 170C240 170 230 290 308 290"/>
+      <path class="edge on" d="M162 170H308"/>
+      <g class="node" data-state="failed"><rect x="2" y="134" width="160" height="72" rx="8"/><text x="18" y="165">导出表格</text><text class="sub" x="18" y="190">失败两次</text></g>
+      <g class="node" data-state="working"><rect x="308" y="14" width="170" height="72" rx="8"/><text x="324" y="45">甲的方法</text><text class="sub" x="324" y="70">还在尝试</text></g>
+      <g class="node" data-state="done"><rect x="308" y="134" width="170" height="72" rx="8"/><text x="324" y="165">乙的方法</text><text class="sub" x="324" y="190">先通过，胜出</text></g>
+      <g class="node" data-state="working"><rect x="308" y="254" width="170" height="72" rx="8"/><text x="324" y="285">丙的方法</text><text class="sub" x="324" y="310">还在尝试</text></g>
+    </svg>
+  </section>
+
+  <section class="band" aria-labelledby="memory">
+    <h2 id="memory"><span class="phrase">换谁接手，</span><span class="phrase">都读同一份记忆</span></h2>
+    <p>Claude Code、Codex、OpenCode 来自不同厂商，在 Anest 里共享四种记录。</p>
+    <dl class="memory">
+      <div><dt>事实</dt><dd>别人也用得上的发现。</dd><dd class="example">例如：金额以“分”为单位保存。</dd></div>
+      <div><dt>死路</dt><dd>试过但行不通的做法，和原因。</dd><dd class="example">例如：一次导出全部账目会卡住，要分批。</dd></div>
+      <div><dt>决定</dt><dd>大家都要遵守的选择。</dd><dd class="example">例如：日期一律写成 2026-01-31。</dd></div>
+      <div><dt>交接</dt><dd>做到哪里，下一步做什么。</dd><dd class="example">例如：表单做好了，还差金额校验。</dd></div>
+    </dl>
+    <p>一家的额度用完时，半成品和这些记录会交给别家的智能体继续做。你不用搬运对话。</p>
+  </section>
+
+  <section aria-labelledby="you">
+    <h2 id="you">你负责拿主意</h2>
+    <p>开始时，写一句话，说清想要什么。中途，只有你能决定的事会作为问题出现在面板和系统通知里。做完后，打开成果，不满意就写下要改什么。</p>
+    <div class="actions"><a class="button" href="start.html">开始使用</a></div>
+  </section>
+</main>
+
+<footer><div class="footer-inner"><p>Anest 是 Orca 的插件。</p><p>公开测试版，免费。</p></div></footer>
+
+<script type="module" src="map.js"></script>
+</body>
+</html>
