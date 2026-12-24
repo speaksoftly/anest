@@ -440,10 +440,11 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
       const goal = await ws.map.goal(goalId)
       const outOfBudget = goal.token_budget > 0 && goal.tokens_used >= goal.token_budget
       // Only work in progress can open up new gaps, so with none there is nothing to wait for.
+      // A gap that is ready now became so since this agent looked.
       const paused = (await ws.map.pausedUntil(goalId, name)) > 0
       const waitsForOwner = !!opt.waitForOwner && s.human > 0
       if (outOfBudget && s.done < s.total && !errors.some(e => /token budget/.test(e))) errors.push(`The token budget of ${goal.token_budget} is used up. Raise it with: anest budget ${goalId} <tokens>`)
-      if (outOfBudget || (!s.working && !(s.owed && sweepFailed < 3) && !(paused && s.ready) && !waitsForOwner)) {
+      if (outOfBudget || (!s.working && !(s.owed && sweepFailed < 3) && !(s.ready && (paused || goal.strategy === 'map')) && !waitsForOwner)) {
         // With assigned gaps, one agent having nothing says nothing about the others.
         if (goal.strategy === 'map') over.add(name)
         return 'over'
