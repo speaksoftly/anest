@@ -17,9 +17,11 @@ export interface Executor {
   /**
    * Do the work described in the prompt inside dir. Reject when the agent could not run at all,
    * with a UsageLimitError when it only has to wait. resume continues an interrupted session, and
-   * stop ends the agent and everything it started.
+   * stop ends the agent and everything it started. onPlan hears during the work how full the owner's plan is.
    */
-  run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<Turn>
+  run(prompt: string, dir: string, resume?: string, stop?: AbortSignal, onPlan?: (plan: PlanUse) => void): Promise<Turn>
+  /** Whether it can say how full the owner's plan is. */
+  tellsPlan?: boolean
 }
 /** session lets the same agent go on later, knowing what it already did. */
 export interface Turn { text: string; tokens: number; session?: string; plan?: PlanUse }
@@ -100,16 +102,29 @@ export function brief(c: Next, cli = CLI, installed = false): string {
 }
 
 /**
+ * The fullest of the plan's windows, such as five hours and a week. The single number beside them is missing
+ * in newer versions of Claude Code, and only there near the limit in older ones. Going on for extra money counts as full.
+ */
+function claudePlan(limit: any): PlanUse | undefined {
+  const windows = Object.values(limit?.unifiedWindows ?? {}).filter((w: any) => typeof w?.utilization === 'number' && !(w.resetsAt * 1000 < Date.now())) as { utilization: number; resetsAt?: number }[]
+  if (typeof limit?.utilization === 'number') windows.push(limit)
+  if (limit?.isUsingOverage) windows.push({ utilization: 1, resetsAt: limit.resetsAt })
+  const [fullest] = windows.sort((a, b) => b.utilization - a.utilization)
+  return fullest && { used: Math.round(fullest.utilization * 1000) / 10, resetsAt: fullest.resetsAt && fullest.resetsAt * 1000 }
+}
+
+/**
  * Drives the unmodified Claude Code the owner installed and signed in to. Nobody is there to approve
  * single actions, so its auto mode reviews them and whatever it won't allow is denied.
  */
 export class ClaudeCodeExecutor implements Executor {
   name = 'claude'
+  tellsPlan = true
   private command: string
   private tune: Tune
   constructor(command = 'claude', tune: Tune = {}) { this.command = command; this.tune = tune }
   get route() { return `${this.command} ${this.tune.model ?? ''} ${process.env.ANTHROPIC_BASE_URL ?? ''} ${process.env.ANTHROPIC_MODEL ?? ''}` }
-  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<Turn> {
+  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal, onPlan?: (plan: PlanUse) => void): Promise<Turn> {
     let result: any, resetsAt: number | undefined, plan: PlanUse | undefined
     const err = await runJson(this.command, ['-p', '--output-format', 'stream-json', '--verbose',
       '--permission-mode', 'auto', '--permission-prompts', 'none',
@@ -118,7 +133,8 @@ export class ClaudeCodeExecutor implements Executor {
       ...(this.tune.model ? ['--model', this.tune.model] : []), ...(this.tune.effort ? ['--effort', this.tune.effort] : []), ...(resume ? ['--resume', resume] : [])], prompt, dir, stop, m => {
       if (m.type === 'result') result = m
       const limit = m.type === 'rate_limit_event' && m.rate_limit_info
-      if (typeof limit?.utilization === 'number') plan = { used: limit.utilization * 100, resetsAt: limit.resetsAt && limit.resetsAt * 1000 }
+      const now = limit && claudePlan(limit)
+      if (now) { plan = now; onPlan?.(now) }
       if (limit?.status === 'rejected' && limit.resetsAt) resetsAt = limit.resetsAt * 1000
     })
     if (!result) throw new Error(err || 'Claude Code returned no result')
@@ -135,13 +151,14 @@ export class ClaudeCodeExecutor implements Executor {
 /** Drives the Codex the owner installed and signed in to, inside its own workspace sandbox. */
 export class CodexExecutor implements Executor {
   name = 'codex'
+  tellsPlan = true
   private command: string
   private tune: Tune
   /** Tokens already counted, by session. A session that goes on reports all of its tokens again. */
   private counted = new Map<string, number>()
   constructor(command = 'codex', tune: Tune = {}) { this.command = command; this.tune = tune }
   get route() { return `${this.command} ${this.tune.model ?? ''} ${process.env.OPENAI_BASE_URL ?? ''}` }
-  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<Turn> {
+  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal, onPlan?: (plan: PlanUse) => void): Promise<Turn> {
     let text = '', tokens = 0, session: string | undefined, failure = '', finished = false
     const err = await runJson(this.command, ['exec', '--json', '--approve-for-me',
       // The agent records memory in the map, which is outside its own directory and may be on another computer.
@@ -151,6 +168,8 @@ export class CodexExecutor implements Executor {
       ...(resume ? ['resume', resume] : []), '-'], prompt, dir, stop, m => {
       if (m.type === 'thread.started') session = m.thread_id
       if (m.type === 'item.completed' && m.item?.type === 'agent_message') text = m.item.text ?? ''
+      const now = onPlan && session && m.type === 'item.completed' && codexPlan(session)
+      if (now) onPlan(now)
       if (m.type === 'turn.completed') {
         finished = true
         tokens += (m.usage?.input_tokens ?? 0) - (m.usage?.cached_input_tokens ?? 0) + (m.usage?.output_tokens ?? 0)
@@ -352,7 +371,9 @@ export interface RunOptions {
   waitForOwner?: boolean
   /** Ends every agent at once, keeps their unfinished files and frees their claims. */
   stop?: AbortSignal
-  idleMs?: number; maxErrors?: number; limitWaitMs?: number; log?: (line: string) => void
+  /** End every agent as soon as this much of a plan is used, in percent, also in the middle of their work. */
+  stopAt?: number
+  planWaitMs?: number; idleMs?: number; maxErrors?: number; limitWaitMs?: number; log?: (line: string) => void
 }
 
 const MAX_ROUNDS = 10
@@ -365,11 +386,28 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
   const { blocked } = await ws.map.goal(goalId)
   for (const e of fleet) for (const word of blocked)
     if (e.route.toLowerCase().includes(word)) throw new MapError('blocked', `${e.name} uses "${word}", which you blocked. Nothing was started.`)
-  const stopped = () => opt.stop?.aborted ?? false
+  const { stopAt } = opt, halt = new AbortController(), stop = AbortSignal.any([halt.signal, ...(opt.stop ? [opt.stop] : [])])
+  if (stopAt !== undefined) for (const e of fleet)
+    if (!e.tellsPlan) throw new MapError('unknown_use', `${e.name} doesn't say how much of its plan is used, so agents could not stop at ${stopAt}%. Nothing was started.`)
+  let halted = ''
+  const endAll = (why: string) => { if (halted || stopped()) return; halted = why; errors.push(why); log(why); halt.abort() }
+  /** Without a word about the plan for this long, the owner's line can't be kept. */
+  const watchPlan = (name: string) => {
+    if (stopAt === undefined) return { heard: undefined, done: (_?: PlanUse) => {} }
+    const unknown = () => endAll(`Stopped: ${name} did not say how much of the plan is used, so your line of ${stopAt}% could not be kept.`)
+    let known = false
+    const timer = setTimeout(unknown, opt.planWaitMs ?? 3 * 60_000)
+    const heard = (p: PlanUse) => {
+      known = true; clearTimeout(timer)
+      if (p.used >= stopAt) endAll(`Stopped at your line: ${Math.round(p.used)}% of the ${name} plan is used, and you allowed ${stopAt}%.`)
+    }
+    return { heard, done: (p?: PlanUse) => { clearTimeout(timer); if (p) heard(p); else if (!known) unknown() } }
+  }
+  const stopped = () => stop.aborted
   const sleep = (ms: number) => ms <= 0 || stopped() ? Promise.resolve() : new Promise<void>(done => {
-    const wake = () => { clearTimeout(timer); opt.stop?.removeEventListener('abort', wake); done() }
+    const wake = () => { clearTimeout(timer); stop.removeEventListener('abort', wake); done() }
     const timer = setTimeout(wake, ms)
-    opt.stop?.addEventListener('abort', wake, { once: true })
+    stop.addEventListener('abort', wake, { once: true })
   })
 
   // Agents that have not given up, by vendor.
@@ -394,9 +432,14 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
         await sleep(Math.min(wait, 60_000))
         continue
       }
+      const watch = watchPlan(executor.name)
       try {
-        return await executor.run(interrupted && session ? 'You were interrupted by a usage limit. Continue where you stopped.' : prompt, dir, session, opt.stop)
+        const r = await executor.run(interrupted && session ? 'You were interrupted by a usage limit. Continue where you stopped.' : prompt, dir, session, stop, watch.heard)
+        watch.done(r.plan)
+        return r
       } catch (e) {
+        // The limit itself is past any line.
+        watch.done(e instanceof UsageLimitError ? { used: 100 } : undefined)
         if (!(e instanceof UsageLimitError) || stopped()) throw e
         await ws.map.addTokens(goalId, e.tokens)
         interrupted = !!e.session
@@ -529,5 +572,5 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
     .finally(() => present.set(executor.name, present.get(executor.name)! - 1))))
   working = false
   await sweeping
-  return { ...(await ws.map.summary(goalId)), errors }
+  return { ...(await ws.map.summary(goalId)), errors, ...(halted && { halted }) }
 }
