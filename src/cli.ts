@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { basename, resolve } from 'node:path'
+import { always, alwaysFile, setAlways } from './always.ts'
 import { MapError } from './map.ts'
 import { Workspace, findRoot } from './workspace.ts'
 import { JoinedWorkspace, invitation, isJoined, join } from './remote.ts'
@@ -32,6 +33,7 @@ For you:
   anest run <goal> [fleet]          run agents with your own accounts, e.g. claude:2,codex:1 (default claude:2)
   anest stop <goal>                 stop its running agents; their unfinished files are kept
   anest note <text>                 tell every agent of this project something
+  anest always [text]               what you want of every agent in every project; without a text, show it
   anest assign <goal> <gap> <agent> hierarchy strategy only
   anest keep <claude|codex> <percent>
                                     leave this share of your plan to yourself (default 10); agents wait or hand over
@@ -265,6 +267,10 @@ async function worker(ws: Workspace | JoinedWorkspace) {
   switch (cmd) {
     case 'run': return report(await stoppable(stop => runFleet(ws, need(0, 'goal'), parseFleet(a[1] ?? 'claude:2', customAgents(ws.root)),
       { log: print, waitForOwner: true, stop: stop.signal })))
+    case 'always': {
+      if (a.length) setAlways([always(), a[0] === '--file' ? readText(need(1, 'file')) : a.join(' ')].filter(Boolean).join('\n'))
+      return print(`${always() || 'Nothing yet. Add something with: anest always "<text>"'}\n\nChange it in ${alwaysFile()}`)
+    }
     case 'note': return print(`Recorded as #${await map.note('owner', a.join(' ') || need(0, 'text'))}`)
     case 'next': {
       const c = await ws.next(need(0, 'goal'), need(1, 'agent name'), '', a[2] ?? '')

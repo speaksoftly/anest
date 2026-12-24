@@ -111,6 +111,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   orca.panels.handle('answer', act(async ({ id, text }: { id: string; text: string }) => service.call('answer', { root: (await here()).root, id, text })))
   orca.panels.handle('archive', act(async ({ goal }: { goal: string }) => service.call('archive', { root: (await here()).root, goal })))
   orca.panels.handle('remember', act(async ({ text }: { text: string }) => service.call('remember', { root: (await here()).root, text })))
+  orca.panels.handle('always', act(async ({ text }: { text: string }) => service.call('always', { text })))
   orca.panels.handle('recall', async ({ words }) => service.call('recall', { root: (await here()).root, words }))
   // Planning runs in Anest's own terminal, not through Orca's agent start, which can't name a model.
   orca.panels.handle('plan', act(async ({ text, agents, goal, go }: { text: string; agents: string; goal?: string; go?: boolean }) => {

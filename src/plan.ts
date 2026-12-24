@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
+import { standing } from './always.ts'
 import { MapError } from './map.ts'
 import { CLI, type Executor, type Turn } from './runner.ts'
 import { readText } from './process.ts'
@@ -74,7 +75,7 @@ const PLAN = (text: string, file: string, more: string) => `Plan this goal for a
 
 The goal, in the owner's words:
 ${text}
-${more}
+${more}${standing() && `\n${standing()}\n`}
 1. Look at the project first, and search its shared memory: ${CLI} recall "" "<words>"
 2. Split the goal into gaps that can mostly be done side by side in different files. Each gap needs a check: a shell command that fails now and passes only when the gap is really done. Prefer real tests over looking for text or for files that are there.
 3. Write the tests yourself, as "files" of the plan. Agents get them but can't change them. Name tests the project already has under "protect".

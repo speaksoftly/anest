@@ -17,6 +17,8 @@ const drafts = atom<Record<string, string>>('drafts', {})
 const query = atom('query', '')
 const found = atom<MemoryView[] | null>(null)
 const tell = atom('tell', '')
+/** What the owner changed in the text for every project, until it is saved. */
+const wish = atom<string | null>(null)
 
 const time = (at: number) => {
   const d = new Date(at), clock = { hour: '2-digit', minute: '2-digit' } as const
@@ -65,6 +67,7 @@ const plan = (go: boolean) => send(read(goalText), go)
 const chosen = () => read(agents) ?? read(state)?.agents ?? ''
 const search = () => run('search', async () => set(found, await plugin.request('recall', { words: read(query) })))
 const save = () => run('save', async () => { await plugin.request('remember', { text: read(tell) }); set(tell, ''); if (read(found)) set(found, await plugin.request('recall', { words: read(query) })) })
+const keep = () => run('always', async () => { await plugin.request('always', { text: read(wish) ?? '' }); set(wish, null) })
 const reply = (id: string) => run(id, async () => {
   await plugin.request('answer', { id, text: read(drafts)[id] ?? '' })
   update(drafts, ({ [id]: _, ...rest }) => rest)
@@ -184,6 +187,18 @@ function Memory() {
   )
 }
 
+function Always({ text }: { text: string }) {
+  const t = words()
+  return (
+    <Collapsible title={t.always}>
+      <Stack gap="xs">
+        <Textarea label={t.always} labelHidden placeholder={t.alwaysHint} rows={4} value={read(wish) ?? text} onChange={(v) => set(wish, v)} onSubmit={() => void keep()} />
+        <Row gap="xs"><Button size="sm" variant="outline" disabled={read(wish) === null || !!read(busy)} onPress={() => void keep()}>{t.save}</Button></Row>
+      </Stack>
+    </Collapsible>
+  )
+}
+
 export default function Panel() {
   const t = words(), s = read(state)
   const wrong = read(error) ? <Callout tone="danger" title={say(read(error))} /> : null
@@ -216,6 +231,7 @@ export default function Panel() {
       </Stack>
       {goals.length ? goals.map((g, i) => <Goal key={g.id} goal={g} open={i === 0} />) : wait || planning ? null : <EmptyState icon="flag" title={t.noGoals} description={t.noGoalsHint} />}
       <Memory />
+      <Always text={s.project.always} />
     </Stack>
   )
 }

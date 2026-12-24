@@ -43,6 +43,8 @@ export interface Claim {
   attempt: Attempt; gap: Gap; goal: Goal; memory: Memory[]; history: string[]
   /** The newest unfinished attempt at this gap, whose files and handoff the next agent can build on. */
   previous: { id: string; source: string } | null
+  /** What the owner wants of every agent in every project, from the computer that holds the map. */
+  always?: string
 }
 
 /** A running group of agents, on the host. */
@@ -147,6 +149,7 @@ function terms(text: string): Set<string> {
 const ASKED = 'Waiting for the owner'
 /** Keys that are easy to tell by their shape. */
 const SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY|\b(sk-[\w-]{20,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|xox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{35})/
+export const looksSecret = (text: string) => SECRET.test(text)
 const overlap = (a: Set<string>, b: Set<string>) => { let n = 0; for (const t of a) if (b.has(t)) n++; return n }
 
 export class GoalMap {
