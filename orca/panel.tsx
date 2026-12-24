@@ -2,7 +2,7 @@ import {
   atom, read, set, update, plugin, env, Badge, Button, Callout, Card, Collapsible, EmptyState, Heading, Input, List, ListItem, Progress, Row, Spinner, Stack, Text, Textarea,
   type PanelContext
 } from 'orca'
-import type { GoalView, MemoryView } from '../src/panel.ts'
+import type { GoalView, Limits, MemoryView, ProjectView } from '../src/panel.ts'
 import type { State } from './protocol'
 import { say, words } from './words'
 
@@ -13,6 +13,7 @@ const busy = atom('')
 const planned = atom<{ words: 'planned' | 'planGoes'; after: string } | null>(null)
 const goalText = atom('goalText', '', { persist: 'workspace' })
 const agents = atom<string | null>(null)
+const limits = atom<Limits | null>(null)
 const drafts = atom<Record<string, string>>('drafts', {})
 const query = atom('query', '')
 const found = atom<MemoryView[] | null>(null)
@@ -43,7 +44,7 @@ const show = (s: State) => {
   }
   const mine = read(planned)
   if (mine && now?.planning?.problem && now.planning.id !== mine.after) set(planned, null)
-  if (before?.root !== now?.root) { set(found, null); set(planned, null); set(agents, null) }
+  if (before?.root !== now?.root) { set(found, null); set(planned, null); set(agents, null); set(limits, null) }
   set(state, s)
 }
 
@@ -58,13 +59,14 @@ export function setup(ctx: PanelContext) {
 
 const send = (text: string, go: boolean, goal?: string) => run('plan', async () => {
   const after = read(state)?.project?.planning?.id ?? ''
-  await plugin.request('plan', { text, agents: chosen(), go, ...(goal ? { goal } : {}) })
+  await plugin.request('plan', { text, agents: chosen(), limits: line(), go, ...(goal ? { goal } : {}) })
   set(planned, { words: go ? 'planGoes' : 'planned', after })
 })
 const change = (goal: string, go: boolean) => send(read(drafts)[goal] ?? '', go, goal)
 const plan = (go: boolean) => send(read(goalText), go)
 /** What the owner typed, or else used last. */
 const chosen = () => read(agents) ?? read(state)?.agents ?? ''
+const line = (): Limits => read(limits) ?? read(state)?.limits ?? { fiveHour: '', week: '', minutes: '' }
 const search = () => run('search', async () => set(found, await plugin.request('recall', { words: read(query) })))
 const save = () => run('save', async () => { await plugin.request('remember', { text: read(tell) }); set(tell, ''); if (read(found)) set(found, await plugin.request('recall', { words: read(query) })) })
 const keep = () => run('always', async () => { await plugin.request('always', { text: read(wish) ?? '' }); set(wish, null) })
@@ -80,6 +82,27 @@ function PlanButtons({ ready, plan }: { ready: boolean; plan: (go: boolean) => v
       <Button size="sm" disabled={off} onPress={() => plan(false)}>{t.plan}</Button>
       <Button size="sm" variant="outline" disabled={off} onPress={() => plan(true)}>{t.planGo}</Button>
     </Row>
+  )
+}
+
+/** Where agents stop. What is set shows in the title, so nobody has to open it to be sure. */
+function Line({ use }: { use: ProjectView['use'] }) {
+  const t = words(), l = line(), change = (part: Partial<Limits>) => set(limits, { ...line(), ...part }), percent = (s: string) => `${s.replace(/[%％\s]/g, '')}%`
+  const shown = [l.fiveHour.trim() && `${t.fiveHour} ${percent(l.fiveHour)}`, l.week.trim() && `${t.week} ${percent(l.week)}`, l.minutes.trim() && `${l.minutes.trim()} ${t.minutes}`].filter(Boolean).join(t.comma)
+  return (
+    <Stack gap="xs">
+      {use.map((u) => (
+        <Text key={u.vendor} size="sm" muted>{`${u.vendor} ${t.usedNow} ${[u['5h'] !== undefined && `${t.fiveHour} ${Math.round(u['5h'])}%`, u.week !== undefined && `${t.week} ${Math.round(u.week)}%`].filter(Boolean).join(t.comma) || `${Math.round(u.all)}%`} (${time(u.at)})`}</Text>
+      ))}
+      <Collapsible title={`${t.line}${shown || t.lineNone}`}>
+        <Stack gap="xs">
+          <Input label={t.fiveHourLine} value={l.fiveHour} onChange={(v) => change({ fiveHour: v })} />
+          <Input label={t.weekLine} value={l.week} onChange={(v) => change({ week: v })} />
+          <Input label={t.minutesLine} value={l.minutes} onChange={(v) => change({ minutes: v })} />
+          <Text size="sm" muted>{t.lineHint}</Text>
+        </Stack>
+      </Collapsible>
+    </Stack>
   )
 }
 
@@ -103,7 +126,7 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
         {goal.paused.map((p) => (
           <Text key={p.model} size="sm" tone="warning">{p.model} {t.paused} {time(p.until)}</Text>
         ))}
-        {goal.problem && !complete ? <Callout tone="danger" title={t.gaveUp}><Text size="sm">{say(goal.problem)}</Text></Callout> : null}
+        {goal.problem && !complete ? <Callout tone={/^Stopped/.test(goal.problem) ? 'warning' : 'danger'} title={/^Stopped/.test(goal.problem) ? t.reached : t.gaveUp}><Text size="sm">{say(goal.problem)}</Text></Callout> : null}
         {goal.fleets.map((f) => (
           <Row key={f.name} justify="between">
             <Text size="sm" truncate>{f.agents}</Text>
@@ -121,7 +144,7 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
           </Row>
         ) : goal.fleets.length ? null : (
           <Button icon="play" disabled={!chosen().trim() || !!read(busy)}
-            onPress={() => void run(goal.id, () => plugin.request('start', { goal: goal.id, agents: chosen() }))}>{t.start}</Button>
+            onPress={() => void run(goal.id, () => plugin.request('start', { goal: goal.id, agents: chosen(), limits: line() }))}>{t.start}</Button>
         )}
         {goal.gaps.length ? (
           <Collapsible title={`${t.pieces} (${s.total - s.done})`} defaultOpen={open}>
@@ -225,13 +248,14 @@ export default function Panel() {
             </Row>
           </Stack>
         )}
+        <Line use={s.project.use} />
         <PlanButtons ready={!!read(goalText).trim()} plan={(go) => void plan(go)} />
         {wait || (planning && planning.problem === null) ? <Text size="sm" muted>{t[wait?.words ?? 'planned']}</Text> : null}
         {!wait && planning?.problem ? <Callout tone="danger" title={t.planFailed}><Text size="sm">{say(planning.problem)}</Text></Callout> : null}
       </Stack>
       {goals.filter((g) => g.summary.done < g.summary.total).length > 1 && !goals.some((g) => g.fleets.length) ? (
         <Button variant="outline" icon="play" disabled={!chosen().trim() || !!read(busy)}
-          onPress={() => void run('all', () => plugin.request('start', { goal: 'all', agents: chosen() }))}>{t.all}</Button>
+          onPress={() => void run('all', () => plugin.request('start', { goal: 'all', agents: chosen(), limits: line() }))}>{t.all}</Button>
       ) : null}
       {goals.length ? goals.map((g, i) => <Goal key={g.id} goal={g} open={i === 0} />) : wait || planning ? null : <EmptyState icon="flag" title={t.noGoals} description={t.noGoalsHint} />}
       <Memory />

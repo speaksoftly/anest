@@ -9,7 +9,7 @@ const goal = (o: Partial<GoalView>): GoalView => ({ id: 'goal_1', title: 'A webs
   summary: { total: 9, done: 5, human: 1, ready: 0, working: 2, waiting: 1, owed: 0 },
   gaps: [{ key: 'o', title: 'Cake orders', state: 'human', failures: 0 }, { key: 'a', title: 'Opening hours', state: 'working', failures: 0 }, { key: 'c', title: 'Photo gallery', state: 'working', failures: 1 }, { key: 'b', title: 'Order emails', state: 'waiting', failures: 0 }], ...o })
 const state = (goals: GoalView[], o: Partial<State> = {}) => {
-  const s: State = { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'bakery', joined: false, installed: ['claude', 'codex'], always: '', planning: null, goals }, ...o }
+  const s: State = { problem: 'none', detail: '', agents: 'claude:2', limits: { fiveHour: '', week: '', minutes: '' }, project: { root: '/p', name: 'bakery', joined: false, installed: ['claude', 'codex'], always: '', use: [], planning: null, goals }, ...o }
   return { requests: { state: s } }
 }
 
@@ -21,10 +21,12 @@ export default defineCheck({
     questions: [{ id: 'q', gap: 'Cake orders', text: 'How many days ahead must a cake be ordered?' }] })]),
   'at a usage limit': state([goal({ fleets: [{ name: 'f', agents: 'claude:2,codex', stopping: false }], paused: [{ model: 'claude', until: 1 }] })]),
   'several goals': state([goal({}), goal({ id: 'goal_2', title: 'A newsletter' })]),
+  'stopped at a line': state([goal({ problem: 'Stopped at your line: 50% of the 5-hour limit of the claude plan is used, and you allowed 50%.' })], { limits: { fiveHour: '50', week: '65', minutes: '30' },
+    project: { root: '/p', name: 'bakery', joined: false, installed: ['claude', 'codex'], always: '', use: [{ vendor: 'claude', at: 0, all: 56, '5h': 50, week: 56 }], planning: null, goals: [goal({ problem: 'Stopped at your line: 50% of the 5-hour limit of the claude plan is used, and you allowed 50%.' })] } }),
   complete: state([goal({ gaps: [], summary: { total: 4, done: 4, human: 0, ready: 0, working: 0, waiting: 0, owed: 0 } })]),
   'last checks': state([goal({ gaps: [], summary: { total: 4, done: 4, human: 0, ready: 0, working: 0, waiting: 0, owed: 1 } })]),
-  'planning failed': state([], { project: { root: '/p', name: 'bakery', joined: false, installed: ['claude', 'codex'], always: '', goals: [], planning: { id: 'p', words: 'A page', problem: 'A check must fail now' } } }),
+  'planning failed': state([], { project: { root: '/p', name: 'bakery', joined: false, installed: ['claude', 'codex'], always: '', use: [], goals: [], planning: { id: 'p', words: 'A page', problem: 'A check must fail now' } } }),
   'no Node.js': state([], { problem: 'node', project: null }),
   'no project': state([], { problem: 'no-project', project: null }),
-  'joined folder': state([], { project: { root: '/p', name: 'bakery', joined: true, installed: [], always: '', planning: null, goals: [] } }),
+  'joined folder': state([], { project: { root: '/p', name: 'bakery', joined: true, installed: [], always: '', use: [], planning: null, goals: [] } }),
 })

@@ -82,12 +82,13 @@ test('the panel plans, starts, and answers', async () => {
   const goal = { id: 'g', title: 'Page', tokens: 0, branch: 'b', problem: '', decided: [], recent: [], results: [], fleets: [], paused: [], questions: [{ id: 'q', gap: 'A', text: 'Red or blue?' }], gaps: [], summary: { total: 1, done: 0, human: 1, ready: 0, working: 0, waiting: 0, owed: 0 } }
   const sent: any[] = [], note = (name: string) => (input: any) => { sent.push([name, input]); return null }
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: {
-    state: { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, installed: ['claude'], always: '', planning: null, goals: [goal] } },
+    state: { problem: 'none', detail: '', agents: 'claude:2', limits: { fiveHour: '', week: '', minutes: '' }, project: { root: '/p', name: 'site', joined: false, installed: ['claude'], always: '', use: [], planning: null, goals: [goal] } },
     plan: note('plan'), start: note('start'), answer: note('answer') } as any }) })
-  await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: '开始规划' })
+  await view.type({ label: '新目标' }, '做一个网站'); await view.toggle({ label: '停止条件：未设置' }); await view.type({ label: '每周额度用到（%）' }, '65'); await view.press({ role: 'button', text: '开始规划' })
   await view.type({ label: '你的回答' }, '蓝色'); await view.press({ role: 'button', text: '发送' })
   await view.press({ role: 'button', text: '启动' })
-  assert.deepEqual(sent, [['plan', { text: '做一个网站', agents: 'claude:2', go: false }], ['answer', { id: 'q', text: '蓝色' }], ['start', { goal: 'g', agents: 'claude:2' }]])
+  const limits = { fiveHour: '', week: '65', minutes: '' }
+  assert.deepEqual(sent, [['plan', { text: '做一个网站', agents: 'claude:2', limits, go: false }], ['answer', { id: 'q', text: '蓝色' }], ['start', { goal: 'g', agents: 'claude:2', limits }]])
   assert.deepEqual(view.errors, []); assert.deepEqual(view.warnings, [])
   await view.unmount()
 })
@@ -95,7 +96,7 @@ test('a first user picks a found agent, and reads what is wrong in their languag
   const root = mkdtempSync(join(tmpdir(), 'anest-orca-')); git(root, 'init', '-q')
   const w = await mountWorker(worker, { host: host(root) })
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: {
-    state: { problem: 'none', detail: '', agents: '', project: { root, name: 'site', joined: false, installed: ['claude', 'opencode'], always: '', planning: null, goals: [] } },
+    state: { problem: 'none', detail: '', agents: '', limits: { fiveHour: '', week: '', minutes: '' }, project: { root, name: 'site', joined: false, installed: ['claude', 'opencode'], always: '', use: [], planning: null, goals: [] } },
     plan: (input: any) => w.request('plan', input) } as any }) })
   try {
     await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: 'claude:2' })
@@ -112,11 +113,17 @@ test('planning can go on into work, with the planner of the settings, and contin
     const goal = cli(root, 'goal', join(root, '../p2.json'))
     await w.request('plan', { text: 'y', agents: 'claude:2', go: true, goal })
     assert.match((h.callsOf('terminal.create') as any[])[0].command, new RegExp(`txt" "claude" "claude:2" --goal ${goal}$`))
+    const limits = { fiveHour: '50%', week: '65', minutes: '30' }
+    await w.request('plan', { text: 'y', agents: 'claude:2', go: true, limits }); await w.request('start', { goal, agents: 'claude:2', limits }); await w.request('start', { goal: 'all', agents: 'claude:2', limits: { ...limits, week: '', minutes: '' } })
+    const commands = (h.callsOf('terminal.create') as any[]).slice(1).map(c => c.command)
+    assert.match(commands[0], /"claude:2" --stop-at "5h=50,week=65" --minutes 30$/); assert.match(commands[1], /"claude:2" --stop-at "5h=50,week=65" --minutes 30$/); assert.match(commands[2], /run all "claude:2" --stop-at "5h=50"$/)
+    assert.equal((await w.request('state', { locale: 'en' }) as any).limits.fiveHour, '50%')
+    await assert.rejects(w.request('start', { goal, agents: 'claude:2', limits: { ...limits, week: '0' } }), /"0" is not a whole number from 1 to 99/)
   } finally { await w.deactivate() }
 })
 test('what the owner wrote stays until the plan is there', async () => {
   const goal = (id: string) => ({ id, title: id, tokens: 0, branch: 'b', problem: '', decided: [], recent: [], results: [], fleets: [], paused: [], questions: [], gaps: [], summary: { total: 1, done: 0, human: 0, ready: 1, working: 0, waiting: 0, owed: 0 } })
-  const state = (...goals: string[]) => ({ problem: 'none' as const, detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, installed: ['claude'], always: '', planning: null, goals: goals.map(goal) } })
+  const state = (...goals: string[]) => ({ problem: 'none' as const, detail: '', agents: 'claude:2', limits: { fiveHour: '', week: '', minutes: '' }, project: { root: '/p', name: 'site', joined: false, installed: ['claude'], always: '', use: [], planning: null, goals: goals.map(goal) } })
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: { state: state('one'), plan: () => null } as any }) })
   await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: '开始规划' })
   assert.equal(view.valueOf({ label: '新目标' }), '做一个网站')

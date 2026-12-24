@@ -34,8 +34,12 @@ export interface ProjectView { root: string; name: string; joined: boolean; goal
   planning: { id: string; words: string; problem: string | null } | null
   /** Programs of agents found on this computer. */
   installed: string[]
+  /** How much of each vendor's plan is used, in percent, as its agents last said. */
+  use: { vendor: string; at: number; all: number; '5h'?: number; week?: number }[]
   /** What the owner wants of every agent in every project. */
   always: string }
+/** Where the owner wants agents to stop, as typed in the panel. Empty means no line. */
+export interface Limits { fiveHour: string; week: string; minutes: string }
 export interface MemoryView { id: number; kind: string; text: string; source: string; gap: string }
 
 const GOALS = 10, GAPS = 40
@@ -55,7 +59,7 @@ export class PanelDesk {
     let root: string
     try { root = findRoot(path) } catch { return null }
     const joined = isJoined(root), ws = joined ? null : this.existing(root)
-    return { root, name: basename(root), joined, installed: installedAgents(), always: always(), planning: ws?.map.planning() ?? null, goals: (ws?.map.goals() ?? []).reverse().slice(0, GOALS).map(g => {
+    return { root, name: basename(root), joined, installed: installedAgents(), always: always(), use: ws?.map.planUse() ?? [], planning: ws?.map.planning() ?? null, goals: (ws?.map.goals() ?? []).reverse().slice(0, GOALS).map(g => {
       const o = ws!.map.overview(g.id, GAPS)
       return {
         id: o.id, title: o.title, summary: { ...o.summary }, tokens: o.tokens_used, problem: o.fleets.length ? '' : o.problem, branch: ws!.resultBranch(g.id),
@@ -83,10 +87,10 @@ export class PanelDesk {
     return { working, questions }
   }
   /** The command that runs a fleet. */
-  start({ root, goal, agents }: { root: string; goal: string; agents: string }) {
-    const ws = this.workspace(root)
-    if (goal === 'all') return { title: 'every goal', command: `${CLI} run all "${fleetSpec(root, agents)}"` }
-    return { title: ws.map.goal(goal).title, command: `${CLI} run ${ws.map.goal(goal).id} "${fleetSpec(root, agents)}"` }
+  start({ root, goal, agents, limits }: { root: string; goal: string; agents: string; limits?: Limits }) {
+    const ws = this.workspace(root), stop = stopFlags(limits)
+    if (goal === 'all') return { title: 'every goal', command: `${CLI} run all "${fleetSpec(root, agents)}"${stop}` }
+    return { title: ws.map.goal(goal).title, command: `${CLI} run ${ws.map.goal(goal).id} "${fleetSpec(root, agents)}"${stop}` }
   }
   stop({ root, fleet }: { root: string; fleet: string }) { this.workspace(root).map.stopFleet(fleet); return null }
   archive({ root, goal }: { root: string; goal: string }) { this.workspace(root).map.archive(goal); return null }
@@ -101,16 +105,16 @@ export class PanelDesk {
   remember({ root, text }: { root: string; text: string }) { this.workspace(root).map.note('owner', text); return null }
   always({ text }: { text: string }) { setAlways(text); return null }
   /** The command that lets an agent plan the owner's words, and then starts the fleet when go is set. */
-  plan({ root, text, agents, planner = '', goal, go }: { root: string; text: string; agents: string; planner?: string; goal?: string; go?: boolean }) {
+  plan({ root, text, agents, planner = '', goal, go, limits }: { root: string; text: string; agents: string; planner?: string; goal?: string; go?: boolean; limits?: Limits }) {
     if (!text.trim()) throw new MapError('empty', 'Describe the goal first')
     const ws = this.workspace(root)
     if (!ws.ok(root, 'rev-parse', '--verify', '-q', 'HEAD')) throw new MapError('no_commit', 'This project has no commit yet. Make a first commit, then add the goal.')
-    const spec = fleetSpec(root, agents)
+    const spec = fleetSpec(root, agents), stop = stopFlags(limits)
     const who = planner.trim() ? fleetSpec(root, planner) : spec.split(',')[0].replace(/:\d+$/, '')
     // In a file, because every shell treats quotes and line breaks differently.
     const file = join(root, '.anest', `ask-${randomBytes(4).toString('hex')}.txt`)
     writeFileSync(file, text.trim())
-    return { command: `${CLI} plan --file "${file.replaceAll('\\', '/')}" "${who}"${go ? ` "${spec}"` : ''}${goal ? ` --goal ${ws.map.goal(goal).id}` : ''}` }
+    return { command: `${CLI} plan --file "${file.replaceAll('\\', '/')}" "${who}"${go ? ` "${spec}"` : ''}${goal ? ` --goal ${ws.map.goal(goal).id}` : ''}${stop}` }
   }
 }
 
@@ -122,6 +126,17 @@ function fleetSpec(root: string, agents: string): string {
   if (!/^[\w./:@+,-]+$/.test(spec)) throw new MapError('bad_fleet', `Can't read "${agents}". Use something like claude:2,codex+low`)
   if (!existsSync(join(root, '.anest', 'agents.json'))) parseFleet(spec)
   return spec
+}
+
+function stopFlags(limits?: Limits): string {
+  const number = (text = '', most: number) => {
+    const t = text.replace(/[\s%％]/g, '')
+    if (t && !(/^\d+$/.test(t) && +t >= 1 && +t <= most)) throw new MapError('bad_limit', `"${text}" is not a whole number from 1 to ${most}`)
+    return t && String(+t)
+  }
+  const five = number(limits?.fiveHour, 99), week = number(limits?.week, 99), minutes = number(limits?.minutes, 10_000)
+  const at = [five && `5h=${five}`, week && `week=${week}`].filter(Boolean).join(',')
+  return `${at && ` --stop-at "${at}"`}${minutes && ` --minutes ${minutes}`}`
 }
 
 const METHODS = new Set(['view', 'counts', 'start', 'stop', 'answer', 'recall', 'remember', 'plan', 'archive', 'always'])

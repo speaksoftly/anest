@@ -9,6 +9,9 @@ const EN = {
   tell: 'Tell every agent something', save: 'Save', project: 'the project', pieces: 'Open pieces', failed: 'failed', paused: 'waits for its plan to reset at',
   decided: 'Decided for you', decidedHint: 'To change one, write it under “Change or add something”.', last: 'A last full round of checks is due', more: 'Change or add something', moreHint: 'What should be different?', archive: 'Put away', recent: 'What happened', used: 'tokens used',
   all: 'Do every goal, one after the other',
+  reached: 'The agents stopped where you wanted', line: 'Stop at: ', lineNone: 'no line of yours', comma: ', ', fiveHour: '5-hour limit', week: 'weekly limit', minutes: 'minutes', usedNow: 'plan used:',
+  fiveHourLine: 'Used of the 5-hour limit (%)', weekLine: 'Used of the weekly limit (%)', minutesLine: 'Minutes at most',
+  lineHint: 'Agents stop at the first one reached, also in the middle of work, and keep unfinished files. Planning counts too. Without a line, working agents leave the last 10% of your plan to you.',
   always: 'For every project', alwaysHint: 'What you want of every agent, everywhere. Such as: use pnpm, write texts in German, keep pages under 100 KB.',
   events: { 'attempt.accepted': 'done', 'attempt.rejected': 'did not pass', 'attempt.expired': 'agent went silent', 'gap.forked': 'now tried in several ways at once', 'human.asked': 'asked you', 'human.answered': 'you answered', 'goal.paused': 'waits for its plan to reset', 'goal.extended': 'the goal was continued', 'gap.reopened': 'open again' } as Record<string, string>,
   state: { human: 'needs you', working: 'working', ready: 'ready', waiting: 'waiting' },
@@ -25,6 +28,9 @@ const ZH: typeof EN = {
   tell: '告诉所有智能体一件事', save: '保存', project: '整个项目', pieces: '未完成的部分', failed: '次未通过', paused: '等额度恢复，直到',
   decided: '替你做的决定', decidedHint: '不合适的话，在“修改或补充”里写下来。', last: '还差最后一轮全量检查', more: '修改或补充', moreHint: '想改成什么样，或者再加什么？', archive: '收起', recent: '最近动态', used: 'tokens 已用',
   all: '依次做完所有目标',
+  reached: '智能体按你的设定停下了', line: '停止条件：', lineNone: '未设置', comma: '，', fiveHour: '5 小时额度', week: '每周额度', minutes: '分钟', usedNow: '已用',
+  fiveHourLine: '5 小时额度用到（%）', weekLine: '每周额度用到（%）', minutesLine: '最多运行（分钟）',
+  lineHint: '先到哪一条就停在哪一条，做到一半也停，没做完的文件会保留。规划也算在内。不设的话，干活的智能体会给你留下最后 10% 的额度。',
   always: '所有项目通用的要求', alwaysHint: '每个智能体在每个项目里都要遵守的事。比如：用 pnpm，文案用中文，网页不超过 100 KB。',
   events: { 'attempt.accepted': '完成', 'attempt.rejected': '未通过检查', 'attempt.expired': '智能体失去联系', 'gap.forked': '改为多个智能体同时尝试', 'human.asked': '向你提问', 'human.answered': '你已回答', 'goal.paused': '等额度恢复', 'goal.extended': '目标有了新内容', 'gap.reopened': '需要重新做' },
   state: { human: '等你决定', working: '进行中', ready: '可以开始', waiting: '等待前置' },
@@ -41,9 +47,16 @@ const SAID: [RegExp, string][] = [
   [/^Can't read "(.*)"\. Use something like .*/, '看不懂“$1”。请写成 claude:2,codex+low 这样的格式。'],
   [/^Say which agents to use first$/, '请先填写要用哪些智能体。'],
   [/"([^"]+)" can't be started\. Install it and sign in, or check that it is on your PATH\./, '无法启动 $1。请先安装并登录，或检查它是否在 PATH 里。'],
+  [/^Stopped at your line: (\d+)% of the 5-hour limit of the (\S+) plan is used, and you allowed (\d+)%\./, '$2 的 5 小时额度已用 $1%，到了你设的 $3%。'],
+  [/^Stopped at your line: (\d+)% of the weekly limit of the (\S+) plan is used, and you allowed (\d+)%\./, '$2 的每周额度已用 $1%，到了你设的 $3%。'],
+  [/^Stopped: your (\S+) minutes are over\./, '你设的 $1 分钟到了。'],
+  [/^Stopped: (\S+) did not say how much of the plan is used, so your line \(.*\) could not be kept\./, '$1 没有报告额度用了多少，没法守住你设的停止线，所以停下了。'],
+  [/^(\S+) doesn't say how much of its plan is used, so agents could not stop at .*\. Nothing was started\./, '$1 不报告额度用量，没法按额度停止，所以没有启动。可以只设分钟数，或者换成 claude、codex。'],
+  [/^"(.*)" is not a whole number from 1 to (\d+)$/, '“$1”要改成 1 到 $2 之间的整数。'],
+  [/ No goal was added\.$/, '目标还没有添加。'],
   [/(\S+) is not signed in\. Open it once, sign in, and start the agents again\. It said: /, '$1 还没有登录。请打开它登录一次，再重新启动智能体。原文：'],
 ]
 export function say(text: string) {
-  if (words() === ZH) for (const [en, zh] of SAID) if (en.test(text)) return text.replace(en, zh)
+  if (words() === ZH) for (const [en, zh] of SAID) text = text.replace(en, zh)
   return text
 }

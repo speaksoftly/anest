@@ -63,7 +63,7 @@ Agents started by `anest run` run commands without asking you each time: Claude 
 Codex in its workspace sandbox with automatic review. Claude Code runs without your connected services, such as mail and chat. Checks in a plan run with your permissions. A worktree separates their files, but it is not a sandbox. Only run goals you trust.
 
 Agents leave the last 10% of your Claude or Codex plan to you. Change it with `anest keep codex 30`. They then wait for the plan to reset, or hand over to another vendor.
-To end a run at a line instead, add `--stop-at 50` (percent of any limit of the plan, also in the middle of work), `--stop-at 5h=50,week=65` or `--minutes 60`.
+To end a run at a line instead, add `--stop-at 50` (percent of any limit of the plan, also in the middle of work), `--stop-at "5h=50,week=65"` or `--minutes 60`. `anest plan` takes them too, and the Orca panel has them under "Stop at".
 
 To work on one map from two computers, run `anest host git`. The shared memory and unfinished work pass through that
 repository, so it must be private. For a public project, make a separate private one: `anest host git <address>`.

@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { standing } from './always.ts'
 import { MapError } from './map.ts'
-import { CLI, type Executor, type Turn } from './runner.ts'
+import { ALL_USED, CLI, UsageLimitError, watchPlans, type Executor, type RunOptions, type Turn } from './runner.ts'
 import { readText } from './process.ts'
 import type { Workspace } from './workspace.ts'
 
@@ -29,11 +29,19 @@ export function weakChecks(plan: any, exists: (path: string) => boolean): string
   })
 }
 
-/** dir is the checkout the owner is looking at. goal is one to continue. */
-export async function planGoal(ws: Workspace, planner: Executor, text: string, o: { dir: string; goal?: string; stop?: AbortSignal; log?: (l: string) => void }): Promise<{ id: string; said: string; tokens: number; unsaved: boolean; reopened: number }> {
+/** dir is the checkout the owner is looking at. goal is one to continue. halted says that the owner's line was reached, though the plan was already there. */
+export async function planGoal(ws: Workspace, planner: Executor, text: string, o: { dir: string; goal?: string } & Pick<RunOptions, 'stop' | 'stopAt' | 'planWaitMs' | 'onUse' | 'log'>): Promise<{ id: string; said: string; tokens: number; unsaved: boolean; reopened: number; halted?: string }> {
   if (!text.trim()) throw new MapError('empty', 'Describe the goal first')
   for (const word of ws.map.blockedVendors()) if (planner.route.toLowerCase().includes(word)) throw new MapError('blocked', `${planner.name} uses "${word}", which you blocked. Nothing was started.`)
   if (o.goal) ws.map.goal(o.goal)
+  let halted = ''
+  const halt = new AbortController(), stop = AbortSignal.any([halt.signal, ...(o.stop ? [o.stop] : [])])
+  const plans = watchPlans([planner], { ...o, log: l => o.log?.(l), end: why => { if (!stop.aborted) { halted = why; halt.abort() } } })
+  const ask = async (prompt: string, session?: string) => {
+    const watch = plans.watch(planner.name)
+    try { const r = await planner.run(prompt, o.dir, session, stop, watch.heard); watch.done(r.plan); return r }
+    catch (e) { if (o.stopAt !== undefined && e instanceof UsageLimitError) watch.done(ALL_USED); else watch.off(); throw e }
+  }
   const name = `.anest/plan-${randomBytes(4).toString('hex')}.json`, file = join(o.dir, name)
   mkdirSync(join(o.dir, '.anest'), { recursive: true })
   const task = PLAN(text.trim(), name, o.goal ? CONTINUES(ws, o.goal) : '')
@@ -41,8 +49,8 @@ export async function planGoal(ws: Workspace, planner: Executor, text: string, o
   try {
     for (let round = 1; ; round++) {
       let r: Turn | null = null
-      if (session) try { r = await planner.run(news, o.dir, session, o.stop) } catch (e) { if (o.stop?.aborted) throw e /* Otherwise start over with the whole task. */ }
-      r ??= await planner.run(news ? `${task}\n\n${news}` : task, o.dir, undefined, o.stop)
+      if (session) try { r = await ask(news, session) } catch (e) { if (stop.aborted) throw e /* Otherwise start over with the whole task. */ }
+      r ??= await ask(news ? `${task}\n\n${news}` : task)
       if (o.stop?.aborted) throw new MapError('stopped', 'Stopped. No goal was added.')
       session = r.session; tokens += r.tokens
       try {
@@ -57,15 +65,15 @@ export async function planGoal(ws: Workspace, planner: Executor, text: string, o
         o.log?.('Trying every check of the plan')
         const { id, unsaved, reopened } = await ws.plan({ ...plan, goal: o.goal }, { from: o.dir })
         ws.map.addTokens(id, tokens)
-        return { id, said: r.text, tokens, unsaved, reopened }
+        return { id, said: r.text, tokens, unsaved, reopened, ...(halted && { halted }) }
       } catch (e) {
         // What the agent can't correct is for the owner.
-        if (!(e instanceof MapError) || round === ROUNDS || ['no_commit', 'not_found', 'moved'].includes(e.code)) throw e
+        if (halted || !(e instanceof MapError) || round === ROUNDS || ['no_commit', 'not_found', 'moved'].includes(e.code)) throw e
         o.log?.(`The plan is not good enough yet: ${e.message.split('\n')[0]}`)
         news = `The plan was not added:\n${e.message}\n\nCorrect ${name}. It is tried again when you stop.`
       }
     }
-  } finally { rmSync(file, { force: true }) }
+  } catch (e) { throw halted ? new MapError('line', `${halted} No goal was added.`) : e } finally { rmSync(file, { force: true }); plans.sum() }
 }
 
 const CONTINUES = (ws: Workspace, goal: string) => `

@@ -9,7 +9,7 @@ import { Workspace, findRoot } from './workspace.ts'
 import { JoinedWorkspace, invitation, isJoined, join } from './remote.ts'
 import { clearMail, hostGit, hostHttp, isPublic } from './hub.ts'
 import { serve } from './server.ts'
-import { CLI, brief, parseFleet, runFleet, type Executor, type Uses } from './runner.ts'
+import { CLI, brief, parseFleet, runFleet, type Executor, type PlanUse, type Uses } from './runner.ts'
 import { readText } from './process.ts'
 import { trial } from './trial.ts'
 import { serveMcp, showMemory } from './mcp.ts'
@@ -34,7 +34,8 @@ For you:
   anest run <goal> [fleet]          run agents with your own accounts, e.g. claude:2,codex:1 (default claude:2)
                                     with "all" as the goal they do every goal, one after the other
                                     --stop-at 50 ends them when 50% of any limit of your plan is used, --minutes 60 after an hour.
-                                    --stop-at 5h=50,week=65 draws a line for each limit; one that is not named does not count
+                                    --stop-at "5h=50,week=65" draws a line for each limit; one that is not named does not count.
+                                    plan takes both, too, and a fleet it starts shares them
   anest stop <goal>                 stop its running agents; their unfinished files are kept
   anest note <text>                 tell every agent of this project something
   anest always [text]               what you want of every agent in every project; without a text, show it
@@ -84,6 +85,7 @@ async function main() {
   }
   const ws = new Workspace(root)
   const map = ws.map
+  const onUse = (vendor: string, use: PlanUse) => { try { map.planUsed(vendor, use) } catch { /* The map was busy. The next word about it will do. */ } }
   switch (cmd) {
     case 'goal': {
       let plan: any
@@ -94,7 +96,7 @@ async function main() {
       return print(id)
     }
     case 'plan': {
-      const file = take('--file'), goal = take('--goal'), text = file ? readText(file) : need(0, 'what you want')
+      const { stopAt, minutes } = lines(), file = take('--file'), goal = take('--goal'), text = file ? readText(file) : need(0, 'what you want')
       // The panel's way of passing the owner's words on.
       if (file && /^ask-[0-9a-f]{8}\.txt$/.test(basename(file))) rmSync(file, { force: true })
       if (!file) a.shift()
@@ -105,11 +107,17 @@ async function main() {
       const id = randomBytes(4).toString('hex'), beat = () => { try { map.planSeen(id, text) } catch { /* The map was busy. Try again next time. */ } }
       beat()
       const timer = setInterval(beat, 5000)
-      const r = await stoppable(stop => planGoal(ws, planner, text, { dir: checkout(), goal, stop: stop.signal, log: print }))
-        .then(r => { map.planEnded(id); return r }, e => { map.planEnded(id, String(e.message)); throw e instanceof MapError ? e : new MapError('planner', `${planner.name}: ${e.message}`) }).finally(() => clearInterval(timer))
+      const r = await stoppable(stop => planGoal(ws, planner, text, { dir: checkout(), goal, stop: stop.signal, stopAt, onUse, log: print }), minutes)
+        .then(r => { map.planEnded(id); return r }, e => { if (over) e = new MapError('over', `${over} No goal was added.`); map.planEnded(id, String(e.message)); throw e instanceof MapError ? e : new MapError('planner', `${planner.name}: ${e.message}`) }).finally(() => clearInterval(timer))
       print(`${r.said}\n\n${map.goal(r.id).title} (${r.id}): ${map.summary(r.id).total} gaps`)
       if (r.unsaved) print('Agents start from your last commit. Changes you have not committed are not included.')
       if (r.reopened) print(`${r.reopened} finished checks no longer pass, so their gaps are open again.`)
+      if (r.halted) {
+        print(r.halted)
+        // The panel shows it beside the goal, where the owner expects agents at work.
+        if (spec) { const name = randomBytes(2).toString('hex'); map.fleetSeen(name, r.id, spec); map.fleetEnded(name, r.halted) }
+        return
+      }
       if (!spec) return
       cmd = 'run'; a = [r.id, spec]
       return main()
@@ -123,8 +131,8 @@ async function main() {
         const beat = () => { try { if (map.fleetSeen(name, goal, spec)) stop.abort() } catch { /* The map was busy. Try again next time. */ } }
         beat()
         const timer = setInterval(beat, 1000)
-        return runFleet(ws, goal, fleet, { log: print, waitForOwner, name, stop: stop.signal, stopAt })
-          .then(r => { map.fleetEnded(name, r.errors.at(-1)); if (r.halted) stop.abort(); return r }, e => { map.fleetEnded(name, String(e.message)); throw e })
+        return runFleet(ws, goal, fleet, { log: print, waitForOwner, name, stop: stop.signal, stopAt, onUse })
+          .then(r => { map.fleetEnded(name, r.halted || over || r.errors.at(-1)); if (r.halted) stop.abort(); return r }, e => { map.fleetEnded(name, String(e.message)); throw e })
           .finally(() => clearInterval(timer))
       }
       if (need(0, 'goal') === 'all') {
@@ -230,25 +238,33 @@ const take = (flag: string) => {
   return i < 0 ? undefined : a.splice(i, 2)[1]
 }
 /** Where the owner wants a run to end, whatever is left to do. */
+let limits: { stopAt?: number | Uses; minutes?: number } | undefined, ends = 0, over = ''
+/** Read once: when a fleet starts right after its plan, both share the same line and the same minutes. */
 function lines() {
+  if (limits) return limits
   const number = (flag: string, most: number) => {
     const text = take(flag), n = Number(text?.replace('%', ''))
     if (text !== undefined && !(n > 0 && n <= most)) throw new MapError('usage', `${flag} needs a number from 1 to ${most}`)
     return text === undefined ? undefined : n
   }
   // One line for every limit of the plan, or one for each: 5h=50,week=65
+  // PowerShell takes the comma for a list and passes two arguments.
+  const flag = a.indexOf('--stop-at')
+  while (flag >= 0 && /^(5h|week)=/.test(a[flag + 1] ?? '') && /^(5h|week)=/.test(a[flag + 2] ?? '')) a.splice(flag + 1, 2, `${a[flag + 1]},${a[flag + 2]}`)
   const at = a[a.indexOf('--stop-at') + 1], named = a.includes('--stop-at') && at?.includes('=')
   if (named && !/^(5h|week)=[1-9]\d?%?(,(5h|week)=[1-9]\d?%?)?$/.test(at)) throw new MapError('usage', '--stop-at needs a percentage such as 50, or 5h=50,week=65')
   const stopAt = named ? Object.fromEntries(take('--stop-at')!.split(',').map(x => x.split('=')).map(([k, n]) => [k, parseInt(n)])) as Uses : number('--stop-at', 100)
-  return { stopAt, minutes: number('--minutes', 10_000) }
+  limits = { stopAt, minutes: number('--minutes', 10_000) }
+  if (limits.minutes) ends = Date.now() + limits.minutes * 60_000
+  return limits
 }
 
 /** Ctrl+C, closing the terminal and "anest stop" all end the agents properly instead of leaving them behind. */
 async function stoppable<T>(work: (stop: AbortController) => Promise<T>, minutes = 0): Promise<T> {
   const stop = new AbortController()
-  if (minutes) setTimeout(() => { print(`Stopping: your ${minutes} minutes are over.`); stop.abort() }, minutes * 60_000).unref()
+  const timer = minutes ? setTimeout(() => { over = `Stopped: your ${minutes} minutes are over.`; print(over); stop.abort() }, Math.max(0, ends - Date.now())).unref() : undefined
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(s, () => stop.abort())
-  return work(stop)
+  try { return await work(stop) } finally { clearTimeout(timer) }
 }
 
 /** Notes are sent without waiting for the host, so a refusal only shows up at a later command. */

@@ -302,3 +302,23 @@ test('one fleet does every goal, does not wait at a question while others can go
   const stop = new AbortController(); stop.abort()
   assert.equal((await runAll(ws.map, () => { throw new Error('must not start') }, { stop: stop.signal })).done, 3)
 })
+test('planning keeps to the line of the owner, too', async () => {
+  const { ws, root } = setup([{ key: 'z', check: 'true' }])
+  const planner = (o: { early?: number; end?: number }): Executor => ({ name: 'claude', route: '', tellsPlan: true, async run(p, dir, _r, stop, onPlan) {
+    if (o.early) { onPlan!({ used: o.early, each: { '5h': o.early, week: 1 } }); if (stop!.aborted) throw new Error('killed') }
+    writeFileSync(join(dir, /\.anest\/plan-\w+\.json/.exec(p)![0]), JSON.stringify({ title: 'T', gaps: [{ key: 'b', title: 'b', check: 'grep -q x b' }] }))
+    return { text: '', tokens: 0, ...(o.end && { plan: { used: o.end, each: { '5h': o.end, week: 1 } } }) }
+  } })
+  const uses: number[] = [], run = (o: Parameters<typeof planner>[0]) => planGoal(ws, planner(o), 'x', { dir: root, stopAt: { '5h': 50 }, onUse: (_v, u) => uses.push(u.used) })
+  const before = ws.map.goals().length
+  await assert.rejects(run({ early: 51 }), /51% of the 5-hour limit.*No goal was added/)
+  assert.equal(ws.map.goals().length, before)
+  // A plan that is already there costs nothing more, but no agents may start on it.
+  assert.match((await run({ early: 20, end: 52 })).halted!, /52%/); assert.equal(ws.map.goals().length, before + 1)
+  assert.equal((await run({ early: 20, end: 21 })).halted, undefined); assert.deepEqual(uses, [51, 20, 52, 20, 21])
+  await assert.rejects(planGoal(ws, { ...planner({}), tellsPlan: false }, 'x', { dir: root, stopAt: 50 }), /Nothing was started/)
+  // An error of the agent is not hidden behind the line.
+  await assert.rejects(planGoal(ws, { ...planner({}), async run() { throw new Error('not signed in') } }, 'x', { dir: root, stopAt: 50 }), /not signed in/)
+  ws.map.planUsed('claude', { used: 54, each: { '5h': 14, week: 54 } }); ws.map.planUsed('claude', { used: 55, each: { '5h': 15, week: 55 } })
+  assert.deepEqual(ws.map.planUse().map(({ at, ...u }) => u), [{ vendor: 'claude', all: 55, '5h': 15, week: 55 }])
+})
