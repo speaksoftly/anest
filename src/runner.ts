@@ -243,6 +243,9 @@ class Unavailable extends Error {}
 const SIGNED_OUT = /authentication error|not (logged|signed) in|run \/login|invalid api key|401 unauthorized|ProviderAuthError/i
 class MissingAgent extends Unavailable { constructor(command: string) { super(`"${command}" can't be started. Install it and sign in, or check that it is on your PATH.`) } }
 const LIMIT = /usage limit|rate limit|too many requests|429|quota/i
+/** This one lasts for hours, so there is no sense in waiting for it to pass. OpenCode's own text goes on with an advertisement. */
+const FREE = /free usage limit/i
+const limitText = (why: string) => FREE.test(why) ? 'The free models of OpenCode are used up for now. Try again in some hours, or use another agent.' : why
 
 /**
  * Drives OpenCode, which reaches most model vendors with the accounts the owner connected there. The
@@ -263,7 +266,7 @@ export class OpenCodeExecutor implements Executor {
     // At a usage limit OpenCode prints nothing and tries again on its own, for hours if need be. Only its log tells.
     const onLog = (line: string) => {
       const why = / small=true /.test(line) ? '' : /^.*level=ERROR.* error\.error="(.*)"/.exec(line)?.[1] ?? ''
-      if (!wait && LIMIT.test(why)) wait = setTimeout(() => { limit = why; spent.abort() }, this.limitWaitMs)
+      if (!wait && LIMIT.test(why)) wait = setTimeout(() => { limit = why; spent.abort() }, FREE.test(why) ? Math.min(3000, this.limitWaitMs) : this.limitWaitMs)
     }
     const err = await runJson(this.command, ['run', '--format', 'json', '--print-logs', '--log-level', 'ERROR', '--model', this.model, ...(this.effort ? ['--variant', this.effort] : []), ...(resume ? ['--session', resume] : [])], prompt, dir, AbortSignal.any([spent.signal, ...(stop ? [stop] : [])]), m => {
       clearTimeout(wait); wait = undefined
@@ -272,7 +275,7 @@ export class OpenCodeExecutor implements Executor {
       if (m.type === 'step_finish') tokens += (m.part?.tokens?.input ?? 0) + (m.part?.tokens?.output ?? 0) + (m.part?.tokens?.reasoning ?? 0)
       if (m.type === 'error') failure = String(m.error?.data?.message ?? m.error?.message ?? m.error?.name ?? 'OpenCode failed')
     }, onLog).finally(() => clearTimeout(wait))
-    if (limit || LIMIT.test(failure)) throw new UsageLimitError(limit || failure, { session, tokens })
+    if (limit || LIMIT.test(failure)) throw new UsageLimitError(limitText(limit || failure), { session, tokens })
     if (failure || !session) throw new Error(failure || err || 'OpenCode returned no result')
     return { text, tokens, session }
   }

@@ -3,7 +3,7 @@ import { env } from 'orca'
 
 const EN = {
   newGoal: 'New goal', goalHint: 'What should exist when it is done?', plan: 'Plan it', planFailed: 'Planning did not work out', planGo: 'Plan and start', planned: 'An agent is planning it in a new terminal. The goal appears here when it is ready.', planGoes: 'An agent is planning it in a new terminal. The fleet starts by itself when the plan is ready.',
-  noGoals: 'No goals yet', noGoalsHint: 'Write what you want. An agent splits it into pieces with tests, and you press Start.',
+  noGoals: 'No goals yet', noGoalsHint: 'Write what you want. An agent plans it with tests, in pieces when it is big, and you press Start.',
   agents: 'Agents', agentsHint: 'A name and how many, such as claude:2 or claude:2,codex. They use your own accounts and allowance. The first one also plans.', start: 'Start', stop: 'Stop', stopping: 'Stopping…', gaveUp: 'The agents stopped because of an error', needsYou: 'Needs you', answer: 'Your answer', send: 'Send',
   done: 'done', complete: 'Complete', look: 'Open the result', memory: 'Shared memory', search: 'Search what agents recorded', nothing: 'Nothing recorded',
   tell: 'Tell every agent something', save: 'Save', project: 'the project', pieces: 'Open pieces', failed: 'failed', paused: 'waits for its plan to reset at',
@@ -26,7 +26,7 @@ const EN = {
 }
 const ZH: typeof EN = {
   newGoal: '新目标', goalHint: '做完以后应该是什么样？', plan: '开始规划', planFailed: '规划没有成功', planGo: '规划好就启动', planned: '智能体正在新终端里规划，完成后目标会出现在这里。', planGoes: '智能体正在新终端里规划，完成后会自动启动。',
-  noGoals: '还没有目标', noGoalsHint: '写下你想要的结果。智能体会把它拆成带测试的小块，你按“启动”即可。',
+  noGoals: '还没有目标', noGoalsHint: '写下你想要的结果。智能体会写好计划和测试，活大时拆成几块，你按“启动”即可。',
   agents: '智能体', agentsHint: '写名称和数量，比如 claude:2 是两个 Claude，也可以写 claude:2,codex。使用你自己的账号和额度，第一个也负责规划。', start: '启动', stop: '停止', stopping: '正在停止…', gaveUp: '智能体因为出错停下了', needsYou: '等你决定', answer: '你的回答', send: '发送',
   done: '已完成', complete: '全部完成', look: '打开成果', memory: '共享记忆', search: '搜索智能体的记录', nothing: '没有记录',
   tell: '告诉所有智能体一件事', save: '保存', project: '整个项目', pieces: '未完成的部分', failed: '次未通过', paused: '等额度恢复，直到',
@@ -61,6 +61,7 @@ const SAID: [RegExp, string][] = [
   [/^Stopped: (\S+) did not say how much of the plan is used, so your line \(.*\) could not be kept\./, '$1 没有报告额度用了多少，没法守住你设的停止线，所以停下了。'],
   [/^(\S+) doesn't say how much of its plan is used, so agents could not stop at .*\. Nothing was started\./, '$1 不报告额度用量，没法按额度停止，所以没有启动。可以只设分钟数，或者换成 claude、codex。'],
   [/^"(.*)" is not a whole number from 1 to (\d+)$/, '“$1”要改成 1 到 $2 之间的整数。'],
+  [/The free models of OpenCode are used up for now\. Try again in some hours, or use another agent\./, 'OpenCode 的免费额度暂时用完了。过几个小时再试，或者换一个智能体。'],
   [/ No goal was added\.$/, '目标还没有添加。'],
   [/(\S+) is not signed in\. Open it once, sign in, and start the agents again\. It said: /, '$1 还没有登录。请打开它登录一次，再重新启动智能体。原文：'],
 ]

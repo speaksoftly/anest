@@ -48,7 +48,7 @@ test('an agent works in its own folder, also when the shell of the owner says wh
 test('OpenCode waiting in silence at a usage limit is ended, and a limit it got past is not', async () => {
   const log = (small: boolean) => `process.stderr.write('timestamp=x level=ERROR message="stream error" small=${small} agent=build error.error="AI_APICallError: Free usage limit reached."\\n')`
   const waits = fakeCli(`${log(false)}; setTimeout(() => {}, 60000)`)
-  await assert.rejects(new OpenCodeExecutor('v/m', waits.command, undefined, 50).run('x', waits.dir), (e: any) => e instanceof UsageLimitError && /Free usage limit/.test(e.message))
+  await assert.rejects(new OpenCodeExecutor('v/m', waits.command, undefined, 50).run('x', waits.dir), (e: any) => e instanceof UsageLimitError && /^The free models of OpenCode are used up/.test(e.message))
   const line = JSON.stringify(JSON.stringify({ type: 'text', sessionID: 's', part: { text: 'fine' } }) + '\n')
   for (const small of [false, true]) {
     const goesOn = fakeCli(`${log(small)}; setTimeout(() => process.stdout.write(${line}), 100); setTimeout(() => {}, 1500)`)
