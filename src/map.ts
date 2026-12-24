@@ -29,6 +29,8 @@ export interface Goal {
 export interface NewGap {
   key: string; title: string; spec?: string; check: string; needs?: string[]
   region?: string; priority?: number; parallel?: number; assignee?: string
+  /** Roughly how much work this is, from 1 to 9, next to the other gaps. Big ones and what leads up to them start first. */
+  size?: number
 }
 export interface NewGoal {
   title: string; gaps: NewGap[]; strategy?: Strategy; protect?: string[]; tokenBudget?: number; maxGaps?: number; setup?: string
@@ -131,6 +133,7 @@ CREATE TABLE IF NOT EXISTS wholes(goal_id TEXT PRIMARY KEY, checked TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS outside(gap_id TEXT NOT NULL, tag TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY(gap_id, tag, key));
 CREATE TABLE IF NOT EXISTS mends(gap_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS setups(goal_id TEXT PRIMARY KEY, cmd TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sizes(gap_id TEXT PRIMARY KEY, size INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS timings(goal_id TEXT NOT NULL, cmd TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY(goal_id, cmd));
 CREATE TABLE IF NOT EXISTS touches(goal_id TEXT NOT NULL, path TEXT NOT NULL, gap_id TEXT NOT NULL, PRIMARY KEY(goal_id, path, gap_id));
 CREATE TABLE IF NOT EXISTS debts(goal_id TEXT PRIMARY KEY, checked TEXT NOT NULL, holder TEXT NOT NULL DEFAULT '', until INTEGER NOT NULL DEFAULT 0);
@@ -284,11 +287,12 @@ export class GoalMap {
       if (this.get('SELECT 1 FROM gaps WHERE goal_id=? AND key=?', goalId, g.key))
         throw new MapError('duplicate_gap', `Gap "${g.key}" already exists`)
       const id = this.newId('gap')
-      const priority = g.priority ?? 0
+      const size = Math.min(9, Math.max(1, Math.round(Number(g.size)) || 1)), priority = (g.priority ?? 0) + size - 1
       this.run(`INSERT INTO gaps(id,goal_id,key,title,spec,check_cmd,region,priority,parallel,depth,assignee,rank)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, id, goalId, g.key, g.title, g.spec ?? '', g.check,
         g.region ?? 'main', priority, Math.max(1, g.parallel ?? 1), depth, g.assignee ?? null,
         this.rank(priority))
+      if (size > 1) this.run('INSERT INTO sizes VALUES(?,?)', id, size)
       ids.set(g.key, id)
     }
     // Last first: a plan names what is built on before what builds on it, so each gap is raised once.
@@ -308,14 +312,14 @@ export class GoalMap {
     if (cycle) throw new MapError('cycle', 'These gaps would wait for each other forever')
     this.run('INSERT INTO needs(gap_id,needs_id) VALUES(?,?)', gapId, needsId)
     if (this.gap(needsId).status !== 'done') this.run('UPDATE gaps SET blockers=blockers+1 WHERE id=?', gapId)
-    this.raise(needsId, this.gap(gapId).priority + 1)
+    this.raise(needsId, this.gap(gapId).priority)
   }
-  /** What others wait for comes before them, so that a long chain of work is started first and not last. */
-  private raise(gapId: string, priority: number) {
-    for (const todo = [{ id: gapId, priority }]; todo.length;) {
-      const { id, priority } = todo.pop()!
+  /** What others wait for comes before them, by its own size, so that the longest way to the end is started first and not last. */
+  private raise(gapId: string, above: number) {
+    for (const todo = [{ id: gapId, above }]; todo.length;) {
+      const { id, above } = todo.pop()!, priority = above + (this.get('SELECT size FROM sizes WHERE gap_id=?', id)?.size ?? 1)
       const up = this.run(`UPDATE gaps SET rank=rank+(?-priority)*${LIMITS.msPerPriority}, priority=? WHERE id=? AND priority<? AND status<>'done'`, priority, priority, id, priority)
-      if (Number(up.changes)) for (const n of this.all('SELECT needs_id FROM needs WHERE gap_id=?', id)) todo.push({ id: n.needs_id, priority: priority + 1 })
+      if (Number(up.changes)) for (const n of this.all('SELECT needs_id FROM needs WHERE gap_id=?', id)) todo.push({ id: n.needs_id, above: priority })
     }
   }
 

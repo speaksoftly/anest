@@ -31,6 +31,10 @@ test('what others wait for is taken first, the longest chain before the rest', (
   const order = Array.from({ length: 5 }, () => { const c = map.claim(goal, 'x')!; map.accept(c.attempt.id, '', yes); return c.gap.key })
   assert.equal(order[0], 'base'); assert.ok(order.indexOf('alone') > order.indexOf('side') && order.indexOf('alone') > order.indexOf('mid'))
 })
+test('the longest way to the end by size is started first', () => {
+  const { map, goal } = setup([{ key: 'big', size: 4 }, { key: 'small' }, { key: 'short', needs: [], size: 1 }, { key: 'long', size: 5 }, { key: 'end', needs: ['short', 'long'], size: 3 }])
+  assert.deepEqual(['a', 'b', 'c', 'd'].map(x => map.claim(goal, x)!.gap.key).slice(0, 3), ['long', 'big', 'short'])
+})
 test('an expired claim is freed and its old holder cannot publish', () => {
   const { map, goal, tick } = setup([{ key: 'a' }])
   const old = map.claim(goal, 'x')!

@@ -239,7 +239,7 @@ export const installedAgents = () => ['claude', 'codex', 'opencode'].filter(name
   : (process.env.PATH ?? '').split(':').some(f => { try { accessSync(join(f || '.', name), constants.X_OK); return true } catch { return false } }))
 
 /** Trying again won't help until the owner does something. */
-class Unavailable extends Error {}
+export class Unavailable extends Error {}
 const SIGNED_OUT = /authentication error|not (logged|signed) in|run \/login|invalid api key|401 unauthorized|ProviderAuthError/i
 class MissingAgent extends Unavailable { constructor(command: string) { super(`"${command}" can't be started. Install it and sign in, or check that it is on your PATH.`) } }
 const LIMIT = /usage limit|rate limit|too many requests|429|quota/i
@@ -538,8 +538,10 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
       const waitsForOwner = !!opt.waitForOwner && s.human > 0
       if (outOfBudget && s.done < s.total && !errors.some(e => /token budget/.test(e))) errors.push(`The token budget of ${goal.token_budget} is used up. Raise it with: anest budget ${goalId} <tokens>`)
       if (outOfBudget || (!s.working && !(s.owed && sweepFailed < 3) && !(s.ready && (paused || goal.strategy === 'map')) && !waitsForOwner)) {
-        // With assigned gaps, one agent having nothing says nothing about the others.
+        // With assigned gaps, one agent having nothing says nothing about the others. One of its own may have become
+        // ready since it looked, and nobody else would take it.
         if (goal.strategy === 'map') over.add(name)
+        else if (s.ready) { const mine = await ws.next(goalId, agent, '', name); if (mine) return mine }
         return 'over'
       }
       if (!s.working && !s.owed && waitsForOwner && !told) { told = true; log('Waiting for your answer. Agents go on as soon as you give it.') }

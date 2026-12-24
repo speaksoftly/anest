@@ -1,9 +1,11 @@
 // The same work done three ways with the same model: one agent, a manager with workers, and as many
 // agents around the goal map. Agents see the visible tests. The score comes from hidden tests
 // of the same written behaviour, run on the result afterwards.
-// usage: node bench/compare.ts <agent> [results.jsonl] [runs per combination] [minutes per run] [tasks] [workers]
+// usage: node bench/compare.ts <agent> [results.jsonl] [runs per combination] [minutes per run] [tasks] [workers] [seconds]
 //        <agent> is one agent as in "anest run", or "simulate" to try the experiment without a model
-//        [tasks] is "tasks" (small, the default) or "large", [workers] is 3 unless given
+//        [tasks] is "tasks" (small, the default) "large" or "uneven", [workers] is 3 unless given
+//        [seconds]: this long after the start, agent-2 is cut off in the middle of its work and never comes back.
+//        The manager is asked again who does its work. One agent alone is cut off once and goes on.
 // Finished runs are read back from the results file, so it can be stopped and started again.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -13,8 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Executor } from '../src/runner.ts'
 import type { NewGap } from '../src/map.ts'
 
-const [agent, file = 'compare.jsonl', runs = '2', minutes = '20', set = 'tasks', workers = '3'] = process.argv.slice(2)
-if (!agent || !['tasks', 'large'].includes(set) || !(Number(workers) > 0)) { console.error('usage: node bench/compare.ts <agent> [results.jsonl] [runs] [minutes] [tasks|large] [workers]'); process.exit(2) }
+const [agent, file = 'compare.jsonl', runs = '2', minutes = '20', set = 'tasks', workers = '3', cut = ''] = process.argv.slice(2)
+if (!agent || !['tasks', 'large', 'uneven'].includes(set) || (cut && !(Number(cut) > 0)) || !(Number(workers) > 0)) { console.error('usage: node bench/compare.ts <agent> [results.jsonl] [runs] [minutes] [tasks|large|uneven] [workers] [seconds until one is cut off]'); process.exit(2) }
 const TASKS = fileURLToPath(new URL(`./${set}/`, import.meta.url)), WORKERS = Number(workers)
 // Windows needs a shell for some agents, and Node warns about that on every start.
 process.noDeprecation = true
@@ -27,7 +29,7 @@ process.env.ANEST_HOME = join(app, 'home')
 process.on('exit', () => { try { rmSync(app, { recursive: true, force: true }) } catch {} })
 const load = (f: string) => import(pathToFileURL(join(app, 'src', f)).href)
 const { Workspace } = await load('workspace.ts') as typeof import('../src/workspace.ts')
-const { parseFleet, runFleet, UsageLimitError } = await load('runner.ts') as typeof import('../src/runner.ts')
+const { parseFleet, runFleet, Unavailable, UsageLimitError } = await load('runner.ts') as typeof import('../src/runner.ts')
 
 const ways = ['single', 'hierarchy', 'map'] as const
 type Way = typeof ways[number]
@@ -36,13 +38,16 @@ interface Result {
   agent: string; task: string; way: Way; run: number
   hidden: number; hiddenTotal: number; complete: boolean; seconds: number; tokens: number
   rejected: number; conflicts: number; questions: number; timedOut: boolean; planned: boolean; errors: string[]
+  /** Seconds after which one agent was cut off. */
+  cut?: number
   /** Why this run says nothing about the way of working, when the vendor stood in its way. It is run again. */
   void?: string
 }
 
 /** Stands in for a model: writes the reference answer for whatever files the prompt asks for. */
-const simulated = (task: string): Executor => ({ name: 'simulate', route: '', async run(prompt, dir) {
-  await new Promise(r => setTimeout(r, 50))
+const simulated = (task: string): Executor => ({ name: 'simulate', route: '', async run(prompt, dir, _resume, stop) {
+  await new Promise(r => setTimeout(r, cut ? 600 : 50))
+  if (stop?.aborted) throw new Error('Stopped')
   if (prompt.includes('You are the manager')) return { text: '{"agent-1":["cli"]}', tokens: 1 }
   for (const [f] of prompt.matchAll(/src\/\w+\.js/g)) {
     mkdirSync(join(dir, 'src'), { recursive: true })
@@ -52,12 +57,34 @@ const simulated = (task: string): Executor => ({ name: 'simulate', route: '', as
 } })
 const executor = (task: string) => agent === 'simulate' ? simulated(task) : parseFleet(agent)[0]
 
+const GONE = 'agent-2 is gone'
+/** The same agent, until it is cut off. One that comes back only loses what it was doing. */
+function cutOff(e: Executor, off: AbortSignal, back: boolean): Executor {
+  let told = false
+  return { ...e, name: back ? e.name : `${e.name} (2)`, route: e.route, tellsPlan: e.tellsPlan, async run(prompt, dir, resume, stop, onPlan) {
+    if (off.aborted && (told || !back)) { if (back) return e.run(prompt, dir, resume, stop, onPlan); throw new Unavailable(GONE) }
+    try { return await e.run(prompt, dir, resume, off.aborted ? stop : AbortSignal.any([off, ...(stop ? [stop] : [])]), onPlan) }
+    catch (x) { if (!off.aborted || stop?.aborted) throw x; told = true; throw back ? new Error('The agent was cut off') : new Unavailable(GONE) }
+  } }
+}
+
+const line = (g: Task['gaps'][number]) => `- ${g.key}: ${g.title}. ${g.spec}${g.size ? ` Size: ${g.size} of 9.` : ''}${g.needs ? ` Needs: ${g.needs.join(', ')}.` : ''}`
+const againPrompt = (t: Task, left: Map<string, string>) => `You are the manager of ${WORKERS} developers. The project: ${t.title}
+agent-2 is gone and will not come back. Give each of its tasks to one of the others: ${Array.from({ length: WORKERS }, (_, i) => `agent-${i + 1}`).filter(n => n !== 'agent-2').join(', ')}.
+Do not do the work yourself and do not change any files. Answer with one JSON object and nothing else, such as {"agent-1":["key"],"agent-3":["other"]}.
+
+Its tasks:
+${t.gaps.filter(g => left.get(g.key) === 'agent-2').map(line).join('\n')}
+
+What the others still have to finish:
+${t.gaps.filter(g => left.has(g.key) && left.get(g.key) !== 'agent-2').map(g => `- ${g.key}: ${left.get(g.key)}${g.size ? `, size ${g.size} of 9` : ''}`).join('\n') || '- nothing'}`
+
 const managerPrompt = (t: Task) => `You are the manager of ${WORKERS} developers: ${Array.from({ length: WORKERS }, (_, i) => `agent-${i + 1}`).join(', ')}.
 The project: ${t.title}
 Give every task to exactly one developer. They work at the same time, and a task can only start when the tasks it needs are done.
 Do not do the work yourself and do not change any files. Answer with one JSON object and nothing else, such as {"agent-1":["key"],"agent-2":["other"]}.
 
-${t.gaps.map(g => `- ${g.key}: ${g.title}. ${g.spec}${g.needs ? ` Needs: ${g.needs.join(', ')}.` : ''}`).join('\n')}`
+${t.gaps.map(line).join('\n')}`
 
 /** Who the manager gave each task to. What it leaves out goes round, so a bad plan costs time and not the run. */
 function readPlan(text: string, t: Task) {
@@ -109,16 +136,39 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
       finally { rmSync(desk, { recursive: true, force: true }) }
     }
     const goal = ws.addGoal({ title: t.title, protect: ['tests'], strategy: way === 'hierarchy' ? 'hierarchy' : 'map', gaps })
-    const r = await runFleet(ws, goal, Array.from({ length: way === 'single' ? 1 : WORKERS }, () => executor(task)),
+    const off = new AbortController(), alone = way === 'single'
+    const fleet = Array.from({ length: alone ? 1 : WORKERS }, (_, i) => cut && i === (alone ? 0 : 1) ? cutOff(executor(task), off.signal, alone) : executor(task))
+    /** A manager hears at once that somebody is gone, and says who takes over. */
+    const again = async () => {
+      const open = new Map(ws.map.gaps(goal).filter(g => g.status !== 'done').map(g => [g.key, g.assignee ?? '']))
+      if (way !== 'hierarchy' || ![...open.values()].includes('agent-2')) return
+      const desk = mkdtempSync(join(tmpdir(), 'anest-manager-'))
+      let text = ''
+      try { const r = await e.run(againPrompt(t, open), desk, undefined, stop.signal); tokens += r.tokens; text = r.text }
+      catch (x: any) { if (x instanceof UsageLimitError) limited(x.message); errors.push(`manager: ${x.message}`) }
+      finally { rmSync(desk, { recursive: true, force: true }) }
+      const plan = readPlan(text, t).gaps, others = Array.from({ length: WORKERS }, (_, i) => `agent-${i + 1}`).filter(n => n !== 'agent-2')
+      for (const [i, key] of [...open].filter(([, who]) => who === 'agent-2').map(([k]) => k).entries()) {
+        const who = plan.find(g => g.key === key)!.assignee
+        ws.map.assign(goal, key, who === 'agent-2' ? others[i % others.length] : who)
+      }
+    }
+    let replanned: Promise<void> | undefined
+    const cutter = cut ? setTimeout(() => { console.log(`    ${alone ? 'the agent is cut off' : GONE}`); off.abort(); replanned = again() }, start + Number(cut) * 1000 - Date.now()) : undefined
+    const go = () => runFleet(ws, goal, fleet,
       { stop: stop.signal, log: l => { lines.push(l); if (/reached its usage limit|the rest is left for you/.test(l)) limited(l); console.log(`    ${l}`) } })
+    let r = await go()
+    // The others may have run out of work while the manager was thinking.
+    if (replanned) { await replanned; if (!stop.signal.aborted && ws.map.summary(goal).ready) r = await go() }
+    clearTimeout(cutter)
     const seconds = Math.round((Date.now() - start) / 1000), s = ws.map.summary(goal)
-    const complete = s.done === s.total, all = [...errors, ...r.errors]
+    const complete = s.done === s.total, all = [...errors, ...r.errors].filter(x => !x.includes(GONE) && !/was cut off/.test(x))
     let points = score(root, ws.resultBranch(goal), task)
     // One agent has a single big piece that is only merged when all of it works. What it had counts too.
     const last = way === 'single' && !complete && ws.map.attempts(ws.map.gaps(goal)[0].id).at(-1)
     if (last) { const p = score(root, ws.branch(last.id), task); if (p.hidden > points.hidden) points = p }
     const broken = limit || (!complete && !stop.signal.aborted && !s.human && all.length ? `agents could not run: ${all.at(-1)}` : '')
-    return { agent, task, way, run, ...points, complete, seconds, ...(broken ? { void: broken } : {}),
+    return { agent, task, way, run, ...points, complete, seconds, ...(cut ? { cut: Number(cut) } : {}), ...(broken ? { void: broken } : {}),
       tokens: tokens + ws.map.goal(goal).tokens_used, rejected: lines.filter(l => / failed$/.test(l)).length,
       conflicts: lines.filter(l => / conflict$/.test(l)).length, questions: s.human, timedOut: stop.signal.aborted && !limit, planned, errors: all }
   } finally {

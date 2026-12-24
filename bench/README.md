@@ -1,6 +1,6 @@
 # Comparing ways of working
 
-`node bench/compare.ts <agent> [results.jsonl] [runs] [minutes]` gives the same work to one agent, to a manager with
+`node bench/compare.ts <agent> [results.jsonl] [runs] [minutes] [tasks] [workers] [seconds]` gives the same work to one agent, to a manager with
 three workers, and to three agents around the goal map. `simulate` tries the experiment without a model.
 
 Fixed before the first real run:
@@ -78,3 +78,31 @@ experiment they took pieces in the order they were listed. Whether that helps ha
 
 The pieces were alike in size and nobody failed or was cut off, so claiming, trying again and taking over never
 mattered. The next experiment has to include them.
+
+## Third experiment: uneven work, and an agent that disappears
+
+```
+node bench/compare.ts claude@sonnet uneven.jsonl 3 30 uneven 5
+node bench/compare.ts claude@sonnet uneven-cut.jsonl 3 30 uneven 5 45
+```
+
+Why the map was slower the second time: in all three of its runs the longest piece, which the final command needs, was
+taken up only after 35 to 40 seconds, because it stood late in the list. The managers gave it out first. Since then a
+plan says roughly how big each piece is, and agents take the longest way to the end first. This experiment comes after
+that change, so it has a **new task** that the change was not made for.
+
+Fixed before its first run:
+
+- One task, `uneven/sheet`: a spreadsheet in ten pieces, from a few lines to a large one, with a chain of three. The
+  pieces and their sizes are given, and the manager sees the sizes too. The sizes are an estimate from the
+  descriptions, made before any model did the work. 53 hidden tests.
+- One agent, a manager with five workers, and five agents around the goal map, `claude@sonnet` for everything. Three
+  runs each without trouble, and three in which one agent is cut off after 45 seconds: 18 runs, 30 minutes at most.
+- With several agents, agent-2 is gone for good. The manager hears it at once and is asked who takes over, which is
+  kinder than real life. On the map nobody is asked. One agent alone is cut off once and starts again with its
+  unfinished files. What an agent used before it was cut off is not known, so those tokens are missing in all three.
+- The map wins if its average time over all six runs is lower than that of both others, with hidden tests at least as
+  good, within 5 points. Both halves are also published separately. If it does not win, Anest says nowhere that the map
+  is a better way to share out work than a manager.
+
+No run of the third experiment has counted yet.

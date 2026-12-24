@@ -1,0 +1,87 @@
+{
+  "title": "A spreadsheet that runs in the terminal",
+  "gaps": [
+    {
+      "key": "history",
+      "title": "Undo and redo",
+      "spec": "src/history.js exports class History with new History(limit = 100), run(change), undo(), redo() and the getters canUndo and canRedo. A change is {redo(), undo()}. run calls redo and remembers the change; what was undone before is forgotten. undo and redo do one step and return true, or false when there is nothing. Only the last limit changes can be undone. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/history.test.js",
+      "size": 1
+    },
+    {
+      "key": "markdown",
+      "title": "Write a Markdown table",
+      "spec": "src/markdown.js exports toMarkdown(rows) for rows of text; the first row is the header. It returns lines joined with LF, without a line break at the end: \"| a | b |\", then \"| --- | --- |\", then the other rows. Shorter rows are filled up with empty cells to the longest row, giving \"|  |\" for an empty cell. In cells \\ becomes \\\\, | becomes \\|, and a line break (LF or CRLF) becomes <br>. A column below the header whose cells, empty ones aside, all look like -12 or 3.5, with at least one, gets ---: instead of ---. No rows, or only rows without cells, give ''. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/markdown.test.js",
+      "size": 1
+    },
+    {
+      "key": "refs",
+      "title": "Cell references",
+      "spec": "src/refs.js exports parseRef(text), formatRef({col, row}) and expandRange(text). parseRef('B3') gives {col: 1, row: 2}, both from 0. Letters may be in any case, one to three of them, $ signs as in $B$3 are allowed and ignored, rows start at 1 without leading zeros. After Z comes AA. formatRef is the way back, in capitals without $. expandRange('A1:B2') gives ['A1', 'B1', 'A2', 'B2'], row by row, also when the corners are named in another order. Anything else throws Error('Bad reference \"<the text given to parseRef or expandRange>\"'); for a range with a wrong corner the text may be that corner. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/refs.test.js",
+      "size": 1
+    },
+    {
+      "key": "order",
+      "title": "Order of calculation",
+      "spec": "src/order.js exports order(graph). graph is a Map from a name to an array of the names it needs. It returns {order, stuck}: order has every name after all it needs, in any order that fits; stuck has the names that are in a circle or need, directly or not, a name in a circle, in the order of the Map. A name that needs itself is a circle. Needed names that are not in the Map are ignored, and a name may be listed twice in the needs. It must handle a chain and a fan of 200,000 names in about a second. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/order.test.js",
+      "size": 2
+    },
+    {
+      "key": "csv",
+      "title": "Read and write CSV",
+      "spec": "src/csv.js exports read(text), rows of text, and write(rows). read finds the separator itself: whichever of comma, semicolon and tab is most frequent in the first line outside quotes; on a tie the earlier one in this list. Lines end with LF or CRLF. A line break at the very end adds no row, an empty line elsewhere is a row with one empty field, empty text gives []. A field that starts with a double quote runs to the closing quote and may contain separators, line breaks (kept as they are) and \"\" for one quote. Quotes later in a field are ordinary characters. A byte order mark at the start is dropped. write uses commas, ends every row with LF, and quotes a field only when it contains a comma, a quote, CR or LF. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/csv.test.js",
+      "size": 2
+    },
+    {
+      "key": "numfmt",
+      "title": "Number formats",
+      "spec": "src/numfmt.js exports format(value, pattern = 'General'), text for a cell. Values are numbers, text, booleans, null for an empty cell, and errors, which are objects {error: '#DIV/0!'}. null gives '', booleans TRUE and FALSE, text itself and errors their error text, whatever the pattern. General gives String(Number(value.toPrecision(12))). Other patterns contain one number part made of 0 # , and a dot, such as 0.00 or #,##0.##; everything around it is written as it stands, and text in double quotes is written without the quotes and without special meaning. 0 is a digit that is always shown, # one that is shown when needed: 0.0# shows one or two decimals, 00 shows 5 as 05, #.## shows 0.5 as .5 and 0 as nothing. The dot is only written when a decimal follows. A comma in the whole part groups by thousands. A % outside quotes multiplies by 100 and is written where it stands. Rounding is half away from zero on the decimal digits as JavaScript writes the number: 1.005 with 0.00 is 1.01. For percents too: 0.285 with 0% is 29%, 1.005 with 0.0% is 100.5%. Up to three sections are separated by ; outside quotes: for positive numbers, negative numbers and zero. The section is chosen before rounding. The negative section gets the number without its minus. Without a section for negatives, a minus is written in front of everything, unless only zeros are left after rounding: -0.001 with 0.00 is 0.00. Without a section for zero, the first is used. A section without a number part writes just its text. Numbers with an exponent such as 1e21 or 1e-7 are written out in digits. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/numfmt.test.js",
+      "size": 5
+    },
+    {
+      "key": "formula",
+      "title": "Read formulas",
+      "spec": "src/formula.js exports parse(text), the text without the leading =, and references(node). Nodes: {type:'number', value}, {type:'text', value}, {type:'bool', value}, {type:'ref', ref}, {type:'range', from, to}, {type:'call', name, args}, {type:'unary', op, arg}, {type:'percent', arg}, {type:'binary', op, left, right}. No other properties. Numbers such as 12, 1.5, .5 and 2e3. Text in double quotes with \"\" for a quote. TRUE and FALSE in any case. References such as a1 or $B$2 are kept in capitals without $: 'B2'; one to three letters and a row from 1. A range is two references with a colon. Function names start with a letter, may contain digits, dots and _, and are kept in capitals; arguments are separated by commas and there may be none. A name before ( is always a function, also LOG10(. Spaces are ignored between parts. From loosest to tightest: comparisons = <> < <= > >=, then &, then + -, then * /, then ^, then + and - in front, then % behind. All binary operators group from the left, ^ too, and a sign binds tighter than ^, so -2^2 is (-2)^2 and 2^-1 is allowed. Parentheses leave no node. Anything else, also empty text or something left over, throws an Error. references returns the references and ranges in the formula as text, 'A1' or 'A1:B2', each once, in the order they are written. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/formula.test.js",
+      "size": 5
+    },
+    {
+      "key": "functions",
+      "title": "Spreadsheet functions",
+      "spec": "src/functions.js exports call(name, args), toNumber(value), toText(value). Values are numbers, text, booleans, null for an empty cell, and errors, which are objects {error: '#DIV/0!'}. An argument is a value, or an array of values for a range. Functions return a value and never throw. toNumber: true is 1, false 0, null 0, text that is a number (spaces around it, a sign, decimals and an exponent are allowed) that number, other text {error:'#VALUE!'}. toText: numbers with String, TRUE, FALSE, null as ''. call with an unknown name gives {error:'#NAME?'}. Otherwise the first error among all arguments, ranges included, is the result. A wrong number of arguments gives {error:'#VALUE!'}; so does a range where one value is expected. Single values are converted with toNumber or toText, whose errors are the result. SUM, AVERAGE, MIN, MAX (one or more arguments): of a range only its numbers count, single values are converted. Without any number SUM, MIN and MAX are 0 and AVERAGE is {error:'#DIV/0!'}. COUNT counts numbers and COUNTA everything but null, without converting. ROUND(x, digits = 0) rounds half away from zero on the decimal digits as JavaScript writes the number (1.005 to 2 digits is 1.01), also with negative digits. ABS(x). MOD(a, b) has the sign of b; b = 0 gives {error:'#DIV/0!'}. LEN, UPPER, LOWER (text). TRIM removes spaces at both ends and leaves one between words. LEFT and RIGHT(text, n = 1), MID(text, start from 1, n); a negative n or a start below 1 gives {error:'#VALUE!'}. CONCAT joins everything, ranges included. AND and OR (one or more): numbers count as true unless 0; in ranges only numbers and booleans count; null is ignored; single text, or nothing left to look at, gives {error:'#VALUE!'}. NOT(x): one number, boolean or null, text gives {error:'#VALUE!'}. COUNTIF(range, criterion) and SUMIF(range, criterion, sums = range), where sums is matched by position and only its numbers are added. A criterion is a value or text such as \">5\", \"<=3\", \"<>x\", \"=x\". What follows the sign is a number when it reads as one: then only cells that are numbers fit =, <, <=, > and >=. Otherwise it is text, compared ignoring case with cells that are text. <> fits every cell that = does not. Without a sign it means =. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/functions.test.js",
+      "size": 6
+    },
+    {
+      "key": "sheet",
+      "title": "The sheet itself",
+      "spec": "src/sheet.js exports class Sheet, built on refs, formula, functions and order. Values are numbers, text, booleans, null for an empty cell, and errors, which are objects {error: '#DIV/0!'}. set(ref, input) and setAll([[ref, input], ...]) put inputs into cells and calculate; get(ref) is the value, null when empty; input(ref) the input as given, '' when empty; refs() the names of all filled cells, row by row. References may be in any case and with $. A wrong one throws the error of parseRef. Input: '' empties the cell. =... is a formula, a lone = is text. Text after a leading ' is always text, without the '. TRUE and FALSE in any case are booleans. What toNumber reads as a number is a number, but only spaces are text. Anything else is text. Later entries for the same cell win. set and setAll return the names of all cells whose value is different from before, in any order, whether they were set or depend on one that was. Two equal errors are not different. A formula that can't be read is {error:'#ERROR!'}. Cells in a circle, or that need one that is, directly or not, are {error:'#CYCLE!'}; every reference in a formula counts, also in a part of an IF that isn't used. Breaking the circle repairs them. A formula whose result is an empty cell gives 0. Operators: + - * / ^, signs and % convert with toNumber, & with toText. Dividing by 0 is {error:'#DIV/0!'}, a result that is not a finite number {error:'#NUM!'}. An error on the left, then one on the right, is the result. Comparisons: numbers by size, text ignoring case, false before true; of different kinds, numbers come before text and text before booleans; an empty cell counts as 0, '' or false, whichever fits the other side. A range where one value is needed is {error:'#VALUE!'}. IF(test, yes, no = false) converts the test with toNumber and gives only the chosen part, so errors in the other don't matter; IFERROR(value, other) gives other when value is an error. With another number of arguments both are {error:'#VALUE!'}. All other functions go to call. Changing one cell in a sheet with a chain of 5,000 formulas must take well under a second and not overflow the stack. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/sheet.test.js",
+      "size": 8,
+      "needs": [
+        "refs",
+        "formula",
+        "functions",
+        "order"
+      ]
+    },
+    {
+      "key": "cli",
+      "title": "The calcsheet command",
+      "spec": "src/calcsheet.js: node src/calcsheet.js <file.csv> [--set <cell>=<input>]... [--format <range>=<pattern>]... [--markdown], built on the other modules in src/. It reads the CSV with every field as the input of a cell, the first at A1, then applies --set in order, calculates, and prints the values as CSV, from A1 to the last row and column with a filled cell. Every value is written with format() and the pattern of its cell; <range> is a range or one cell, and the last --format for a cell wins. <input> and <pattern> are everything after the first =, so --set B1==A1*2 sets a formula. --markdown prints a Markdown table followed by a line break instead. An empty sheet prints nothing. Without a file, with an unknown option, or an option whose value is missing or has no = it prints to stderr: Usage: calcsheet <file.csv> [--set <cell>=<input>]... [--format <range>=<pattern>]... [--markdown] and exits with 2. Any other failure prints \"Error: <message>\" to stderr and exits with 1; for a file that can't be read the message is: Can't read <file as given> ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/cli.test.js",
+      "size": 3,
+      "needs": [
+        "sheet",
+        "csv",
+        "numfmt",
+        "markdown"
+      ]
+    }
+  ]
+}
