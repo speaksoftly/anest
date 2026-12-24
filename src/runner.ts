@@ -232,9 +232,10 @@ async function runJson(command: string, args: string[], input: string, cwd: stri
 function runText(command: string, args: string[], input: string, cwd: string, stop?: AbortSignal, onLine?: (line: string) => void, onLog?: (line: string) => void): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((ok, bad) => {
     // An npm install on Windows is a .cmd file, which only starts through a shell.
-    if (args.some(a => /["%!^&|<>\r\n]/.test(a))) return bad(new Error('Unexpected character in an argument'))
-    const child = spawn(command, process.platform === 'win32' ? args.map(a => /^[\w.=-]+$/.test(a) ? a : `"${a}"`) : args,
-      { cwd, env: agentEnv(cwd), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32', shell: process.platform === 'win32' })
+    if (args.some(a => /["%!^&|<>\r\n]/.test(a)) || /["\r\n]/.test(command)) return bad(new Error('Unexpected character in an argument'))
+    const windows = process.platform === 'win32', quoted = (a: string) => !windows || /^[\w.=-]+$/.test(a) ? a : `"${a}"`
+    const child = spawn(quoted(command), args.map(quoted),
+      { cwd, env: agentEnv(cwd), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: !windows, shell: windows })
     const end = () => killTree(child.pid!)
     if (stop?.aborted) end()
     stop?.addEventListener('abort', end, { once: true })
