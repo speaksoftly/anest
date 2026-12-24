@@ -9,6 +9,7 @@ isolation, and only work that passes its check reaches the shared result.
 The map is also a **shared memory** for agents from different vendors: facts, dead ends, decisions and
 handoffs, plus the files of unfinished work. Another model can continue without the conversation.
 
+- [中文说明](README.zh-CN.md)
 - Design (Chinese): [docs/design.md](docs/design.md)
 - Requirements: Node 22.18 or newer, Git. No other dependencies.
 
