@@ -621,12 +621,18 @@ export class GoalMap {
     })
   }
   private settled(goalId: string, key: string, value: string, attemptId: string, insteadOf: string | undefined, write: (text: string) => number) {
-    if (!key.trim() || !value.trim()) throw new MapError('empty', 'Nothing was settled: give a name and a value')
+    // Spaces around a value and Windows line endings depend on how it was handed over, not on what it says.
+    const plain = (text: string) => text.replaceAll('\r\n', '\n').trim()
+    key = plain(key); value = plain(value)
+    if (!key || !value) throw new MapError('empty', 'Nothing was settled: give a name and a value')
+    const old = this.get('SELECT value FROM decisions WHERE goal_id=? AND key=?', goalId, key)?.value as string | undefined
     if (Number(this.run('INSERT OR IGNORE INTO decisions VALUES(?,?,?,?)', goalId, key, value, attemptId).changes)) write(`${key}: ${value}`)
-    else if (insteadOf !== undefined && Number(this.run('UPDATE decisions SET value=?, by_attempt=? WHERE goal_id=? AND key=? AND value=? AND value<>?', value, attemptId, goalId, key, insteadOf, value).changes)) {
-      const id = write(`${key}: ${value} (changed, was: ${insteadOf})`)
+    else if (insteadOf !== undefined && old !== value) {
+      if (plain(insteadOf) !== plain(old!)) throw new MapError('not_changed', `Nothing was changed. "${key}" is not what you gave as its value now. It is:\n${old}`)
+      this.run('UPDATE decisions SET value=?, by_attempt=? WHERE goal_id=? AND key=?', value, attemptId, goalId, key)
+      const id = write(`${key}: ${value} (changed, was: ${old})`)
       this.run(`UPDATE memory SET replaced_by=? WHERE goal_id=? AND kind='decision' AND id<>? AND replaced_by IS NULL AND (text=? OR substr(text,1,?)=?)`,
-        id, goalId, id, `${key}: ${insteadOf}`, `${key}: ${insteadOf} (changed, was: `.length, `${key}: ${insteadOf} (changed, was: `)
+        id, goalId, id, `${key}: ${old}`, `${key}: ${old} (changed, was: `.length, `${key}: ${old} (changed, was: `)
     }
     const d = this.get('SELECT * FROM decisions WHERE goal_id=? AND key=?', goalId, key)
     return { value: d.value as string, mine: d.by_attempt === attemptId }

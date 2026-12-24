@@ -94,6 +94,13 @@ test('a note can come from a file, and one that a shell cut into pieces is refus
   for (const wrong of [['nav', '--fil', 'x'], ['nav', 'two', 'words'], ['nav'], ['--file', '.anest/note.txt'], ['nav', 'both', '--file', '.anest/note.txt']]) assert.throws(() => cli('decide', c.attempt.id, ...wrong), /Nothing was settled/)
   cli('decide', c.attempt.id, 'nav', '--file', '.anest/note.txt'); cli('decide', c.attempt.id, 'color', 'red'); cli('decide', c.attempt.id, 'color', 'blue', '--instead-of', 'red')
   assert.deepEqual(ws.map.decided(goal).map(d => d.text), ['color: blue (changed, was: red)', 'nav: say "hi"\nand more'])
+  // The value it has now may need a file, too, and a refused change says so instead of looking like one.
+  writeFileSync(join(c.dir, '.anest', 'was.txt'), 'say "hi"\r\nand more')
+  cli('decide', c.attempt.id, 'nav', 'top', '--instead-of-file', '.anest/was.txt')
+  assert.throws(() => cli('decide', c.attempt.id, 'nav', 'left', '--instead-of', 'bottom'), /Nothing was changed[^]*top/)
+  for (const wrong of [['nav', 'left', '--instead-of'], ['nav', '--file'], ['nav', '--file', 'missing.txt']])
+    assert.throws(() => cli('decide', c.attempt.id, ...wrong), (e: any) => /Nothing was done/.test(e.stderr) && e.stderr.length < 200)
+  assert.match(ws.map.decided(goal).find(d => d.text.startsWith('nav'))!.text, /^nav: top /)
   // What Windows PowerShell writes: UTF-16, and a local encoding that can't be told from others.
   const note = join(c.dir, '.anest', 'note.txt')
   writeFileSync(note, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('记忆', 'utf16le')])); cli('deadend', c.attempt.id, '--file', note)
