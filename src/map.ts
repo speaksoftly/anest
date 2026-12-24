@@ -134,6 +134,7 @@ CREATE TABLE IF NOT EXISTS touches(goal_id TEXT NOT NULL, path TEXT NOT NULL, ga
 CREATE TABLE IF NOT EXISTS debts(goal_id TEXT PRIMARY KEY, checked TEXT NOT NULL, holder TEXT NOT NULL DEFAULT '', until INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS archived(goal_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY, words TEXT NOT NULL, seen_at INTEGER NOT NULL, ended INTEGER NOT NULL DEFAULT 0, problem TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS plan_use(vendor TEXT PRIMARY KEY, used TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS about(id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS computers(name TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS questions(
@@ -880,6 +881,14 @@ export class GoalMap {
   fleets(goalId: string): Fleet[] {
     return this.all('SELECT name, goal_id, agents, stopping FROM fleets WHERE goal_id=? AND ended_at IS NULL AND seen_at>?',
       goalId, this.now() - LIMITS.fleetSilentMs)
+  }
+
+  /** How much of a vendor's plan is used, in percent, as its agents last said. */
+  planUsed(vendor: string, use: { used: number; each?: { '5h'?: number; week?: number } }) {
+    this.run('INSERT INTO plan_use VALUES(?,?,?) ON CONFLICT DO UPDATE SET used=excluded.used, at=excluded.at', vendor, JSON.stringify({ all: use.used, ...use.each }), this.now())
+  }
+  planUse(): { vendor: string; at: number; all: number; '5h'?: number; week?: number }[] {
+    return this.all('SELECT * FROM plan_use ORDER BY vendor').map((r: any) => ({ vendor: r.vendor, at: r.at, ...JSON.parse(r.used) }))
   }
 
   /** Called when an agent starts to plan and every few seconds after. */

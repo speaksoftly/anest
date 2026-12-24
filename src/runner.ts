@@ -386,11 +386,48 @@ export interface RunOptions {
   stop?: AbortSignal
   /** End every agent as soon as this much of any limit of a plan is used, or of the ones named, in percent, also in the middle of their work. */
   stopAt?: number | Uses
+  /** Hears how much of each vendor's plan is used, whenever an agent says so. */
+  onUse?: (vendor: string, use: PlanUse) => void
   planWaitMs?: number; idleMs?: number; maxErrors?: number; limitWaitMs?: number; log?: (line: string) => void
 }
 
 const MAX_ROUNDS = 10
 const LIMIT_NAMES = { '5h': '5-hour', week: 'weekly' }
+export const ALL_USED: PlanUse = { used: 100, each: { '5h': 100, week: 100 } }
+
+/** Follows how much of each vendor's plan is used, and calls end when the owner's line is reached or can't be kept. */
+export function watchPlans(agents: Executor[], o: Pick<RunOptions, 'stopAt' | 'planWaitMs' | 'onUse'> & { log: (line: string) => void; end: (why: string) => void; fine?: (vendor: string) => void }) {
+  const { stopAt } = o, line = typeof stopAt === 'object' ? Object.entries(stopAt).map(([k, n]) => `${LIMIT_NAMES[k as keyof Uses]} ${n}%`).join(', ') : `${stopAt}%`
+  if (stopAt !== undefined) for (const e of agents)
+    if (!e.tellsPlan) throw new MapError('unknown_use', `${e.name} doesn't say how much of its plan is used, so agents could not stop at ${line}. Nothing was started.`)
+  /** What each vendor's plan was at the start and is now, for the log. */
+  const use = new Map<string, { first: string; now: string }>()
+  const note = (name: string, p: PlanUse) => {
+    o.onUse?.(name, p)
+    const each = Object.entries(p.each ?? {}).map(([k, n]) => `${LIMIT_NAMES[k as keyof Uses]} ${Math.round(n)}%`).join(', ') || `${Math.round(p.used)}%`, u = use.get(name)
+    if (u) u.now = each; else { use.set(name, { first: each, now: each }); o.log(`${name} plan used so far: ${each}`) }
+  }
+  /** One turn of an agent: heard while it works, then done, or off when it failed for another reason. */
+  const watch = (name: string) => {
+    if (stopAt === undefined) return { heard: (p: PlanUse) => note(name, p), done: (p?: PlanUse) => { if (p) note(name, p) }, off: () => {} }
+    // Without a word about the plan for this long, the owner's line can't be kept.
+    const unknown = () => o.end(`Stopped: ${name} did not say how much of the plan is used, so your line (${line}) could not be kept.`)
+    let known = false
+    const timer = setTimeout(unknown, o.planWaitMs ?? 3 * 60_000)
+    const heard = (p: PlanUse) => {
+      note(name, p)
+      const uses = typeof stopAt === 'number' ? [['', p.used, stopAt] as const]
+        : (Object.keys(stopAt) as (keyof Uses)[]).map(k => [LIMIT_NAMES[k], p.each?.[k], stopAt[k]!] as const)
+      for (const [which, used, most] of uses) if (used !== undefined && used >= most) return o.end(`Stopped at your line: ${Math.round(used)}% of the ${which && `${which} limit of the `}${name} plan is used, and you allowed ${most}%.`)
+      if (uses.some(([, used]) => used === undefined)) return
+      known = true; clearTimeout(timer)
+      o.fine?.(name)
+    }
+    return { heard, done: (p?: PlanUse) => { clearTimeout(timer); if (p) heard(p); if (!known) unknown() }, off: () => clearTimeout(timer) }
+  }
+  return { watch, sum: () => { for (const [name, u] of use) o.log(`${name} plan used: ${u.first} at the start, ${u.now} now`) } }
+}
+
 /** An agent out of allowance let go of its gap, because another vendor's agent can go on with it. */
 class HandedOver extends Error {}
 
@@ -400,35 +437,11 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
   const { blocked } = await ws.map.goal(goalId)
   for (const e of fleet) for (const word of blocked)
     if (e.route.toLowerCase().includes(word)) throw new MapError('blocked', `${e.name} uses "${word}", which you blocked. Nothing was started.`)
-  const { stopAt } = opt, line = typeof stopAt === 'object' ? Object.entries(stopAt).map(([k, n]) => `${LIMIT_NAMES[k as keyof Uses]} ${n}%`).join(', ') : `${stopAt}%`, halt = new AbortController(), stop = AbortSignal.any([halt.signal, ...(opt.stop ? [opt.stop] : [])])
-  if (stopAt !== undefined) for (const e of fleet)
-    if (!e.tellsPlan) throw new MapError('unknown_use', `${e.name} doesn't say how much of its plan is used, so agents could not stop at ${line}. Nothing was started.`)
+  const { stopAt } = opt, halt = new AbortController(), stop = AbortSignal.any([halt.signal, ...(opt.stop ? [opt.stop] : [])])
   let halted = ''
   const endAll = (why: string) => { if (halted || stopped()) return; halted = why; errors.push(why); log(why); halt.abort() }
-  /** Without a word about the plan for this long, the owner's line can't be kept. */
-  const watchPlan = (name: string) => {
-    if (stopAt === undefined) return { heard: (p: PlanUse) => noteUse(name, p), done: (p?: PlanUse) => { if (p) noteUse(name, p) } }
-    const unknown = () => endAll(`Stopped: ${name} did not say how much of the plan is used, so your line (${line}) could not be kept.`)
-    let known = false
-    const timer = setTimeout(unknown, opt.planWaitMs ?? 3 * 60_000)
-    const heard = (p: PlanUse) => {
-      noteUse(name, p)
-      const uses = typeof stopAt === 'number' ? [['', p.used, stopAt] as const]
-        : (Object.keys(stopAt) as (keyof Uses)[]).map(k => [LIMIT_NAMES[k], p.each?.[k], stopAt[k]!] as const)
-      for (const [which, used, most] of uses) if (used !== undefined && used >= most) return endAll(`Stopped at your line: ${Math.round(used)}% of the ${which && `${which} limit of the `}${name} plan is used, and you allowed ${most}%.`)
-      if (uses.some(([, used]) => used === undefined)) return
-      known = true; clearTimeout(timer)
-      fine(name)
-    }
-    return { heard, done: (p?: PlanUse) => { clearTimeout(timer); if (p) heard(p); if (!known) unknown() } }
-  }
+  const plans = watchPlans(fleet, { ...opt, log, end: endAll, fine: name => fine(name) })
   const stopped = () => stop.aborted
-  /** What each vendor's plan was at the start and is now, for the log. */
-  const use = new Map<string, { first: string; now: string }>()
-  const noteUse = (name: string, p: PlanUse) => {
-    const each = Object.entries(p.each ?? {}).map(([k, n]) => `${LIMIT_NAMES[k as keyof Uses]} ${Math.round(n)}%`).join(', ') || `${Math.round(p.used)}%`, u = use.get(name)
-    if (u) u.now = each; else { use.set(name, { first: each, now: each }); log(`${name} plan used so far: ${each}`) }
-  }
   // With a line, one agent of each vendor goes first. The others start when it is known that there is room.
   const room = new Map<string, { sure: Promise<void>; say: () => void }>()
   if (stopAt !== undefined) for (const e of fleet) if (!room.has(e.name)) { let say = () => {}; room.set(e.name, { sure: new Promise(ok => { say = ok }), say }) }
@@ -462,14 +475,14 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
         await sleep(Math.min(wait, 60_000))
         continue
       }
-      const watch = watchPlan(executor.name)
+      const watch = plans.watch(executor.name)
       try {
         const r = await executor.run(interrupted && session ? 'You were interrupted by a usage limit. Continue where you stopped.' : prompt, dir, session, stop, watch.heard)
         watch.done(r.plan)
         return r
       } catch (e) {
         // The limit itself is past any line.
-        watch.done(stopAt !== undefined && e instanceof UsageLimitError ? { used: 100, each: { '5h': 100, week: 100 } } : undefined)
+        watch.done(stopAt !== undefined && e instanceof UsageLimitError ? ALL_USED : undefined)
         if (!(e instanceof UsageLimitError) || stopped()) throw e
         await ws.map.addTokens(goalId, e.tokens)
         interrupted = !!e.session
@@ -605,6 +618,6 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
     .finally(() => present.set(executor.name, present.get(executor.name)! - 1))))
   working = false
   await sweeping
-  for (const [name, u] of use) log(`${name} plan used: ${u.first} at the start, ${u.now} now`)
+  plans.sum()
   return { ...(await ws.map.summary(goalId)), errors, ...(halted && { halted }) }
 }
