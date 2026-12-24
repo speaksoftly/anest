@@ -26,7 +26,7 @@ orca plugin install /path/to/anest      # or a folder
 ```
 
 Open the Anest panel in the right sidebar, write what you want, name the agents to use, for example
-`claude:2,codex+low` or `opencode/some-model:2`, and press Plan it. The first of them turns it into pieces with tests.
+`claude:2,codex+low` or `opencode/some-model:2`, and press Plan it. The first of them plans it with tests, in pieces when it is big.
 Every test is tried first, and one that already passes goes back to be corrected. Press Start to let the fleet work. Questions only you
 can answer show up in the panel and as notifications. In a project that uses
 Anest, every agent you start in Orca also gets the shared memory as tools. Other projects are left alone. When a goal is done you can open the result, or write what should change and go on.
