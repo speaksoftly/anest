@@ -188,7 +188,7 @@ export class Mailbox {
     await this.git(['push', '-q', this.remote, ...specs])
   }
   /** Drop local copies of messages. */
-  async forget(names: string[]) { for (const n of names) await this.git(['update-ref', '-d', `${this.here}/${n}`]) }
+  async forget(names: string[]) { await this.git(['update-ref', '--stdin'], Buffer.from(names.map(n => `delete ${this.here}/${n}\n`).join(''))) }
   read(sha: string): Promise<Buffer> { return this.git(['cat-file', 'blob', `${sha}:message`]) }
 }
 
@@ -200,23 +200,27 @@ const UNREAD_MS = 10 * 60_000
 /** Answer requests that arrive in a shared Git repository. Outages are waited out. */
 export function hostGit(ws: Workspace, remote: string, o: { pollMs?: number; unreadMs?: number; log?: (l: string) => void } = {}) {
   const address = `${ws.map.id()}+${remote}`, box = new Mailbox(ws.root, address), desk = new Desk(ws)
-  const busy = new Set<string>(), answered = new Map<string, number>(), turn = new Map<string, Promise<unknown>>()
+  const busy = new Set<string>(), answered = new Map<string, number>(), turn = new Map<string, Promise<void>>()
   let stopped = false, down = false, last = 0
   const answer = async (name: string, sha: string) => {
+    const [, computer, id] = name.split('/')
+    // In the order they were sent, so a fact recorded just before a submission is still in time. The
+    // place in the queue is taken before anything is awaited.
+    const before = turn.get(computer)
+    let next = () => {}
+    turn.set(computer, new Promise<void>(ok => { next = ok }))
     try {
-      const [, computer, id] = name.split('/')
+      await before
       const { head, body } = unframe(await box.read(sha))
-      // In the order they were sent, so a fact recorded just before a submission is still in time.
-      const work = (turn.get(computer) ?? Promise.resolve()).then(() => desk.take(id, computer, String(head.mac ?? ''), body))
-      let slow = false
-      try { slow = SLOW.has(unframe(body).head.method) } catch {}
-      if (!slow) turn.set(computer, work.catch(() => {}))
+      const work = desk.take(id, computer, String(head.mac ?? ''), body)
+      try { if (SLOW.has(unframe(body).head.method)) next() } catch {}
       const reply = await work
+      next()
       // A request that isn't genuine is only removed.
       await box.put(reply ? { [`reply/${computer}/${id}`]: frame({ mac: reply.mac }, reply.body) } : {}, [name])
       answered.set(name, Date.now())
     } catch (e: any) { o.log?.(`Will try again: ${e.message}`) }
-    finally { busy.delete(name) }
+    finally { next(); busy.delete(name) }
   }
   /**
    * Messages are the project's own text, so none stay longer than they are of use. A refusal is kept

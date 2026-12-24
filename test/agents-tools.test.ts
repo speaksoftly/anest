@@ -78,7 +78,7 @@ test('the tool server speaks one JSON message per line', async () => {
   const child = spawn(process.execPath, [fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'mcp'], { cwd: project(), stdio: ['pipe', 'pipe', 'ignore'] })
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   const send = (m: any) => child.stdin.write(typeof m === 'string' ? m : `${JSON.stringify(m)}\n`)
-  const get = async () => JSON.parse((await lines.next()).value)
+  const get = async () => JSON.parse((await lines.next()).value!)
   send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'x', version: '1' } } })
   assert.equal((await get()).result.serverInfo.name, 'anest')
   send({ jsonrpc: '2.0', method: 'notifications/initialized' }); send('nonsense\n')

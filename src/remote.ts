@@ -156,7 +156,8 @@ class Host {
         if (sha) {
           const { head, body } = unframe(await this.box!.read(sha))
           this.sent.read(answer)
-          await this.box!.forget([ask, answer])
+          // Of requests that are still open, only the copy in the repository counts.
+          await this.box!.forget([...waiting.keys()].filter(n => n === answer || n.startsWith('ask/')))
           return { mac: String(head.mac ?? ''), body }
         }
         // The request and its reply can both be out of sight for a moment while they are swapped.

@@ -1,0 +1,127 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { git, setup, fleet } from './project.ts'
+import { fakeCli } from './fake.ts'
+import { ClaudeCodeExecutor, CodexExecutor, UsageLimitError, parseFleet, runFleet, type Executor } from '../src/runner.ts'
+
+test('a fleet finishes dependent gaps, retrying with the failure in hand', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'test -f a' }, { key: 'b', check: 'grep -q ok b', needs: ['a'] }])
+  const out = await runFleet(ws, goal, fleet(2, { name: 'fake', route: '', async run(prompt, dir) {
+    if (prompt.includes('gap: a')) writeFileSync(join(dir, 'a'), '')
+    else writeFileSync(join(dir, 'b'), prompt.includes('did not go through') ? 'ok' : 'no')
+    return { text: 'did it', tokens: 10 }
+  } }), { idleMs: 5 })
+  assert.equal(out.done, 2)
+  assert.equal(ws.map.goal(goal).tokens_used, 30)
+})
+test('an agent that cannot run frees its gap and stops instead of looping', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'true' }])
+  const out = await runFleet(ws, goal, [new ClaudeCodeExecutor('/nonexistent/claude')], { idleMs: 5 })
+  assert.equal(out.done, 0); assert.equal(out.ready, 1); assert.equal(out.errors.length, 3)
+})
+test('Claude Code output is read for result, usage and errors', async () => {
+  const { dir, command, say } = fakeCli()
+  say({ type: 'result', is_error: false, session_id: 's1', result: 'done', usage: { input_tokens: 2, output_tokens: 3 } })
+  assert.deepEqual(await new ClaudeCodeExecutor(command).run('hi', dir), { text: 'done', tokens: 5, session: 's1' })
+  say({ type: 'result', is_error: true, result: 'not signed in' })
+  await assert.rejects(new ClaudeCodeExecutor(command).run('hi', dir), /not signed in/)
+})
+test('a usage limit from Claude Code carries its reset time and session', async () => {
+  const { dir, command, say } = fakeCli()
+  say({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 2000 } },
+    { type: 'result', is_error: true, session_id: 's1', result: 'You have hit your session limit' })
+  await assert.rejects(new ClaudeCodeExecutor(command).run('hi', dir), (e: any) =>
+    e instanceof UsageLimitError && e.resetsAt === 2_000_000 && e.session === 's1')
+})
+test('hitting the usage limit pauses everyone, keeps the files and resumes', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'grep -q 12 a' }, { key: 'b', check: 'test -f b', needs: ['a'] }])
+  const resumed: any[] = []
+  const out = await runFleet(ws, goal, fleet(2, { name: 'fake', route: '', async run(prompt, dir, resume) {
+    if (prompt.includes('gap: a')) { writeFileSync(join(dir, 'a'), '1'); throw new UsageLimitError('limit', { session: 's1' }) }
+    if (resume) { resumed.push(resume); assert.ok(existsSync(join(dir, 'a'))); writeFileSync(join(dir, 'a'), '12') }
+    else writeFileSync(join(dir, 'b'), '')
+    return { text: '', tokens: 1 }
+  } }), { idleMs: 5, limitWaitMs: 100 })
+  assert.equal(out.done, 2); assert.deepEqual(resumed, ['s1']); assert.deepEqual(out.errors, [])
+  assert.equal(ws.map.attempts(ws.map.gaps(goal)[0].id).length, 1)
+})
+test('eight agents finish 24 gaps with shared-file conflicts and lose nothing', async () => {
+  const n = 24
+  const { ws, goal, show } = setup(Array.from({ length: n }, (_, i) => ({ key: `k${i}`, check: `grep -qx k${i} shared` })))
+  let now = 0, peak = 0
+  const out = await runFleet(ws, goal, fleet(8, { name: 'fake', route: '', async run(prompt, dir) {
+    peak = Math.max(peak, ++now)
+    await new Promise(r => setTimeout(r, 200))
+    const key = /gap: (k\d+)/.exec(prompt)![1]
+    if (prompt.includes('The shared result moved')) {
+      const lines = readFileSync(join(dir, 'shared'), 'utf8').split('\n').filter(l => l && !/^[<=>]{7}/.test(l))
+      writeFileSync(join(dir, 'shared'), [...new Set(lines)].join('\n') + '\n')
+    } else writeFileSync(join(dir, 'shared'), `${readFileSync(join(dir, 'shared'), 'utf8')}${key}\n`)
+    now--
+    return { text: '', tokens: 1 }
+  } }), { idleMs: 20 })
+  assert.equal(out.done, n); assert.equal(peak, 8); assert.deepEqual(out.errors, [])
+  assert.equal(new Set(show('shared').split('\n')).size, n + 1)
+})
+test('a note can come from a file, and one that a shell cut into pieces is refused', () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'true' }]), c = ws.next(goal, 'x')!
+  const cli = (...a: string[]) => execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(new URL('../src/cli.ts', import.meta.url)), ...a], { cwd: c.dir, encoding: 'utf8', stdio: 'pipe' })
+  mkdirSync(join(c.dir, '.anest')); writeFileSync(join(c.dir, '.anest', 'note.txt'), 'say "hi"\nand more\n')
+  cli('fact', c.attempt.id, '--file', '.anest/note.txt', '--all')
+  assert.throws(() => cli('fact', c.attempt.id, 'say ', 'hi', ''), /pieces/)
+  // What Windows PowerShell writes: UTF-16, and a local encoding that can't be told from others.
+  const note = join(c.dir, '.anest', 'note.txt')
+  writeFileSync(note, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('记忆', 'utf16le')])); cli('deadend', c.attempt.id, '--file', note)
+  writeFileSync(note, Buffer.from([0xbc, 0xc7, 0xd2, 0xe4])); assert.throws(() => cli('fact', c.attempt.id, '--file', note), /not UTF-8/)
+  assert.deepEqual(ws.map.recall(goal, '').map(m => m.text), ['记忆', 'say "hi"\nand more'])
+  assert.equal(git(c.dir, 'status', '--porcelain'), '')
+})
+test('another vendor continues from the files and notes an interrupted agent left', async () => {
+  const { ws, goal, show } = setup([{ key: 'a', check: 'grep -q "one two" a' }])
+  let gaveUp = false
+  const first: Executor = { name: 'claude', route: '', async run(prompt, dir) {
+    if (gaveUp) return new Promise(() => {})
+    gaveUp = true
+    writeFileSync(join(dir, 'a'), 'one')
+    ws.map.handoff(/fact (try_\w+)/.exec(prompt)![1], 'wrote one, two is next')
+    throw new Error('crashed')
+  } }
+  const c1 = await runFleet(ws, goal, [first], { idleMs: 5, maxErrors: 1 })
+  assert.equal(c1.done, 0)
+  const second: Executor = { name: 'codex', route: '', async run(prompt, dir) {
+    assert.match(prompt, /handoff, from agent-1 \(claude\) on "a": wrote one, two is next/)
+    const branch = /on branch (\S+)\. See/.exec(prompt)![1]
+    writeFileSync(join(dir, 'a'), `${git(dir, 'show', `${branch}:a`)} two`)
+    return { text: '', tokens: 1 }
+  } }
+  assert.equal((await runFleet(ws, goal, [second], { idleMs: 5 })).done, 1)
+  assert.equal(show('a'), 'one two')
+})
+test('one vendor running out does not stop the others', async () => {
+  const { ws, goal } = setup(['a', 'b', 'c'].map(key => ({ key, check: 'true' })))
+  let limited = 0
+  const out: Executor = { name: 'claude', route: '', async run() { if (!limited++) throw new UsageLimitError('limit'); return { text: '', tokens: 0 } } }
+  const fine: Executor = { name: 'codex', route: '', async run() { return { text: '', tokens: 0 } } }
+  const order: string[] = []
+  // Git is several times slower on Windows. What counts is that codex finishes while claude still waits.
+  const r = await runFleet(ws, goal, [out, fine], { idleMs: 5, limitWaitMs: process.platform === 'win32' ? 15_000 : 3000, log: l => { const m = /(agent-\d) .*accepted/.exec(l); if (m) order.push(m[1]) } })
+  assert.equal(r.done, 3); assert.deepEqual(order, ['agent-2', 'agent-2', 'agent-1'])
+})
+test('Codex output is read for result, usage and limits', async () => {
+  const { dir, command, say } = fakeCli(), started = { type: 'thread.started', thread_id: 't1' }
+  say(started, { type: 'item.completed', item: { type: 'agent_message', text: 'done' } },
+    { type: 'turn.completed', usage: { input_tokens: 10, cached_input_tokens: 4, output_tokens: 3 } })
+  assert.deepEqual(await new CodexExecutor(command).run('x', dir), { text: 'done', tokens: 9, session: 't1' })
+  say(started, { type: 'turn.failed', error: { message: 'You have hit your usage limit' } })
+  await assert.rejects(new CodexExecutor(command).run('x', dir), (e: any) => e instanceof UsageLimitError && e.session === 't1')
+})
+test('a fleet can mix vendors', () => {
+  assert.deepEqual(parseFleet('claude:2,codex').map(e => e.name), ['claude', 'claude', 'codex'])
+  assert.deepEqual(parseFleet('openrouter/z/m-1:free:2,mine', { mine: ['x'] }).map(e => e.name), ['openrouter/z/m-1:free', 'openrouter/z/m-1:free', 'mine'])
+  assert.deepEqual(parseFleet('3').map(e => e.name), ['claude', 'claude', 'claude'])
+  for (const bad of ['gpt:1', 'claude:0', 'claude:x', '']) assert.throws(() => parseFleet(bad))
+})
