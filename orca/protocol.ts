@@ -8,6 +8,8 @@ export interface State {
   project: ProjectView | null
   agents: string
   limits: Limits
+  /** Where a new goal starts when the owner isn't in the project's main folder: there all the same while they look at a result. */
+  place: { is: 'main' | 'result' | 'other'; branch: string }
 }
 
 declare module 'orca' {

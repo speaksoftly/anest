@@ -21,7 +21,8 @@ const HELP = `anest - agents working around a shared goal map
 For you:
   anest plan "<what you want>" [agent] [fleet]
                                     let an agent write the plan; with a fleet, start on it at once
-                                    --file FILE in place of a long text, --goal <id> to continue a goal
+                                    --file FILE in place of a long text, --goal <id> to continue a goal,
+                                    --from-main to start from the project's main folder and not the worktree you are in
   anest goal <plan.json>            add a goal: {title, protect:[], files:[{path,content}], tokenBudget, setup, gaps:[{key,title,spec,check,needs}]}
                                     with goal:<id> it continues that goal; checks that already pass are refused unless you add --anyway
   anest results [goal]              how each model did: finished, failed its check, gave up, minutes per piece
@@ -102,6 +103,8 @@ async function main() {
       // The panel's way of passing the owner's words on.
       if (file && /^ask-[0-9a-f]{8}\.txt$/.test(basename(file))) rmSync(file, { force: true })
       if (!file) a.shift()
+      const flag = a.indexOf('--from-main'), dir = flag < 0 ? checkout() : root
+      if (flag >= 0) a.splice(flag, 1)
       const custom = customAgents(root), [who = 'claude', spec] = a, [planner] = parseFleet(who, custom)
       if (spec) parseFleet(spec, custom) // A typing error should show before the wait, not after it.
       entitle(text)
@@ -109,7 +112,7 @@ async function main() {
       const id = randomBytes(4).toString('hex'), beat = () => { try { map.planSeen(id, text) } catch { /* The map was busy. Try again next time. */ } }
       beat()
       const timer = setInterval(beat, 5000)
-      const r = await stoppable(stop => planGoal(ws, planner, text, { dir: checkout(), goal, stop: stop.signal, stopAt, onUse, log: print,
+      const r = await stoppable(stop => planGoal(ws, planner, text, { dir, goal, stop: stop.signal, stopAt, onUse, log: print,
         onStep: step => { try { map.planStep(id, step) } catch { /* Only for show. */ } } }), minutes)
         .then(r => { map.planEnded(id); return r }, e => { if (over) e = new MapError('over', `${over} No goal was added.`); map.planEnded(id, String(e.message)); throw e instanceof MapError ? e : new MapError('planner', `${planner.name}: ${e.message}`) }).finally(() => clearInterval(timer))
       print(`${r.said}\n\n${map.goal(r.id).title} (${r.id}): ${map.summary(r.id).total} gaps`)

@@ -254,6 +254,7 @@ export default function Panel() {
       {wrong}
       <Stack gap="xs">
         <Textarea label={t.newGoal} placeholder={t.goalHint} rows={3} value={read(goalText)} onChange={(v) => set(goalText, v)} onSubmit={() => void plan(false)} />
+        {s.place.is === 'main' ? null : <Text size="sm" muted>{t.place[s.place.is].replace('$', s.place.branch)}</Text>}
         <Input label={t.agents} placeholder="claude:2,codex" value={chosen()} onChange={(v) => set(agents, v)} />
         {chosen().trim() ? null : (
           <Stack gap="xs">

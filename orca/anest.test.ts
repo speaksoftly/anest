@@ -13,12 +13,14 @@ function project() {
   git(root, 'init', '-q', '-b', 'main'); writeFileSync(join(root, 'f'), ''); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'init')
   return root
 }
+/** The workspace the owner looks at. */
+const at = { id: 'w1' }
 function host(path: string, hostId = 'local', storage = {}, more: any[] = []) {
   return mockHost({
     storage,
     settings: { agents: '', planner: '' },
     results: {
-      'workspace.readContext': { workspaceId: 'w1', branch: 'main', displayName: 'x', terminals: [] },
+      'workspace.readContext': () => ({ workspaceId: at.id, branch: 'main', displayName: 'x', terminals: [] }),
       'workspace.list': () => ({ workspaces: [{ id: 'w1', kind: 'worktree', name: 'x', path, branch: 'main', hostId, projectId: 'p1' }, ...more], truncated: false }),
       'workspace.create': { workspaceId: 'w2' }, 'workspace.open': { opened: true }, 'terminal.create': { terminalId: 't1' }, 'statusBar.update': { ok: true }, 'notifications.show': { delivered: true },
     },
@@ -66,6 +68,11 @@ test('from a sentence to a running fleet, a question and an answer', async () =>
     assert.deepEqual(await w.request('look', { goal }), { how: 'updated', page: 'index.html', script: '' }); assert.ok(existsSync(join(copy, 'index.html')))
     assert.equal(h.callsOf('workspace.create').length, 1); assert.equal(h.callsOf('workspace.open').length, 2)
     commit(next, 'more'); writeFileSync(join(copy, 'index.html'), 'my own words')
+    // A new goal doesn't start from the result the owner looks at. Elsewhere it starts where they are.
+    at.id = 'w2'; assert.equal((await w.request('state', { locale: 'en' }) as any).place.is, 'result')
+    await w.request('plan', { text: 'Something else', agents: 'claude' }); assert.match(terminals().at(-1).command, / --from-main$/)
+    more.push({ ...more[0], id: 'w3' }); at.id = 'w3'; assert.deepEqual((await w.request('state', { locale: 'en' }) as any).place, { is: 'other', branch: 'mine' })
+    await w.request('plan', { text: 'Something else', agents: 'claude' }); assert.ok(!terminals().at(-1).command.includes('--from-main')); at.id = 'w1'
     assert.equal(await look(), 'beside'); assert.equal(readFileSync(join(copy, 'index.html'), 'utf8'), 'my own words'); assert.equal(h.callsOf('workspace.create').length, 2)
     assert.equal((await w.request('recall', { words: 'tuesday' }) as any)[0].source, 'owner')
     assert.deepEqual(w.refusals, [])
@@ -92,12 +99,12 @@ test('the panel plans, starts, and answers', async () => {
   const goal = { id: 'g', title: 'Page', tokens: 0, branch: 'b', problem: '', decided: [], recent: [], results: [], fleets: [], paused: [], questions: [{ id: 'q', gap: 'A', text: 'Red or blue?' }], gaps: [], summary: { total: 1, done: 0, human: 1, ready: 0, working: 0, waiting: 0, owed: 0 } }
   const sent: any[] = [], note = (name: string) => (input: any) => { sent.push([name, input]); return null }
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: {
-    state: { problem: 'none', detail: '', agents: 'claude:2', limits: { fiveHour: '', week: '', minutes: '' }, project: { root: '/p', name: 'site', joined: false, installed: ['claude'], always: '', use: [], planning: null, goals: [goal] } },
+    state: { problem: 'none', detail: '', agents: 'claude:2', limits: { fiveHour: '', week: '', minutes: '' }, place: { is: 'main' as const, branch: '' }, project: { root: '/p', name: 'site', joined: false, main: true, installed: ['claude'], always: '', use: [], planning: null, goals: [goal] } },
     plan: note('plan'), start: note('start'), answer: note('answer') } as any }) })
   await view.type({ label: '新目标' }, '做一个网站'); await view.toggle({ label: '停止条件' }); await view.type({ label: '每周额度用到（%）' }, '65'); await view.press({ role: 'button', text: '开始规划' })
   await view.type({ label: '你的回答' }, '蓝色'); await view.press({ role: 'button', text: '发送' })
   // For a moment Orca sees no project, as when a result opens. What was typed must stay.
-  const seen = { problem: 'none' as const, detail: '', agents: 'claude:2', limits: { fiveHour: '', week: '90', minutes: '20' }, project: { root: '/p', name: 'site', joined: false, installed: ['claude'], always: '', use: [], planning: null, goals: [goal] } }
+  const seen = { problem: 'none' as const, detail: '', agents: 'claude:2', limits: { fiveHour: '', week: '90', minutes: '20' }, place: { is: 'main' as const, branch: '' }, project: { root: '/p', name: 'site', joined: false, main: true, installed: ['claude'], always: '', use: [], planning: null, goals: [goal] } }
   await view.post('state', { ...seen, problem: 'no-project', project: null }); await view.post('state', seen)
   await view.press({ role: 'button', text: '启动' })
   const limits = { fiveHour: '', week: '65', minutes: '' }
@@ -109,7 +116,7 @@ test('a first user picks a found agent, and reads what is wrong in their languag
   const root = mkdtempSync(join(tmpdir(), 'anest-orca-')); git(root, 'init', '-q')
   const w = await mountWorker(worker, { host: host(root) })
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: {
-    state: { problem: 'none', detail: '', agents: '', limits: { fiveHour: '', week: '', minutes: '' }, project: { root, name: 'site', joined: false, installed: ['claude', 'opencode'], always: '', use: [], planning: null, goals: [] } },
+    state: { problem: 'none', detail: '', agents: '', limits: { fiveHour: '', week: '', minutes: '' }, place: { is: 'main' as const, branch: '' }, project: { root, name: 'site', joined: false, main: true, installed: ['claude', 'opencode'], always: '', use: [], planning: null, goals: [] } },
     plan: (input: any) => w.request('plan', input) } as any }) })
   try {
     await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: 'claude:2' })
@@ -136,7 +143,7 @@ test('planning can go on into work, with the planner of the settings, and contin
 })
 test('what the owner wrote stays until the plan is there', async () => {
   const goal = (id: string) => ({ id, title: id, tokens: 0, branch: 'b', problem: '', decided: [], recent: [], results: [], fleets: [], paused: [], questions: [], gaps: [], summary: { total: 1, done: 0, human: 0, ready: 1, working: 0, waiting: 0, owed: 0 } })
-  const state = (...goals: string[]) => ({ problem: 'none' as const, detail: '', agents: 'claude:2', limits: { fiveHour: '', week: '', minutes: '' }, project: { root: '/p', name: 'site', joined: false, installed: ['claude'], always: '', use: [], planning: null, goals: goals.map(goal) } })
+  const state = (...goals: string[]) => ({ problem: 'none' as const, detail: '', agents: 'claude:2', limits: { fiveHour: '', week: '', minutes: '' }, place: { is: 'main' as const, branch: '' }, project: { root: '/p', name: 'site', joined: false, main: true, installed: ['claude'], always: '', use: [], planning: null, goals: goals.map(goal) } })
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: { state: state('one'), plan: () => null } as any }) })
   await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: '开始规划' })
   assert.equal(view.valueOf({ label: '新目标' }), '做一个网站')
