@@ -14,9 +14,9 @@
 | Google、xAI、Mistral、Moonshot、智谱、MiniMax 等 | OpenCode | 缺 | 接口已用假模型测过（见下），真实模型有账号后可测 |
 | Azure、Amazon Bedrock、Google Vertex | OpenCode | 缺 | 有账号后可测 |
 | 本地模型（Ollama、LM Studio 等） | OpenCode | 不需要 | 需要在电脑上安装，未测 |
+| 阿里云 | 无 | 按要求禁用 | 不测 |
 
 上表的“通过”指两个智能体能接上彼此的记忆。**还没有验证过：** 用 OpenCode 的真实模型在 Anest 里从规划一直走到做完。2026-12-24 免费额度用完，没能做成。
-| 阿里云 | 无 | 按要求禁用 | 不测 |
 
 每个模型每方向只测了 1 次。Codex 的沙箱也能写入临时目录以外的共享记忆，额度用完后的续跑也能用。
 
