@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, execSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, realpathSync, existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { git, setup, fleet } from './project.ts'
@@ -31,6 +32,23 @@ test('OpenCode output is read for result, usage and limits, always with a named 
   assert.match(args(), /--model v\/m/)
   say({ type: 'error', sessionID, error: { name: 'APIError', data: { message: 'Rate limit exceeded' } } })
   await assert.rejects(new OpenCodeExecutor('v/m', command).run('x', dir), (e: any) => e instanceof UsageLimitError && e.session === 's1')
+})
+test('an agent works in its own folder, also when the shell of the owner says where it is itself', async () => {
+  const cli = fakeCli("writeFileSync(at('./where'), JSON.stringify([process.cwd(), process.env.PWD]))"), dir = mkdtempSync(join(tmpdir(), 'copy-')), before = process.env.PWD
+  process.env.PWD = tmpdir()
+  try { await new OpenCodeExecutor('v/m', cli.command).run('x', dir).catch(() => {}) } finally { if (before === undefined) delete process.env.PWD; else process.env.PWD = before }
+  const [cwd, pwd] = JSON.parse(readFileSync(join(cli.dir, 'where'), 'utf8'))
+  assert.equal(realpathSync(cwd), realpathSync(dir)); assert.equal(pwd, dir)
+})
+test('OpenCode waiting in silence at a usage limit is ended, and a limit it got past is not', async () => {
+  const log = (small: boolean) => `process.stderr.write('timestamp=x level=ERROR message="stream error" small=${small} agent=build error.error="AI_APICallError: Free usage limit reached."\\n')`
+  const waits = fakeCli(`${log(false)}; setTimeout(() => {}, 60000)`)
+  await assert.rejects(new OpenCodeExecutor('v/m', waits.command, undefined, 50).run('x', waits.dir), (e: any) => e instanceof UsageLimitError && /Free usage limit/.test(e.message))
+  const line = JSON.stringify(JSON.stringify({ type: 'text', sessionID: 's', part: { text: 'fine' } }) + '\n')
+  for (const small of [false, true]) {
+    const goesOn = fakeCli(`${log(small)}; setTimeout(() => process.stdout.write(${line}), 100); setTimeout(() => {}, 1500)`)
+    assert.equal((await new OpenCodeExecutor('v/m', goesOn.command, undefined, 1000).run('x', goesOn.dir)).text, 'fine')
+  }
 })
 test('the shared trial passes good agents and catches one that keeps knowledge to itself', async () => {
   const agent = (name: string, silent = false): Executor => ({ name, route: '', async run(prompt, dir) {

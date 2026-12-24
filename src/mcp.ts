@@ -69,6 +69,8 @@ export class McpSession {
   private checking = new Map<string, Promise<SubmitResult>>()
 
   /** Some agents give up on a tool after a minute, so a slow check is answered before that. */
+  /** Offer nothing in a project that has never used Anest. For a host that adds these tools to every agent it starts. */
+  onlyWhereUsed = false
   constructor(cwd: string, answerWithinMs = 45_000) { this.cwd = cwd; this.answerWithinMs = answerWithinMs }
 
   private open(create: boolean): Workspace | JoinedWorkspace | null {
@@ -79,6 +81,7 @@ export class McpSession {
     // Only looking must not leave files behind in a project that doesn't use Anest.
     return create || existsSync(join(root, '.anest', 'anest.db')) ? this.ws = new Workspace(root) : null
   }
+  private get quiet() { if (!this.onlyWhereUsed) return false; try { return !this.open(false) } catch { return true } }
   private hold(id: string, ws: Workspace | JoinedWorkspace) {
     const since = Date.now()
     const timer = setInterval(async () => {
@@ -112,10 +115,10 @@ export class McpSession {
       case 'initialize': {
         const { name } = m.params?.clientInfo ?? {}
         if (typeof name === 'string' && name.trim()) this.client = name.trim().slice(0, 60)
-        return reply({ protocolVersion: String(m.params?.protocolVersion ?? '2025-06-18'), capabilities: { tools: {} }, serverInfo: { name: 'anest', version: '0.1.0' }, instructions: INSTRUCTIONS })
+        return reply({ protocolVersion: String(m.params?.protocolVersion ?? '2025-06-18'), capabilities: { tools: {} }, serverInfo: { name: 'anest', version: '0.1.0' }, ...(this.quiet ? {} : { instructions: INSTRUCTIONS }) })
       }
       case 'ping': return reply({})
-      case 'tools/list': return reply({ tools: Object.entries(TOOLS).map(([name, t]) => ({ name, description: t.description,
+      case 'tools/list': return reply({ tools: this.quiet ? [] : Object.entries(TOOLS).map(([name, t]) => ({ name, description: t.description,
         inputSchema: { type: 'object', properties: t.properties ?? {}, required: t.required ?? [] }, annotations: { readOnlyHint: !!t.readOnly, openWorldHint: false } })) })
       case 'tools/call': {
         const { name, arguments: args } = m.params ?? {}
@@ -190,8 +193,9 @@ export class McpSession {
 }
 
 /** One JSON message per line. Tools run side by side, so a slow check doesn't hold up the memory. */
-export async function serveMcp(cwd: string, input: Readable, output: Writable) {
+export async function serveMcp(cwd: string, input: Readable, output: Writable, onlyWhereUsed = false) {
   const session = new McpSession(cwd), running = new Set<Promise<void>>()
+  session.onlyWhereUsed = onlyWhereUsed
   for await (const line of createInterface({ input })) {
     if (!line.trim()) continue
     let m: any

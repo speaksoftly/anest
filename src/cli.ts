@@ -61,7 +61,7 @@ async function main() {
     if (!r.passed) process.exitCode = 1
     return
   }
-  if (cmd === 'mcp') return serveMcp(process.cwd(), process.stdin, process.stdout)
+  if (cmd === 'mcp') return serveMcp(process.cwd(), process.stdin, process.stdout, process.argv.includes('--where-used'))
   if (cmd === 'panel') return servePanel(process.stdin, process.stdout)
   if (cmd === 'join') return print(`Joined. The project is in ${await join(need(0, 'invitation address'), need(1, 'new folder'))}`)
   const root = findRoot(process.cwd())

@@ -24,8 +24,8 @@ orca plugin install /path/to/anest      # or a folder
 
 Open the Anest panel in the right sidebar, write what you want, and press Plan it. An agent turns it into
 pieces with tests, and every test is tried first: one that already passes is refused. Press Start to let a fleet work on it, for example `claude:2,codex+low`. Questions only you
-can answer show up in the panel and as notifications. Every agent you start in Orca also gets the
-project's shared memory as tools. When a goal is done you can open the result, or write what should change and go on.
+can answer show up in the panel and as notifications. In a project that uses
+Anest, every agent you start in Orca also gets the shared memory as tools. Other projects are left alone. When a goal is done you can open the result, or write what should change and go on.
 
 Other programs that support MCP can use the same memory: run `node /path/to/anest/src/cli.ts mcp` in the project folder.
 

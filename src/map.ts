@@ -1,7 +1,7 @@
 // The goal map: goals, gaps, attempts, facts, decisions and questions.
 // Agents never talk to each other or to a manager. They read the map, claim a gap,
 // and change the map by submitting evidence.
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { createHash, randomBytes } from 'node:crypto'
 
 export type Strategy = 'map' | 'hierarchy'
@@ -151,7 +151,7 @@ export class GoalMap {
   constructor(path: string, now: () => number = Date.now) {
     this.db = new DatabaseSync(path)
     this.now = now
-    this.db.exec('PRAGMA busy_timeout=10000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;')
+    this.db.exec('PRAGMA busy_timeout=10000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA cache_size=-65536;')
     this.db.exec(SCHEMA)
   }
 
@@ -168,9 +168,16 @@ export class GoalMap {
       throw e
     }
   }
-  private get(sql: string, ...args: any[]): any { return this.db.prepare(sql).get(...args) }
-  private all(sql: string, ...args: any[]): any[] { return this.db.prepare(sql).all(...args) }
-  private run(sql: string, ...args: any[]) { return this.db.prepare(sql).run(...args) }
+  /** Parsing takes longer than most of these statements run, so each is prepared once. */
+  private statements = new Map<string, StatementSync>()
+  private sql(text: string): StatementSync {
+    let s = this.statements.get(text)
+    if (!s) this.statements.set(text, s = this.db.prepare(text))
+    return s
+  }
+  private get(sql: string, ...args: any[]): any { return this.sql(sql).get(...args) }
+  private all(sql: string, ...args: any[]): any[] { return this.sql(sql).all(...args) }
+  private run(sql: string, ...args: any[]) { return this.sql(sql).run(...args) }
   private log(type: string, ids: { goal?: string; gap?: string; attempt?: string }, detail = '') {
     this.run('INSERT INTO events(at,goal_id,gap_id,attempt_id,type,detail) VALUES(?,?,?,?,?,?)',
       this.now(), ids.goal ?? null, ids.gap ?? null, ids.attempt ?? null, type, detail)

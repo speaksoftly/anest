@@ -62,9 +62,11 @@ test('agents that Orca starts reach the memory of the folder they are in', async
   try {
     assert.ok(existsSync(join(homedir(), '.anest', 'tools.mjs')))
     const { command, args } = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8')).contributes.mcpServers[0]
+    const list = () => JSON.parse(execFileSync(command, args, { cwd: root, encoding: 'utf8', input: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n' })).result.tools.length
+    assert.equal(list(), 0); assert.ok(!existsSync(join(root, '.anest')))
     const call = (id: number, name: string, a: object) => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: a } })
     const out = execFileSync(command, args, { cwd: root, encoding: 'utf8', input: `${call(1, 'remember', { text: 'from Orca' })}\n` })
-    assert.match(out, /Recorded as #1/)
+    assert.match(out, /Recorded as #1/); assert.ok(list() > 5)
     assert.equal((await w.request('recall', { words: '' }) as any)[0].text, 'from Orca')
   } finally { await w.deactivate() }
 })

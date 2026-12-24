@@ -152,6 +152,8 @@ export class CodexExecutor implements Executor {
   }
 }
 
+const LIMIT = /usage limit|rate limit|too many requests|429|quota/i
+
 /**
  * Drives OpenCode, which reaches most model vendors with the accounts the owner connected there. The
  * model is always named, so a changed default can't send work to another vendor. OpenCode acts
@@ -162,17 +164,25 @@ export class OpenCodeExecutor implements Executor {
   private model: string
   private command: string
   private effort?: string
-  constructor(model: string, command = 'opencode', effort?: string) { this.name = this.model = model; this.command = command; this.effort = effort }
+  private limitWaitMs: number
+  constructor(model: string, command = 'opencode', effort?: string, limitWaitMs = 120_000) { this.name = this.model = model; this.command = command; this.effort = effort; this.limitWaitMs = limitWaitMs }
   get route() { return `${this.command} ${this.model}` }
   async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<Turn> {
-    let text = '', tokens = 0, session: string | undefined, failure = ''
-    const err = await runJson(this.command, ['run', '--format', 'json', '--model', this.model, ...(this.effort ? ['--variant', this.effort] : []), ...(resume ? ['--session', resume] : [])], prompt, dir, stop, m => {
+    let text = '', tokens = 0, session: string | undefined, failure = '', limit = '', wait: NodeJS.Timeout | undefined
+    const spent = new AbortController()
+    // At a usage limit OpenCode prints nothing and tries again on its own, for hours if need be. Only its log tells.
+    const onLog = (line: string) => {
+      const why = / small=true /.test(line) ? '' : /^.*level=ERROR.* error\.error="(.*)"/.exec(line)?.[1] ?? ''
+      if (!wait && LIMIT.test(why)) wait = setTimeout(() => { limit = why; spent.abort() }, this.limitWaitMs)
+    }
+    const err = await runJson(this.command, ['run', '--format', 'json', '--print-logs', '--log-level', 'ERROR', '--model', this.model, ...(this.effort ? ['--variant', this.effort] : []), ...(resume ? ['--session', resume] : [])], prompt, dir, AbortSignal.any([spent.signal, ...(stop ? [stop] : [])]), m => {
+      clearTimeout(wait); wait = undefined
       session = m.sessionID ?? session
       if (m.type === 'text') text = m.part?.text ?? text
       if (m.type === 'step_finish') tokens += (m.part?.tokens?.input ?? 0) + (m.part?.tokens?.output ?? 0) + (m.part?.tokens?.reasoning ?? 0)
       if (m.type === 'error') failure = String(m.error?.data?.message ?? m.error?.message ?? m.error?.name ?? 'OpenCode failed')
-    })
-    if (/usage limit|rate limit|too many requests|429|quota/i.test(failure)) throw new UsageLimitError(failure, { session, tokens })
+    }, onLog).finally(() => clearTimeout(wait))
+    if (limit || LIMIT.test(failure)) throw new UsageLimitError(limit || failure, { session, tokens })
     if (failure || !session) throw new Error(failure || err || 'OpenCode returned no result')
     return { text, tokens, session }
   }
@@ -188,7 +198,7 @@ export class CommandExecutor implements Executor {
     const r = await runText(this.command[0], this.command.slice(1), prompt, dir, stop)
     if (r.code !== 0) {
       const why = (r.err || r.out).trim().slice(-500) || `${this.name} exited with ${r.code}`
-      throw /usage limit|rate limit|too many requests|429|quota/i.test(why) ? new UsageLimitError(why) : new Error(why)
+      throw LIMIT.test(why) ? new UsageLimitError(why) : new Error(why)
     }
     return { text: r.out.trim().slice(-4000), tokens: 0 }
   }
@@ -196,25 +206,28 @@ export class CommandExecutor implements Executor {
 
 const SILENT_MS = Number(process.env.ANEST_SILENT_MINUTES || 45) * 60_000
 
-/** Orca takes a program started in its terminal for the terminal's own agent. A whole fleet in there must not look like one. */
-function agentEnv() { return Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^ORCA_/i.test(k))) }
+/**
+ * Orca takes a program started in its terminal for the terminal's own agent. A whole fleet in there must not look like one.
+ * PWD is where the owner's shell is. OpenCode believes it over the folder it was started in.
+ */
+function agentEnv(dir: string) { return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ORCA_.*|PWD|OLDPWD)$/i.test(k))), PWD: dir } }
 
 /** Run a command that prints one JSON object per line. Resolves with the end of its error output. */
-async function runJson(command: string, args: string[], input: string, cwd: string, stop: AbortSignal | undefined, onLine: (m: any) => void): Promise<string> {
+async function runJson(command: string, args: string[], input: string, cwd: string, stop: AbortSignal | undefined, onLine: (m: any) => void, onLog?: (line: string) => void): Promise<string> {
   const read = (line: string) => {
     let m: any
     try { m = JSON.parse(line) } catch { return }
     if (m && typeof m === 'object') onLine(m)
   }
-  return (await runText(command, args, input, cwd, stop, read)).err.trim()
+  return (await runText(command, args, input, cwd, stop, read, onLog)).err.trim()
 }
 
-function runText(command: string, args: string[], input: string, cwd: string, stop?: AbortSignal, onLine?: (line: string) => void): Promise<{ code: number | null; out: string; err: string }> {
+function runText(command: string, args: string[], input: string, cwd: string, stop?: AbortSignal, onLine?: (line: string) => void, onLog?: (line: string) => void): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((ok, bad) => {
     // An npm install on Windows is a .cmd file, which only starts through a shell.
     if (args.some(a => /["%!^&|<>\r\n]/.test(a))) return bad(new Error('Unexpected character in an argument'))
     const child = spawn(command, process.platform === 'win32' ? args.map(a => /^[\w.=-]+$/.test(a) ? a : `"${a}"`) : args,
-      { cwd, env: agentEnv(), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32', shell: process.platform === 'win32' })
+      { cwd, env: agentEnv(cwd), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32', shell: process.platform === 'win32' })
     const end = () => killTree(child.pid!)
     if (stop?.aborted) end()
     stop?.addEventListener('abort', end, { once: true })
@@ -230,7 +243,14 @@ function runText(command: string, args: string[], input: string, cwd: string, st
       out = lines.pop()!
       lines.forEach(onLine)
     })
-    child.stderr.on('data', d => err = (err + d).slice(-2000))
+    let log = ''
+    child.stderr.setEncoding('utf8').on('data', (d: string) => {
+      err = (err + d).slice(-2000)
+      if (!onLog) return
+      const lines = (log + d).split('\n')
+      log = lines.pop()!.slice(-20_000)
+      lines.forEach(onLog)
+    })
     child.on('error', e => { clearTimeout(watch); bad(e) })
     child.on('close', code => {
       clearTimeout(watch)

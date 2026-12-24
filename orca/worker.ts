@@ -15,8 +15,8 @@ let end = () => {}
 async function publishTools() {
   const dir = join(homedir(), '.anest')
   await mkdir(dir, { recursive: true })
-  await writeFile(join(dir, 'tools.mjs'), `// Written by Anest for Orca. Starts the shared memory tools.
-process.argv.splice(1, Infinity, 'anest', 'mcp')
+  await writeFile(join(dir, 'tools.mjs'), `// Written by Anest for Orca. Starts the shared memory tools, in projects that use Anest.
+process.argv.splice(1, Infinity, 'anest', 'mcp', '--where-used')
 await import(${JSON.stringify(pathToFileURL(CLI_FILE).href)})
 `)
 }

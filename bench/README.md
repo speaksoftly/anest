@@ -17,4 +17,11 @@ Fixed before the first real run:
   and it is faster than the better of them. Otherwise the design changes.
 - All results are published, also when the goal map loses. Two runs per combination are few: a small difference means nothing.
 
+Changed on 24 December 2026, before any run counted:
+
+- One run per combination, nine in all, instead of two. The free model's allowance ran out after about three hours.
+  With one run each, the result can point out problems but can't prove that one way is better.
+- The first real run (calc, hierarchy) does not count. Its agents were started in the wrong folder, and OpenCode waited
+  in silence at the usage limit. Both were faults in Anest, fixed before the next run.
+
 These tasks are small. They say little about work with hundreds of gaps.
