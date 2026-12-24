@@ -12,6 +12,7 @@ import { PanelDesk } from '../src/panel.ts'
 import { sign } from '../src/hub.ts'
 import { planGoal, weakChecks } from '../src/plan.ts'
 import { ClaudeCodeExecutor, CodexExecutor, OpenCodeExecutor, UsageLimitError, parseFleet, brief, runFleet, type Executor } from '../src/runner.ts'
+import { runAll } from '../src/queue.ts'
 import { setAlways } from '../src/always.ts'
 import { McpSession } from '../src/mcp.ts'
 
@@ -272,4 +273,32 @@ test('what the owner wants everywhere reaches every agent, planner and project',
     const hello: any = await new McpSession(second.root).handle({ id: 1, method: 'initialize', params: {} }); assert.match(hello.result.instructions, /Use pnpm/)
   } finally { setAlways('') }
   assert.doesNotMatch(brief(second.ws.next(second.goal, 'x') ?? first.ws.next(first.goal, 'x')!), /in every project/)
+})
+
+test('one fleet does every goal, does not wait at a question while others can go on, and comes back after the answer', async () => {
+  const { ws, goal: first } = setup([{ key: 'ask', title: 'ask', check: 'test -f ask' }])
+  const add = (title: string, ...keys: string[]) => { const g = ws.map.addGoal({ title, gaps: keys.map(k => ({ key: k, title: k, check: `test -f ${k}` })) }); ws.startGoal(g); return g }
+  const second = add('Second', 'a', 'b'), never = add('Broken', 'never')
+  const order: string[] = [], log: string[] = []
+  let third = ''
+  const e: Executor = { name: 'e', route: '', async run(p, dir) {
+    const key = /gap: (\w+)/.exec(p)![1]
+    order.push(key)
+    if (key === 'never') throw new Error('no luck')
+    if (key === 'ask' && !/Blue/.test(p)) { ws.map.ask(basename(dir), 'Which color?'); return { text: '', tokens: 0 } }
+    writeFileSync(join(dir, key), '')
+    if (key === 'b') third = add('Added later', 'c')
+    return { text: '', tokens: 0 }
+  } }
+  const running = runAll(ws.map, g => runFleet(ws, g, [e], { idleMs: 5, maxErrors: 1 }), { pollMs: 10, log: l => log.push(l) })
+  while (!log.some(l => /Waiting for your answer/.test(l))) await new Promise(r => setTimeout(r, 10))
+  assert.deepEqual(order, ['ask', 'a', 'b', 'never', 'c'])
+  ws.map.answer(ws.map.questions(first)[0].id, 'Blue')
+  const r = await running
+  assert.equal(order.at(-1), 'ask'); assert.equal(order.length, 6)
+  assert.equal(r.done, 3); assert.deepEqual(r.open.map(g => g.title), ['Broken']); assert.match(r.errors.join(), /Broken: .*no luck/)
+  for (const g of [first, second, third]) assert.equal(ws.map.summary(g).owed, 0)
+  assert.equal(ws.map.summary(never).done, 0)
+  const stop = new AbortController(); stop.abort()
+  assert.equal((await runAll(ws.map, () => { throw new Error('must not start') }, { stop: stop.signal })).done, 3)
 })

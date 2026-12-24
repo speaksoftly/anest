@@ -20,6 +20,7 @@ export default defineCheck({
   'running, with a question': state([goal({ fleets: [{ name: 'f', agents: 'claude:2,codex', stopping: false }], 
     questions: [{ id: 'q', gap: 'Cake orders', text: 'How many days ahead must a cake be ordered?' }] })]),
   'at a usage limit': state([goal({ fleets: [{ name: 'f', agents: 'claude:2,codex', stopping: false }], paused: [{ model: 'claude', until: 1 }] })]),
+  'several goals': state([goal({}), goal({ id: 'goal_2', title: 'A newsletter' })]),
   complete: state([goal({ gaps: [], summary: { total: 4, done: 4, human: 0, ready: 0, working: 0, waiting: 0, owed: 0 } })]),
   'last checks': state([goal({ gaps: [], summary: { total: 4, done: 4, human: 0, ready: 0, working: 0, waiting: 0, owed: 1 } })]),
   'planning failed': state([], { project: { root: '/p', name: 'bakery', joined: false, installed: ['claude', 'codex'], always: '', goals: [], planning: { id: 'p', words: 'A page', problem: 'A check must fail now' } } }),

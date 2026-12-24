@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { basename, resolve } from 'node:path'
 import { always, alwaysFile, setAlways } from './always.ts'
 import { MapError } from './map.ts'
+import { runAll } from './queue.ts'
 import { Workspace, findRoot } from './workspace.ts'
 import { JoinedWorkspace, invitation, isJoined, join } from './remote.ts'
 import { clearMail, hostGit, hostHttp, isPublic } from './hub.ts'
@@ -31,6 +32,7 @@ For you:
   anest ui [port]                   open a local page with progress and questions
   anest answer <question> <text>    answer a question so agents can continue
   anest run <goal> [fleet]          run agents with your own accounts, e.g. claude:2,codex:1 (default claude:2)
+                                    with "all" as the goal they do every goal, one after the other
   anest stop <goal>                 stop its running agents; their unfinished files are kept
   anest note <text>                 tell every agent of this project something
   anest always [text]               what you want of every agent in every project; without a text, show it
@@ -112,19 +114,30 @@ async function main() {
       return main()
     }
     case 'run': {
-      const goal = map.goal(need(0, 'goal')).id, name = randomBytes(2).toString('hex')
-      const spec = a[1] ?? 'claude:2', fleet = parseFleet(spec, customAgents(root))
-      entitle(map.goal(goal).title)
-      print(`${fleet.length} ${fleet.length === 1 ? 'agent' : 'agents'} on: ${map.goal(goal).title}`)
-      return report(await stoppable(stop => {
+      const spec = a[1] ?? 'claude:2', fleet = parseFleet(spec, customAgents(root)), size = `${fleet.length} ${fleet.length === 1 ? 'agent' : 'agents'} on: `
+      ws.clearLeftovers()
+      const work = (goal: string, stop: AbortController, waitForOwner: boolean) => {
+        const name = randomBytes(2).toString('hex')
         const beat = () => { try { if (map.fleetSeen(name, goal, spec)) stop.abort() } catch { /* The map was busy. Try again next time. */ } }
         beat()
-        ws.clearLeftovers()
         const timer = setInterval(beat, 1000)
-        return runFleet(ws, goal, fleet, { log: print, waitForOwner: true, name, stop: stop.signal })
+        return runFleet(ws, goal, fleet, { log: print, waitForOwner, name, stop: stop.signal })
           .then(r => { map.fleetEnded(name, r.errors.at(-1)); return r }, e => { map.fleetEnded(name, String(e.message)); throw e })
           .finally(() => clearInterval(timer))
-      }), goal)
+      }
+      if (need(0, 'goal') === 'all') {
+        entitle('every goal')
+        print(`${size}every goal, one after the other`)
+        const r = await stoppable(stop => runAll(map, goal => work(goal, stop, false), { log: print, stop: stop.signal }))
+        print(`\n${r.done} goals are complete.${r.open.map(g => `\n${g.title}: ${g.done} of ${g.total} pieces done${g.human ? `, ${g.human} need your answer` : ''}`).join('')}`)
+        for (const e of new Set(r.errors)) print(`Problem: ${e}`)
+        if (r.open.length && r.errors.length) process.exitCode = 1
+        return
+      }
+      const { id, title } = map.goal(a[0])
+      entitle(title)
+      print(size + title)
+      return report(await stoppable(stop => work(id, stop, true)), id)
     }
     case 'stop': {
       const running = map.fleets(need(0, 'goal'))

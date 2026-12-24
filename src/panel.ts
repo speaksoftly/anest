@@ -85,6 +85,7 @@ export class PanelDesk {
   /** The command that runs a fleet. */
   start({ root, goal, agents }: { root: string; goal: string; agents: string }) {
     const ws = this.workspace(root)
+    if (goal === 'all') return { title: 'every goal', command: `${CLI} run all "${fleetSpec(root, agents)}"` }
     return { title: ws.map.goal(goal).title, command: `${CLI} run ${ws.map.goal(goal).id} "${fleetSpec(root, agents)}"` }
   }
   stop({ root, fleet }: { root: string; fleet: string }) { this.workspace(root).map.stopFleet(fleet); return null }
