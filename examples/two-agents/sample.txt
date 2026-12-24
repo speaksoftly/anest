@@ -1,0 +1,5 @@
+2026-12-01 | Li | Export button does nothing on Safari
+2026-12-02 | Ana | I love the new dark theme!
+
+not a feedback line
+2026-12-03 | Sam | Export fails | even for small files
