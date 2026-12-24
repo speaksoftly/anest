@@ -364,10 +364,9 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
   for (const e of fleet) for (const word of blocked)
     if (e.route.toLowerCase().includes(word)) throw new MapError('blocked', `${e.name} uses "${word}", which you blocked. Nothing was started.`)
   const stopped = () => opt.stop?.aborted ?? false
-  const sleep = (ms: number) => new Promise<void>(done => {
+  const sleep = (ms: number) => ms <= 0 || stopped() ? Promise.resolve() : new Promise<void>(done => {
     const wake = () => { clearTimeout(timer); opt.stop?.removeEventListener('abort', wake); done() }
     const timer = setTimeout(wake, ms)
-    if (stopped()) wake()
     opt.stop?.addEventListener('abort', wake, { once: true })
   })
 
@@ -419,25 +418,51 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
     log(`${name}: ${why}. Waiting until ${new Date(until).toLocaleString()}. To let agents use more: anest keep ${name} <percent>`)
   }
 
+  // Agents of one vendor that found nothing to do stand in line, and only the first looks again. Otherwise
+  // thousands of idle agents would ask the map more often than all the working ones together.
+  const quiet = new Map<string, number>(), lines = new Map<string, Promise<void>>(), over = new Set<string>()
+  const lineUp = async (name: string) => {
+    const before = lines.get(name)
+    let leave = () => {}
+    lines.set(name, new Promise(done => { leave = done }))
+    await before
+    return leave
+  }
+  /** Claims a gap. null when there is none for now, 'over' when there will be none. */
+  const look = async (agent: string, name: string): Promise<Next | null | 'over'> => {
+    const leave = quiet.has(name) ? await lineUp(name) : () => {}
+    try {
+      await sleep((quiet.get(name) ?? 0) - Date.now())
+      if (stopped() || over.has(name) || unavailable.has(name)) return 'over'
+      const c = await ws.next(goalId, agent, '', name)
+      if (c) { quiet.delete(name); return c }
+      const s = await ws.map.summary(goalId)
+      const goal = await ws.map.goal(goalId)
+      const outOfBudget = goal.token_budget > 0 && goal.tokens_used >= goal.token_budget
+      // Only work in progress can open up new gaps, so with none there is nothing to wait for.
+      const paused = (await ws.map.pausedUntil(goalId, name)) > 0
+      const waitsForOwner = !!opt.waitForOwner && s.human > 0
+      if (outOfBudget && s.done < s.total && !errors.some(e => /token budget/.test(e))) errors.push(`The token budget of ${goal.token_budget} is used up. Raise it with: anest budget ${goalId} <tokens>`)
+      if (outOfBudget || (!s.working && !(s.owed && sweepFailed < 3) && !(paused && s.ready) && !waitsForOwner)) {
+        // With assigned gaps, one agent having nothing says nothing about the others.
+        if (goal.strategy === 'map') over.add(name)
+        return 'over'
+      }
+      if (!s.working && !s.owed && waitsForOwner && !told) { told = true; log('Waiting for your answer. Agents go on as soon as you give it.') }
+      if (goal.strategy === 'map') quiet.set(name, Date.now() + (opt.idleMs ?? 1000))
+      else await sleep(opt.idleMs ?? 1000)
+      return null
+    } finally { leave() }
+  }
+
   const unavailable = new Set<string>(), proven = new Set<string>()
   let told = false, sweepFailed = 0
   const worker = async (agent: string, executor: Executor) => {
     let failedInARow = 0
     while (!stopped() && !unavailable.has(executor.name) && failedInARow < (opt.maxErrors ?? 3)) {
-      const c = await ws.next(goalId, agent, '', executor.name)
-      if (!c) {
-        const s = await ws.map.summary(goalId)
-        const goal = await ws.map.goal(goalId)
-        const outOfBudget = goal.token_budget > 0 && goal.tokens_used >= goal.token_budget
-        // Only work in progress can open up new gaps, so with none there is nothing to wait for.
-        const paused = (await ws.map.pausedUntil(goalId, executor.name)) > 0
-        const waitsForOwner = !!opt.waitForOwner && s.human > 0
-        if (outOfBudget && s.done < s.total && !errors.some(e => /token budget/.test(e))) errors.push(`The token budget of ${goal.token_budget} is used up. Raise it with: anest budget ${goalId} <tokens>`)
-        if (outOfBudget || (!s.working && !(s.owed && sweepFailed < 3) && !(paused && s.ready) && !waitsForOwner)) return
-        if (!s.working && !s.owed && waitsForOwner && !told) { told = true; log('Waiting for your answer. Agents go on as soon as you give it.') }
-        await sleep(opt.idleMs ?? 1000)
-        continue
-      }
+      const c = await look(agent, executor.name)
+      if (c === 'over') return
+      if (!c) continue
       const id = c.attempt.id
       told = false
       log(`${agent} claimed ${c.gap.key}`)

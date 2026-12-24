@@ -127,6 +127,20 @@ test('one vendor running out leaves its gap to the others, who do not wait', asy
   const r = await runFleet(ws, goal, [out, fine], { idleMs: 5, limitWaitMs: 60_000, log: l => { const m = /(agent-\d) .*accepted/.exec(l); if (m) order.push(m[1]) } })
   assert.equal(r.done, 3); assert.deepEqual(order, ['agent-2', 'agent-2', 'agent-2'])
 })
+test('of many idle agents only one keeps asking, and all of them stop at the end', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'true' }, { key: 'b', check: 'true', needs: ['a'] }, { key: 'c', check: 'true', needs: ['a'] }])
+  let asked = 0
+  const next = ws.next.bind(ws); ws.next = (...a) => { asked++; return next(...a) }
+  const t0 = Date.now(), agents = new Set<string>()
+  const out = await runFleet(ws, goal, fleet(300, { name: 'fake', route: '', async run(prompt) {
+    if (prompt.includes('gap: a')) await new Promise(r => setTimeout(r, 1000))
+    else { agents.add(prompt); await new Promise(r => setTimeout(r, 300)) }
+    return { text: '', tokens: 0 }
+  } }), { idleMs: 50 })
+  assert.equal(out.done, 3); assert.equal(agents.size, 2)
+  // Everybody asks once at the start. After that it is one question per wait.
+  assert.ok(asked < 300 + 80, `asked ${asked} times`); assert.ok(Date.now() - t0 < 8000)
+})
 test('agents leave the last part of a plan to the owner, who can change how much', async () => {
   const { ws, goal } = setup(['a', 'b', 'c'].map(key => ({ key, check: 'true' })))
   let turns = 0
