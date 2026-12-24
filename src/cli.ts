@@ -33,6 +33,7 @@ For you:
   anest answer <question> <text>    answer a question so agents can continue
   anest run <goal> [fleet]          run agents with your own accounts, e.g. claude:2,codex:1 (default claude:2)
                                     with "all" as the goal they do every goal, one after the other
+                                    --stop-at 50 ends them when 50% of any limit of your plan is used, --minutes 60 after an hour
   anest stop <goal>                 stop its running agents; their unfinished files are kept
   anest note <text>                 tell every agent of this project something
   anest always [text]               what you want of every agent in every project; without a text, show it
@@ -92,7 +93,6 @@ async function main() {
       return print(id)
     }
     case 'plan': {
-      const take = (flag: string) => { const i = a.indexOf(flag); return i < 0 ? undefined : (need(i + 1, flag.slice(2)), a.splice(i, 2)[1]) }
       const file = take('--file'), goal = take('--goal'), text = file ? readText(file) : need(0, 'what you want')
       // The panel's way of passing the owner's words on.
       if (file && /^ask-[0-9a-f]{8}\.txt$/.test(basename(file))) rmSync(file, { force: true })
@@ -114,6 +114,7 @@ async function main() {
       return main()
     }
     case 'run': {
+      const { stopAt, minutes } = lines()
       const spec = a[1] ?? 'claude:2', fleet = parseFleet(spec, customAgents(root)), size = `${fleet.length} ${fleet.length === 1 ? 'agent' : 'agents'} on: `
       ws.clearLeftovers()
       const work = (goal: string, stop: AbortController, waitForOwner: boolean) => {
@@ -121,14 +122,14 @@ async function main() {
         const beat = () => { try { if (map.fleetSeen(name, goal, spec)) stop.abort() } catch { /* The map was busy. Try again next time. */ } }
         beat()
         const timer = setInterval(beat, 1000)
-        return runFleet(ws, goal, fleet, { log: print, waitForOwner, name, stop: stop.signal })
-          .then(r => { map.fleetEnded(name, r.errors.at(-1)); return r }, e => { map.fleetEnded(name, String(e.message)); throw e })
+        return runFleet(ws, goal, fleet, { log: print, waitForOwner, name, stop: stop.signal, stopAt })
+          .then(r => { map.fleetEnded(name, r.errors.at(-1)); if (r.halted) stop.abort(); return r }, e => { map.fleetEnded(name, String(e.message)); throw e })
           .finally(() => clearInterval(timer))
       }
       if (need(0, 'goal') === 'all') {
         entitle('every goal')
         print(`${size}every goal, one after the other`)
-        const r = await stoppable(stop => runAll(map, goal => work(goal, stop, false), { log: print, stop: stop.signal }))
+        const r = await stoppable(stop => runAll(map, goal => work(goal, stop, false), { log: print, stop: stop.signal }), minutes)
         print(`\n${r.done} goals are complete.${r.open.map(g => `\n${g.title}: ${g.done} of ${g.total} pieces done${g.human ? `, ${g.human} need your answer` : ''}`).join('')}`)
         for (const e of new Set(r.errors)) print(`Problem: ${e}`)
         if (r.open.length && r.errors.length) process.exitCode = 1
@@ -137,7 +138,7 @@ async function main() {
       const { id, title } = map.goal(a[0])
       entitle(title)
       print(size + title)
-      return report(await stoppable(stop => work(id, stop, true)), id)
+      return report(await stoppable(stop => work(id, stop, true), minutes), id)
     }
     case 'stop': {
       const running = map.fleets(need(0, 'goal'))
@@ -221,9 +222,22 @@ async function sharedRepo(root: string, name = 'origin') {
   return at
 }
 
+/** Take an option and its value out of the command. */
+const take = (flag: string) => { const i = a.indexOf(flag); return i < 0 ? undefined : (need(i + 1, flag.slice(2)), a.splice(i, 2)[1]) }
+/** Where the owner wants a run to end, whatever is left to do. */
+function lines() {
+  const number = (flag: string, most: number) => {
+    const text = take(flag), n = Number(text?.replace('%', ''))
+    if (text !== undefined && !(n > 0 && n <= most)) throw new MapError('usage', `${flag} needs a number from 1 to ${most}`)
+    return text === undefined ? undefined : n
+  }
+  return { stopAt: number('--stop-at', 100), minutes: number('--minutes', 10_000) }
+}
+
 /** Ctrl+C, closing the terminal and "anest stop" all end the agents properly instead of leaving them behind. */
-async function stoppable<T>(work: (stop: AbortController) => Promise<T>): Promise<T> {
+async function stoppable<T>(work: (stop: AbortController) => Promise<T>, minutes = 0): Promise<T> {
   const stop = new AbortController()
+  if (minutes) setTimeout(() => { print(`Stopping: your ${minutes} minutes are over.`); stop.abort() }, minutes * 60_000).unref()
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(s, () => stop.abort())
   return work(stop)
 }
@@ -278,8 +292,11 @@ function noteText(what: string): string {
 async function worker(ws: Workspace | JoinedWorkspace) {
   const map = ws.map
   switch (cmd) {
-    case 'run': return report(await stoppable(stop => runFleet(ws, need(0, 'goal'), parseFleet(a[1] ?? 'claude:2', customAgents(ws.root)),
-      { log: print, waitForOwner: true, stop: stop.signal })))
+    case 'run': {
+      const { stopAt, minutes } = lines()
+      return report(await stoppable(stop => runFleet(ws, need(0, 'goal'), parseFleet(a[1] ?? 'claude:2', customAgents(ws.root)),
+        { log: print, waitForOwner: true, stop: stop.signal, stopAt }), minutes))
+    }
     case 'always': {
       if (a.length) setAlways([always(), a[0] === '--file' ? readText(need(1, 'file')) : a.join(' ')].filter(Boolean).join('\n'))
       return print(`${always() || 'Nothing yet. Add something with: anest always "<text>"'}\n\nChange it in ${alwaysFile()}`)

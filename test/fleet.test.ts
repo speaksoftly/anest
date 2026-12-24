@@ -156,6 +156,14 @@ test('how full the plan is comes from the event of Claude Code and the session r
   const { dir, command, say } = fakeCli()
   say({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', utilization: 0.92, resetsAt: 2000 } }, { type: 'result', is_error: false, session_id: 's1', result: '' })
   assert.deepEqual((await new ClaudeCodeExecutor(command).run('x', dir)).plan, { used: 92, resetsAt: 2_000_000 })
+  // Newer versions tell each window apart, and only that.
+  const later = Math.round(Date.now() / 1000) + 9000, info = { status: 'allowed', rateLimitType: 'five_hour', resetsAt: later, isUsingOverage: false }
+  const event = (five: number, week: number, o = {}) => ({ type: 'rate_limit_event', rate_limit_info: { ...info, ...o, unifiedWindows: { five_hour: { utilization: five, resetsAt: later }, seven_day: { utilization: week, resetsAt: later + 1 }, old: { utilization: 1, resetsAt: 5 } } } })
+  const heard: number[] = [], end = { type: 'result', is_error: false, session_id: 's1', result: '' }
+  say(event(0.1, 0.3), event(0.11, 0.345), end)
+  assert.deepEqual((await new ClaudeCodeExecutor(command).run('x', dir, undefined, undefined, p => heard.push(p.used))).plan, { used: 34.5, resetsAt: (later + 1) * 1000 })
+  assert.deepEqual(heard, [30, 34.5])
+  say(event(0.1, 0.3, { isUsingOverage: true }), end); assert.equal((await new ClaudeCodeExecutor(command).run('x', dir)).plan!.used, 100)
   const day = join(dir, 'sessions', '2026', '12', '24'); mkdirSync(day, { recursive: true })
   const line = (a: number, b: number) => JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary: { used_percent: a, resets_at: 1 }, secondary: { used_percent: b, resets_at: 2 } } } })
   writeFileSync(join(day, 'rollout-2026-12-24T01-02-03-t1.jsonl'), `${line(1, 2)}\n${line(20, 93)}\n{"type":"other"}\n`)
@@ -178,4 +186,26 @@ test('a fleet can mix vendors', () => {
   assert.deepEqual(parseFleet('openrouter/z/m-1:free:2,mine', { mine: ['x'] }).map(e => e.name), ['openrouter/z/m-1:free', 'openrouter/z/m-1:free', 'mine'])
   assert.deepEqual(parseFleet('3').map(e => e.name), ['claude', 'claude', 'claude'])
   for (const bad of ['gpt:1', 'claude:0', 'claude:x', '']) assert.throws(() => parseFleet(bad))
+})
+
+test('at the line the owner drew every agent ends at once, also when the use can not be told', async () => {
+  const run = async (o: { say?: number; plan?: number; tells?: boolean; planWaitMs?: number; ends?: boolean }) => {
+    const { ws, goal } = setup(['a', 'b', 'c'].map(key => ({ key, check: 'true' })))
+    let ended = 0
+    const e: Executor = { name: 'claude', route: '', tellsPlan: o.tells ?? true, async run(_p, dir, _r, stop, onPlan) {
+      writeFileSync(join(dir, 'half'), '1')
+      if (o.say !== undefined) setTimeout(() => onPlan!({ used: o.say! }), 30)
+      if (!o.ends) await new Promise<void>(ok => stop!.addEventListener('abort', () => { ended++; ok() }))
+      return { text: '', tokens: 0, ...(o.plan !== undefined && { plan: { used: o.plan } }) }
+    } }
+    const r = await runFleet(ws, goal, fleet(2, e), { idleMs: 5, stopAt: 50, planWaitMs: o.planWaitMs ?? 60_000 })
+    return { ...r, ended, claims: ws.map.summary(goal).working }
+  }
+  const at = await run({ say: 50.4 })
+  assert.deepEqual([at.done, at.ended, at.claims, at.errors.length], [0, 2, 0, 1]); assert.match(at.halted!, /50% of the claude plan is used, and you allowed 50%/)
+  assert.match((await run({ planWaitMs: 50 })).halted!, /did not say/)
+  assert.match((await run({ ends: true })).halted!, /did not say/)
+  assert.match((await run({ ends: true, plan: 60 })).halted!, /60%/)
+  const below = await run({ ends: true, plan: 49.9 }); assert.equal(below.done, 3); assert.equal(below.halted, undefined)
+  await assert.rejects(run({ tells: false }), /Nothing was started/)
 })
