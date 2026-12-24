@@ -119,8 +119,10 @@ test('a goal can go on after it is done, and finished work opens again when its 
 test('with many slow checks only the likely ones hold up a result, and the full round still finds what broke', async () => {
   const keys = Array.from({ length: 6 }, (_, i) => `k${i}`)
   // The last gap breaks the first one without touching its files.
-  const { ws, goal, show } = setup([...keys.map(key => ({ key, check: `sleep 0.1; test -f ${key} && ! test -f poison${key}` })), { key: 'end', check: 'test -f end', needs: keys }])
+  const { ws, goal, show } = setup([...keys.map(key => ({ key, check: `test -f ${key} && ! test -f poison${key}` })), { key: 'end', check: 'test -f end', needs: keys }])
+  // Fixed times, so that a busy computer doesn't change which checks are put off.
   ws.patienceMs = 100
+  ws.map.timings = () => new Map(keys.map(k => [`test -f ${k} && ! test -f poison${k}`, k === 'k0' ? 1e6 : 1]))
   const e: Executor = { name: 'e', route: '', async run(p, dir) {
     const key = /gap: (\w+)/.exec(p)![1]
     writeFileSync(join(dir, key), '')
