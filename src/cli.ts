@@ -9,7 +9,7 @@ import { Workspace, findRoot } from './workspace.ts'
 import { JoinedWorkspace, invitation, isJoined, join } from './remote.ts'
 import { clearMail, hostGit, hostHttp, isPublic } from './hub.ts'
 import { serve } from './server.ts'
-import { CLI, brief, parseFleet, runFleet, type Executor } from './runner.ts'
+import { CLI, brief, parseFleet, runFleet, type Executor, type Uses } from './runner.ts'
 import { readText } from './process.ts'
 import { trial } from './trial.ts'
 import { serveMcp, showMemory } from './mcp.ts'
@@ -33,7 +33,8 @@ For you:
   anest answer <question> <text>    answer a question so agents can continue
   anest run <goal> [fleet]          run agents with your own accounts, e.g. claude:2,codex:1 (default claude:2)
                                     with "all" as the goal they do every goal, one after the other
-                                    --stop-at 50 ends them when 50% of any limit of your plan is used, --minutes 60 after an hour
+                                    --stop-at 50 ends them when 50% of any limit of your plan is used, --minutes 60 after an hour.
+                                    --stop-at 5h=50,week=65 draws a line for each limit; one that is not named does not count
   anest stop <goal>                 stop its running agents; their unfinished files are kept
   anest note <text>                 tell every agent of this project something
   anest always [text]               what you want of every agent in every project; without a text, show it
@@ -231,7 +232,11 @@ function lines() {
     if (text !== undefined && !(n > 0 && n <= most)) throw new MapError('usage', `${flag} needs a number from 1 to ${most}`)
     return text === undefined ? undefined : n
   }
-  return { stopAt: number('--stop-at', 100), minutes: number('--minutes', 10_000) }
+  // One line for every limit of the plan, or one for each: 5h=50,week=65
+  const at = a[a.indexOf('--stop-at') + 1], named = a.includes('--stop-at') && at?.includes('=')
+  if (named && !/^(5h|week)=[1-9]\d?%?(,(5h|week)=[1-9]\d?%?)?$/.test(at)) throw new MapError('usage', '--stop-at needs a percentage such as 50, or 5h=50,week=65')
+  const stopAt = named ? Object.fromEntries(take('--stop-at')!.split(',').map(x => x.split('=')).map(([k, n]) => [k, parseInt(n)])) as Uses : number('--stop-at', 100)
+  return { stopAt, minutes: number('--minutes', 10_000) }
 }
 
 /** Ctrl+C, closing the terminal and "anest stop" all end the agents properly instead of leaving them behind. */
