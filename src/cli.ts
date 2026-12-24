@@ -19,6 +19,7 @@ For you:
                                     let an agent write the plan; with a fleet, start on it at once
   anest goal <plan.json>            add a goal: {title, protect:[], files:[{path,content}], tokenBudget, setup, gaps:[{key,title,spec,check,needs}]}
                                     with goal:<id> it continues that goal; checks that already pass are refused unless you add --anyway
+  anest results [goal]              how each model did: finished, failed its check, gave up, minutes per piece
   anest archive <goal>              put a goal away; its result and memory stay
   anest status [goal]               progress and questions waiting for you
   anest ui [port]                   open a local page with progress and questions
@@ -144,6 +145,10 @@ async function main() {
       try { await clearMail(root, readFileSync(resolve(root, '.anest', 'mailbox'), 'utf8'), a[0]) }
       catch { print('Its messages could not be removed from the shared repository now. "anest host git" removes them at its next start.') }
       return
+    }
+    case 'results': {
+      const list = map.results(a[0] ? map.goal(a[0]).id : '')
+      return print(list.map(r => `${r.model}: ${r.accepted} finished${r.minutes ? ` (${r.minutes} minutes each)` : ''}, ${r.rejected} failed their check, ${r.unfinished} gave up`).join('\n') || 'No results yet.')
     }
     case 'archive': map.archive(need(0, 'goal')); return print('Put away. Its result and memory stay.')
     case 'answer': map.answer(need(0, 'question id'), a.slice(1).join(' ') || need(1, 'answer')); return print('Answered')

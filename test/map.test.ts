@@ -172,3 +172,27 @@ test('a fleet counts as running until it ends or goes silent', () => {
   assert.equal(map.overview(goal).problem, 'not signed in')
   assert.throws(() => map.stopFleet('f'), code('not_found'))
 })
+test('a search without a full match returns what fits best, also in Chinese', () => {
+  const { map, goal } = setup([{ key: 'a' }])
+  map.note('x', '登录接口超时是因为连接池太小'); map.note('x', 'The login page uses cookies'); map.note('x', '价格页已完成')
+  assert.equal(map.recall(goal, '登录 cookies 超时时间')[0].text, '登录接口超时是因为连接池太小')
+  assert.deepEqual(map.recall(goal, 'login cookies').map(m => m.text), ['The login page uses cookies'])
+  assert.deepEqual(map.recall(goal, '数据库'), [])
+})
+test('an agent gets the memory that fits its gap, not only the newest, and never too much', () => {
+  const { map, goal } = setup([{ key: 'a' }, { key: 'pay', title: '支付回调', spec: '处理微信支付回调的签名验证' }])
+  map.note('x', '微信支付回调的签名验证要用原始请求体')
+  for (let i = 0; i < 80; i++) map.note('x', `无关的记录 ${i} ${'.'.repeat(800)}`)
+  map.claim(goal, 'one')
+  const { memory } = map.claim(goal, 'two')!
+  assert.ok(memory.some(m => /原始请求体/.test(m.text)))
+  assert.ok(memory.reduce((n, m) => n + m.text.length, 0) <= LIMITS.briefChars)
+})
+test('what one model could not do goes to another when there is a choice', () => {
+  const { map, goal } = setup([{ key: 'hard', priority: 5 }, { key: 'easy' }, { key: 'easy2' }])
+  const c = map.claim(goal, 'x', '', 'one')!
+  for (let i = 0; i < LIMITS.submissionsPerAttempt; i++) map.fail(c.attempt.id, 'red')
+  assert.equal(map.claim(goal, 'x', '', 'one')!.gap.key, 'easy')
+  assert.equal(map.claim(goal, 'y', '', 'two')!.gap.key, 'hard')
+  assert.deepEqual(map.results(goal).map(r => [r.model, r.rejected]), [['one', 1]])
+})

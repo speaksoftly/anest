@@ -73,7 +73,7 @@ test('a workspace on another machine is left alone', async () => {
   try { assert.equal((await w.request('state', { locale: 'en' }) as any).problem, 'elsewhere') } finally { await w.deactivate() }
 })
 test('the panel plans, starts, and answers', async () => {
-  const goal = { id: 'g', title: 'Page', tokens: 0, branch: 'b', problem: '', recent: [], fleets: [], paused: [], questions: [{ id: 'q', gap: 'A', text: 'Red or blue?' }], gaps: [], summary: { total: 1, done: 0, human: 1, ready: 0, working: 0, waiting: 0, owed: 0 } }
+  const goal = { id: 'g', title: 'Page', tokens: 0, branch: 'b', problem: '', recent: [], results: [], fleets: [], paused: [], questions: [{ id: 'q', gap: 'A', text: 'Red or blue?' }], gaps: [], summary: { total: 1, done: 0, human: 1, ready: 0, working: 0, waiting: 0, owed: 0 } }
   const sent: any[] = [], note = (name: string) => (input: any) => { sent.push([name, input]); return null }
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: {
     state: { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, goals: [goal] } },
@@ -99,7 +99,7 @@ test('a plan the owner wants to run starts by itself, once, and others do not', 
   } finally { await w.deactivate() }
 })
 test('what the owner wrote stays until the plan is there', async () => {
-  const goal = (id: string) => ({ id, title: id, tokens: 0, branch: 'b', problem: '', recent: [], fleets: [], paused: [], questions: [], gaps: [], summary: { total: 1, done: 0, human: 0, ready: 1, working: 0, waiting: 0, owed: 0 } })
+  const goal = (id: string) => ({ id, title: id, tokens: 0, branch: 'b', problem: '', recent: [], results: [], fleets: [], paused: [], questions: [], gaps: [], summary: { total: 1, done: 0, human: 0, ready: 1, working: 0, waiting: 0, owed: 0 } })
   const state = (...goals: string[]) => ({ problem: 'none' as const, detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, goals: goals.map(goal) } })
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: { state: state('one'), plan: () => null } as any }) })
   await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: '开始规划' })

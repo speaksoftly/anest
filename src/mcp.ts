@@ -27,7 +27,7 @@ const claim = str('The claim that claim_gap returned')
 const TOOLS: Record<string, { description: string; properties?: object; required?: string[]; readOnly?: boolean }> = {
   recall: {
     description: 'Search what agents of any vendor recorded about this project: facts, dead ends, decisions, handoffs. Use it before you start and when something is unclear. Without words it returns the newest.',
-    properties: { words: str('Words that must all appear') }, readOnly: true,
+    properties: { words: str('What you are looking for, in a few words') }, readOnly: true,
   },
   remember: {
     description: 'Record something other agents need, so nobody has to find it out again. Use kind "handoff" when you stop or reach a milestone: what is done, the next step, open risks. Never record passwords or keys.',

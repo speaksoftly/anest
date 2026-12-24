@@ -131,6 +131,7 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
               {goal.recent.map((e, i) => (
                 <Text key={i} size="sm" muted>{time(e.at)} {e.gap ? `${e.gap}: ` : ''}{t.events[e.type] ?? e.type}{e.agent ? ` (${e.agent})` : ''}</Text>
               ))}
+              {goal.results.map((r) => <Text key={r.model} size="sm" muted>{r.model}: {r.accepted} {t.done}{r.rejected ? `, ${r.rejected} ${t.failed}` : ''}</Text>)}
               {goal.tokens ? <Text size="sm" muted>{new Intl.NumberFormat(env.locale, { notation: 'compact' }).format(goal.tokens)} {t.used}</Text> : null}
             </Stack>
           </Collapsible>

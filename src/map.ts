@@ -63,6 +63,8 @@ export const LIMITS = {
   failuresBeforeHuman: 5,
   triesBeforeHuman: 12,    // counts crashes and expiries too, so a gap can't burn budget forever
   maxDepth: 6,
+  /** Characters of shared memory an agent gets with its task. */
+  briefChars: 16_000,
   /** A fleet that hasn't been heard from for this long is gone, even if it never said so. */
   fleetSilentMs: 30_000,
   /** One priority point is worth this much waiting, so an avoided gap always reaches the front. */
@@ -130,6 +132,15 @@ CREATE INDEX IF NOT EXISTS events_type ON events(goal_id, type, id);
 const newId = (prefix: string) => `${prefix}_${randomBytes(6).toString('hex')}`
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
+
+/** Words of a text for comparing. Chinese, Japanese and Korean have no spaces, so pairs of characters stand in for words. */
+function terms(text: string): Set<string> {
+  const out = new Set(text.toLowerCase().match(/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\d_]{3,}/gu) ?? [])
+  for (const run of text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]{2,}/gu) ?? [])
+    for (let i = 0; i + 1 < run.length; i++) out.add(run.slice(i, i + 2))
+  return out
+}
+const overlap = (a: Set<string>, b: Set<string>) => { let n = 0; for (const t of a) if (b.has(t)) n++; return n }
 
 export class GoalMap {
   private db: DatabaseSync
@@ -281,12 +292,16 @@ export class GoalMap {
       const goal = this.goal(goalId)
       if (goal.token_budget > 0 && goal.tokens_used >= goal.token_budget) return null
       if (this.pausedUntil(goalId, model)) return null
-      const row = this.get(`SELECT * FROM gaps g WHERE goal_id=? AND status='open' AND blockers=0
+      const rows = (limit: number) => this.all(`SELECT * FROM gaps g WHERE goal_id=? AND status='open' AND blockers=0
           AND active<parallel
           AND (?='map' OR assignee=?)
           AND NOT EXISTS(SELECT 1 FROM attempts a WHERE a.gap_id=g.id AND a.agent=? AND a.status='active')
-        ORDER BY rank DESC LIMIT 1`, goalId, goal.strategy, agent, agent)
+        ORDER BY rank DESC LIMIT ?`, goalId, goal.strategy, agent, agent, limit)
+      let [row] = rows(1)
       if (!row) return null
+      // What one model could not solve goes to another when there is a choice. A second look by the same one often fails the same way.
+      const failedHere = (gap: Gap) => gap.failures > 0 && this.get(`SELECT model FROM attempts WHERE gap_id=? AND status='rejected' ORDER BY rowid DESC LIMIT 1`, gap.id)?.model === model
+      if (model && failedHere(row)) row = rows(20).find(g => !failedHere(g)) ?? row
       const id = newId('try')
       this.run(`INSERT INTO attempts(id,gap_id,agent,role,model,status,lease_until,started_at) VALUES(?,?,?,?,?,'active',?,?)`,
         id, row.id, agent, role, model, this.now() + LIMITS.leaseMs, this.now())
@@ -308,16 +323,24 @@ export class GoalMap {
   private static MEMORY = `SELECT m.id, m.kind, m.text, m.source, m.attempt_id, coalesce(g.title,'the project') gap
     FROM memory m LEFT JOIN gaps g ON g.id=m.gap_id`
 
-  /** Everything recorded on this gap and on what it builds on, then the newest from its region. */
+  /**
+   * Everything recorded on this gap and on what it builds on, then shared decisions, then what fits the
+   * gap best or is newest in its region. Kept short enough to read: the rest can be searched.
+   */
   private relevant(goalId: string, gap: Gap): Memory[] {
     // Each part is read newest first from its own index and stops at the limit, so a long history costs nothing.
     const near = this.all(`${GoalMap.MEMORY} WHERE m.id IN (SELECT id FROM memory WHERE replaced_by IS NULL AND
-      (gap_id=?1 OR gap_id IN (SELECT needs_id FROM needs WHERE gap_id=?1)) ORDER BY id DESC LIMIT 30)`, gap.id)
+      (gap_id=?1 OR gap_id IN (SELECT needs_id FROM needs WHERE gap_id=?1)) ORDER BY id DESC LIMIT 30) ORDER BY m.gap_id=?1 DESC, m.id DESC`, gap.id)
     const decided = this.all(`${GoalMap.MEMORY} WHERE m.goal_id=? AND m.replaced_by IS NULL AND m.kind='decision' ORDER BY m.id DESC LIMIT 30`, goalId)
     const region = [[goalId, gap.region], [goalId, 'all'], ['', 'all']].flatMap(([goal, region]) => this.all(`${GoalMap.MEMORY}
-      WHERE m.goal_id=? AND m.region=? AND m.replaced_by IS NULL AND m.kind<>'handoff' ORDER BY m.id DESC LIMIT 30`, goal, region))
-      .sort((a, b) => b.id - a.id).slice(0, 30)
-    return [...new Map([...near, ...decided, ...region].map(m => [m.id, m])).values()].sort((a, b) => a.id - b.id)
+      WHERE m.goal_id=? AND m.region=? AND m.replaced_by IS NULL AND m.kind<>'handoff' ORDER BY m.id DESC LIMIT 100`, goal, region))
+      .sort((a, b) => b.id - a.id)
+    const wanted = terms(`${gap.key} ${gap.title} ${gap.spec}`)
+    const fitting = region.map(m => ({ m, fit: overlap(wanted, terms(`${m.gap} ${m.text}`)) })).filter(x => x.fit > 1)
+      .sort((a, b) => b.fit - a.fit).slice(0, 20).map(x => x.m)
+    let room = LIMITS.briefChars
+    return [...new Map([...near, ...decided, ...region.slice(0, 10), ...fitting].map(m => [m.id, m])).values()]
+      .filter(m => (room -= m.text.length + 60) >= 0).sort((a, b) => a.id - b.id)
   }
 
   private previous(gapId: string) {
@@ -353,12 +376,21 @@ export class GoalMap {
     })
   }
 
-  /** Find memories from any region or gap, and project notes. All words must appear. Without a goal, search them all. */
+  /**
+   * Find memories from any region or gap, and project notes. Those with all words come first. When none
+   * has them all, the best partial matches are returned. Without a goal, search them all.
+   */
   recall(goalId: string, query: string, limit = 20): Memory[] {
-    const words = query.split(/\s+/).filter(Boolean)
-    return this.all(`${GoalMap.MEMORY} WHERE m.replaced_by IS NULL ${goalId ? `AND m.goal_id IN (?,'')` : ''}
-      ${words.map(() => `AND instr(lower(m.text||' '||m.source||' '||coalesce(g.title,'')), lower(?))>0`).join(' ')} ORDER BY m.id DESC LIMIT ?`,
-      ...(goalId ? [goalId] : []), ...words, limit)
+    const words = query.toLowerCase().split(/[\s,.;:!?，。；：！？、]+/).filter(Boolean).slice(0, 12), where = goalId ? `AND m.goal_id IN (?,'')` : ''
+    const find = (list: string[], how: string) => this.all(`${GoalMap.MEMORY} WHERE m.replaced_by IS NULL ${where}
+      ${list.length ? `AND (${list.map(() => `instr(lower(m.text||' '||m.source||' '||coalesce(g.title,'')), ?)>0`).join(how)})` : ''} ORDER BY m.id DESC LIMIT ?`,
+      ...(goalId ? [goalId] : []), ...list, how === ' OR ' ? 500 : limit) as Memory[]
+    const all = find(words, ' AND ')
+    if (all.length || !words.length) return all
+    const wanted = terms(query), parts = [...wanted].slice(0, 40)
+    if (!parts.length) return []
+    return find(parts, ' OR ').map(m => ({ m, fit: overlap(wanted, terms(`${m.text} ${m.source} ${m.gap}`)) }))
+      .sort((a, b) => b.fit - a.fit || b.m.id - a.m.id).slice(0, limit).map(x => x.m)
   }
 
   /** Free every claim whose lease ran out, so a crashed agent never blocks a gap. */
@@ -653,6 +685,14 @@ export class GoalMap {
   fleets(goalId: string): Fleet[] {
     return this.all('SELECT name, goal_id, agents, stopping FROM fleets WHERE goal_id=? AND ended_at IS NULL AND seen_at>?',
       goalId, this.now() - LIMITS.fleetSilentMs)
+  }
+
+  /** How the models did on a goal, or on all of them, so the owner can choose whom to start. */
+  results(goalId = ''): { model: string; accepted: number; rejected: number; unfinished: number; minutes: number }[] {
+    return this.all(`SELECT a.model, sum(a.status='accepted') accepted, sum(a.status='rejected') rejected, sum(a.status IN ('expired','released')) unfinished,
+        round(avg(CASE WHEN a.status='accepted' THEN (a.ended_at-a.started_at)/60000.0 END), 1) minutes
+      FROM attempts a JOIN gaps g ON g.id=a.gap_id WHERE a.model<>'' AND a.status<>'active' AND (?1='' OR g.goal_id=?1)
+      GROUP BY a.model ORDER BY accepted DESC`, goalId)
   }
 
   /** What the owner's page shows. Finished gaps are only counted, so the page stays small. */
