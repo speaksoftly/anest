@@ -9,7 +9,7 @@
 | DeepSeek | OpenCode 免费模型 `deepseek-v4.1-flash-free` | 不需要 | **通过**，与 Codex、混元双向，Windows |
 | 腾讯混元 | OpenCode 免费模型 `hy4-flash-free` | 不需要 | **通过**，与 DeepSeek 双向，Windows |
 | OpenCode 免费模型 big-pickle、mimo-v2.6、muse-ember-1.1、nemotron-3.5-lightning、nemotron-3.5-super-vl | OpenCode | 不需要 | **通过**，与 DeepSeek 双向，Windows |
-| flint-v1.1 | OpenCode 免费模型 | 不需要 | 未通过：能接手，但自己开头时没写共享记忆，待复测 |
+| flint-v1.1 | OpenCode 免费模型 | 不需要 | 未通过：只能接手，不能开头。两次都没有按要求留下交接 |
 | iceman、subq-savant-1.4 | OpenCode 免费模型 | 不需要 | 未能测试：对方服务过载或报错 |
 | Google、xAI、Mistral、Moonshot、智谱、MiniMax 等 | OpenCode | 缺 | 有账号后可测 |
 | Azure、Amazon Bedrock、Google Vertex | OpenCode | 缺 | 有账号后可测 |

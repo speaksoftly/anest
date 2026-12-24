@@ -9,7 +9,7 @@ import { words } from './words'
 const state = atom<State | null>(null)
 const error = atom('')
 const busy = atom('')
-const planned = atom(false)
+const planned = atom<'' | 'planned' | 'planGoes'>('')
 const goalText = atom('goalText', '', { persist: 'workspace' })
 const agents = atom<string | null>(null)
 const drafts = atom<Record<string, string>>('drafts', {})
@@ -28,8 +28,8 @@ async function run(name: string, work: () => Promise<unknown>) {
 const show = (s: State) => {
   // A new goal has arrived, so the note about planning it has done its job.
   const before = read(state)?.project, now = s.project
-  if (before && now && before.root === now.root && (now.goals.length > before.goals.length || now.goals.some(g => g.summary.total > (before.goals.find(b => b.id === g.id)?.summary.total ?? Infinity)))) set(planned, false)
-  if (before?.root !== now?.root) { set(found, null); set(planned, false) }
+  if (before && now && before.root === now.root && (now.goals.length > before.goals.length || now.goals.some(g => g.summary.total > (before.goals.find(b => b.id === g.id)?.summary.total ?? Infinity)))) set(planned, '')
+  if (before?.root !== now?.root) { set(found, null); set(planned, '') }
   set(state, s)
 }
 
@@ -38,14 +38,14 @@ export function setup(ctx: PanelContext) {
   void run('', async () => show(await plugin.request('state', { locale: env.locale })))
 }
 
-const change = (goal: string) => run('plan', async () => {
-  await plugin.request('plan', { text: read(drafts)[goal] ?? '', goal })
+const change = (goal: string, go: boolean) => run('plan', async () => {
+  await plugin.request('plan', { text: read(drafts)[goal] ?? '', goal, go })
   update(drafts, ({ [goal]: _, ...rest }) => rest)
-  set(planned, true)
+  set(planned, go ? 'planGoes' : 'planned')
 })
-const plan = () => run('plan', async () => {
-  await plugin.request('plan', { text: read(goalText) })
-  set(goalText, ''); set(planned, true)
+const plan = (go: boolean) => run('plan', async () => {
+  await plugin.request('plan', { text: read(goalText), go })
+  set(goalText, ''); set(planned, go ? 'planGoes' : 'planned')
 })
 const search = () => run('search', async () => set(found, await plugin.request('recall', { words: read(query) })))
 const save = () => run('save', async () => { await plugin.request('remember', { text: read(tell) }); set(tell, ''); if (read(found)) set(found, await plugin.request('recall', { words: read(query) })) })
@@ -53,6 +53,16 @@ const reply = (id: string) => run(id, async () => {
   await plugin.request('answer', { id, text: read(drafts)[id] ?? '' })
   update(drafts, ({ [id]: _, ...rest }) => rest)
 })
+
+function PlanButtons({ ready, plan }: { ready: boolean; plan: (go: boolean) => void }) {
+  const t = words(), off = !ready || !!read(busy)
+  return (
+    <Row gap="xs">
+      <Button size="sm" disabled={off} onPress={() => plan(false)}>{t.plan}</Button>
+      <Button size="sm" variant="outline" disabled={off} onPress={() => plan(true)}>{t.planGo}</Button>
+    </Row>
+  )
+}
 
 function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
   const t = words(), s = goal.summary, complete = s.done === s.total
@@ -122,8 +132,8 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
         <Collapsible title={t.more}>
           <Stack gap="xs">
             <Textarea label={t.more} labelHidden placeholder={t.moreHint} rows={2} value={read(drafts)[goal.id] ?? ''}
-              onChange={(v) => update(drafts, (d) => ({ ...d, [goal.id]: v }))} onSubmit={() => void change(goal.id)} />
-            <Button size="sm" variant="outline" disabled={!read(drafts)[goal.id]?.trim() || !!read(busy)} onPress={() => void change(goal.id)}>{t.plan}</Button>
+              onChange={(v) => update(drafts, (d) => ({ ...d, [goal.id]: v }))} onSubmit={() => void change(goal.id, false)} />
+            <PlanButtons ready={!!read(drafts)[goal.id]?.trim()} plan={(go) => void change(goal.id, go)} />
           </Stack>
         </Collapsible>
       </Stack>
@@ -166,9 +176,9 @@ export default function Panel() {
       <Heading>{name}</Heading>
       {wrong}
       <Stack gap="xs">
-        <Textarea label={t.newGoal} placeholder={t.goalHint} rows={3} value={read(goalText)} onChange={(v) => set(goalText, v)} onSubmit={() => void plan()} />
-        <Button disabled={!read(goalText).trim() || !!read(busy)} onPress={() => void plan()}>{t.plan}</Button>
-        {read(planned) ? <Text size="sm" muted>{t.planned}</Text> : null}
+        <Textarea label={t.newGoal} placeholder={t.goalHint} rows={3} value={read(goalText)} onChange={(v) => set(goalText, v)} onSubmit={() => void plan(false)} />
+        <PlanButtons ready={!!read(goalText).trim()} plan={(go) => void plan(go)} />
+        {read(planned) ? <Text size="sm" muted>{t[read(planned) as 'planned' | 'planGoes']}</Text> : null}
       </Stack>
       {goals.length ? goals.map((g, i) => <Goal key={g.id} goal={g} open={i === 0} />) : read(planned) ? null : <EmptyState icon="flag" title={t.noGoals} description={t.noGoalsHint} />}
       <Memory />

@@ -64,7 +64,25 @@ export default async function activate(orca: OrcaWorkerApi) {
     return { workspaceId: w.id, projectId: w.projectId, root: s.project.root, goals: s.project.goals }
   }
 
+  // Plans the owner wants to run as soon as they are ready, by project. Kept only while Orca is open:
+  // after a restart nothing starts by itself.
+  const waiting = new Map<string, { workspaceId: string; before: Map<string, number>; until: number }>()
+  const launch = async (root: string, workspaceId: string, goal: string, spec: string) => {
+    const { title, command } = await service.call('start', { root, goal, agents: spec })
+    await orca.host.call('terminal.create', { workspaceId, title: `Anest: ${title}`.slice(0, 80), command })
+  }
+  const startPlanned = async () => {
+    for (const [root, w] of waiting) {
+      const goals = (await service.call('view', { path: root }))?.goals ?? []
+      const ready = goals.find(g => g.summary.total > (w.before.get(g.id) ?? 0))
+      if (!ready && Date.now() < w.until) continue
+      waiting.delete(root)
+      if (ready && !ready.fleets.length) await launch(root, w.workspaceId, ready.id, await agents())
+    }
+  }
+
   const refresh = async () => {
+    await startPlanned()
     const s = await state(), now = JSON.stringify(s)
     if (now !== shown) { shown = now; orca.panels.post('state', s) }
     if (s.problem === 'node') return
@@ -88,9 +106,8 @@ export default async function activate(orca: OrcaWorkerApi) {
   orca.panels.handle('state', async ({ locale }) => { await orca.storage.set('locale', locale); return state() })
   orca.panels.handle('start', act(async ({ goal, agents }: { goal: string; agents: string }) => {
     const { root, workspaceId } = await here()
-    const { title, command } = await service.call('start', { root, goal, agents })
+    await launch(root, workspaceId, goal, agents)
     await orca.storage.set('agents', agents)
-    await orca.host.call('terminal.create', { workspaceId, title: `Anest: ${title}`.slice(0, 80), command })
   }))
   orca.panels.handle('stop', act(async ({ fleet }: { fleet: string }) => service.call('stop', { root: (await here()).root, fleet })))
   // The result opens as a workspace of its own, so the owner reviews and merges it the way they do everything in Orca.
@@ -104,10 +121,12 @@ export default async function activate(orca: OrcaWorkerApi) {
   orca.panels.handle('archive', act(async ({ goal }: { goal: string }) => service.call('archive', { root: (await here()).root, goal })))
   orca.panels.handle('remember', act(async ({ text }: { text: string }) => service.call('remember', { root: (await here()).root, text })))
   orca.panels.handle('recall', async ({ words }) => service.call('recall', { root: (await here()).root, words }))
-  orca.panels.handle('plan', act(async ({ text, goal }: { text: string; goal?: string }) => {
-    const { root, workspaceId } = await here()
+  orca.panels.handle('plan', act(async ({ text, goal, go }: { text: string; goal?: string; go?: boolean }) => {
+    const { root, workspaceId, goals } = await here()
     const { prompt } = await service.call('plan', { root, text, goal })
     await orca.host.call('agent.launch', { workspaceId, agent: String((await orca.settings.get('planner')) ?? 'claude'), prompt })
+    if (go) waiting.set(root, { workspaceId, before: new Map(goals.map(g => [g.id, g.summary.total])), until: Date.now() + 3600_000 })
+    else waiting.delete(root)
     // The new goal should show up in the status bar even if the owner looks at another project by then.
     if (!roots.includes(root)) { roots = [root, ...roots].slice(0, MAX_PROJECTS); await orca.storage.set('projects', roots) }
   }))

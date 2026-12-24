@@ -81,7 +81,20 @@ test('the panel plans, starts, and answers', async () => {
   await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: '开始规划' })
   await view.type({ label: '你的回答' }, '蓝色'); await view.press({ role: 'button', text: '发送' })
   await view.press({ role: 'button', text: '启动' })
-  assert.deepEqual(sent, [['plan', { text: '做一个网站' }], ['answer', { id: 'q', text: '蓝色' }], ['start', { goal: 'g', agents: 'claude:2' }]])
+  assert.deepEqual(sent, [['plan', { text: '做一个网站', go: false }], ['answer', { id: 'q', text: '蓝色' }], ['start', { goal: 'g', agents: 'claude:2' }]])
   assert.deepEqual(view.errors, []); assert.deepEqual(view.warnings, [])
   await view.unmount()
+})
+test('a plan the owner wants to run starts by itself, once, and others do not', async () => {
+  const root = project(), h = host(root), w = await mountWorker(worker, { host: h })
+  const add = (title: string) => { writeFileSync(join(root, '../p2.json'), JSON.stringify({ title, gaps: [{ key: 'a', title: 'A', check: 'test -f a' }] })); return cli(root, 'goal', join(root, '../p2.json')) }
+  const seen = (goal: string) => until(() => w.posts.some((p: any) => JSON.stringify(p).includes(goal)))
+  try {
+    await w.request('plan', { text: 'x' }); await seen(add('First'))
+    await w.request('plan', { text: 'y', go: true }); const second = add('Second'); await seen(second)
+    await until(() => h.callsOf('terminal.create').length)
+    await seen(add('Third'))
+    const started = h.callsOf('terminal.create') as any[]
+    assert.equal(started.length, 1); assert.match(started[0].command, new RegExp(`run ${second} `))
+  } finally { await w.deactivate() }
 })

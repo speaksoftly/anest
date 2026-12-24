@@ -4,6 +4,7 @@ import { execFileSync, execSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Workspace } from '../src/workspace.ts'
 import { GoalMap, LIMITS } from '../src/map.ts'
 import { fakeCli } from './fake.ts'
@@ -165,6 +166,15 @@ test('the command in the brief works from inside a claimed directory', () => {
   for (const l of brief(c).split('\n').filter(l => l.includes('cli.ts"'))) assert.doesNotMatch(l.replace(/"[^"]*"/g, ''), /[<>#|&]/)
   ws.map.release(c.attempt.id)
   assert.deepEqual(ws.next(goal, 'y')!.memory.map(m => m.text), ['hello'])
+})
+test('a note can come from a file, and one that a shell cut into pieces is refused', () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'true' }]), c = ws.next(goal, 'x')!
+  const cli = (...a: string[]) => execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(new URL('../src/cli.ts', import.meta.url)), ...a], { cwd: c.dir, encoding: 'utf8', stdio: 'pipe' })
+  mkdirSync(join(c.dir, '.anest')); writeFileSync(join(c.dir, '.anest', 'note.txt'), 'say "hi"\nand more\n')
+  cli('fact', c.attempt.id, '--file', '.anest/note.txt', '--all')
+  assert.throws(() => cli('fact', c.attempt.id, 'say ', 'hi', ''), /pieces/)
+  assert.deepEqual(ws.map.recall(goal, '').map(m => m.text), ['say "hi"\nand more'])
+  assert.equal(git(c.dir, 'status', '--porcelain'), '')
 })
 test('another vendor continues from the files and notes an interrupted agent left', async () => {
   const { ws, goal, show } = setup([{ key: 'a', check: 'grep -q "one two" a' }])

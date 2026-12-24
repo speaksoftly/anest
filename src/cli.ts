@@ -42,7 +42,7 @@ For agents:
   anest next <goal> <agent> [model] claim a gap
   anest renew <claim>
   anest submit <claim> [note]       check the work and merge it if it passes
-  anest fact|deadend|handoff|decide|split|ask|release <claim> ...
+  anest fact|deadend|handoff|decide|split|ask|release <claim> ...    with --file FILE in place of a long text
   anest recall <goal> [words]       search the shared memory
   anest mcp                         the shared memory and map as tools, for any agent that supports MCP`
 
@@ -164,6 +164,19 @@ function showRefused(ws: JoinedWorkspace) {
   for (const r of ws.refused(own)) { print(`NOT RECORDED, the host refused an earlier note: ${r.why}\n  Its text: ${r.text}`); process.exitCode = 1 }
 }
 
+/** The text of a note. Shells differ in what they do to quotes, so a text that arrived in pieces is refused, and a file always works. */
+function noteText(what: string): string {
+  const at = a.indexOf('--file')
+  if (at >= 0) {
+    const text = readFileSync(need(at + 1, 'file'), 'utf8').trim()
+    if (!text) throw new MapError('empty', 'That file is empty')
+    return text
+  }
+  const text = need(1, what), more = a.slice(2).filter((x, i, rest) => x !== '--all' && x !== '--replaces' && rest[i - 1] !== '--replaces')
+  if (more.length) throw new MapError('pieces', 'Nothing was recorded: your shell cut the text into pieces, probably at a quote. Write the text to a file and use --file FILE instead of the text.')
+  return text
+}
+
 /** Commands that work the same on the host and on a joined computer. */
 async function worker(ws: Workspace | JoinedWorkspace) {
   const map = ws.map
@@ -187,21 +200,21 @@ async function worker(ws: Workspace | JoinedWorkspace) {
       return
     }
     case 'fact': case 'deadend': {
-      const claim = need(0, 'claim'), text = need(1, 'text'), at = a.indexOf('--replaces')
+      const claim = need(0, 'claim'), text = noteText('text'), at = a.indexOf('--replaces')
       const o = { kind: cmd === 'fact' ? 'fact' as const : 'dead-end' as const, everywhere: a.includes('--all'),
         replaces: at < 0 ? undefined : Number(need(at + 1, 'memory number').replace('#', '')) }
       if (ws instanceof JoinedWorkspace) { await ws.tell('remember', [claim, text, o]); return print('Sent to the shared memory') }
       return print(`Recorded as #${ws.map.remember(claim, text, o)}`)
     }
     case 'handoff': {
-      const args = [need(0, 'claim'), need(1, 'text')] as const
+      const args = [need(0, 'claim'), noteText('text')] as const
       if (ws instanceof JoinedWorkspace) await ws.tell('handoff', [...args]); else ws.map.handoff(...args)
       return print('Recorded')
     }
     case 'recall': return print(showMemory(await map.recall(a[0] ?? '', a.slice(1).join(' '))) || 'Nothing recorded about that.')
     case 'decide': return print(await map.decide(need(0, 'claim'), need(1, 'name'), need(2, 'value')))
     case 'split': await map.split(need(0, 'claim'), JSON.parse(readFileSync(need(1, 'gaps file'), 'utf8'))); await ws.cleanup(a[0]); return print('Split. Claim the next gap.')
-    case 'ask': await map.ask(need(0, 'claim'), need(1, 'question')); await ws.cleanup(a[0]); return print('Asked. Claim the next gap.')
+    case 'ask': await map.ask(need(0, 'claim'), noteText('question')); await ws.cleanup(a[0]); return print('Asked. Claim the next gap.')
     case 'release': await ws.giveUp(need(0, 'claim'), a.slice(1).join(' ')); return print('Released')
     default: throw new MapError('usage', `Unknown command here: "${cmd}"\n\n${HELP}`)
   }
