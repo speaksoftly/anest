@@ -128,6 +128,8 @@ export class CodexExecutor implements Executor {
   name = 'codex'
   private command: string
   private tune: Tune
+  /** Tokens already counted, by session. A session that goes on reports all of its tokens again. */
+  private counted = new Map<string, number>()
   constructor(command = 'codex', tune: Tune = {}) { this.command = command; this.tune = tune }
   get route() { return `${this.command} ${this.tune.model ?? ''} ${process.env.OPENAI_BASE_URL ?? ''}` }
   async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<Turn> {
@@ -146,7 +148,12 @@ export class CodexExecutor implements Executor {
       }
       if (m.type === 'turn.failed' || m.type === 'error') failure = String(m.error?.message ?? m.message ?? 'Codex failed')
     })
-    if (finished) return { text, tokens, session }
+    if (finished) {
+      const before = (session && this.counted.get(session)) || 0
+      if (session) this.counted.set(session, tokens)
+      // Codex starts from zero again after it shortens a long conversation.
+      return { text, tokens: tokens >= before ? tokens - before : tokens, session }
+    }
     if (/usage limit|rate limit|429/i.test(failure)) throw new UsageLimitError(failure, { session, tokens })
     throw new Error(failure || err || 'Codex returned no result')
   }

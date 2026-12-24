@@ -114,7 +114,11 @@ test('Codex output is read for result, usage and limits', async () => {
   const { dir, command, say } = fakeCli(), started = { type: 'thread.started', thread_id: 't1' }
   say(started, { type: 'item.completed', item: { type: 'agent_message', text: 'done' } },
     { type: 'turn.completed', usage: { input_tokens: 10, cached_input_tokens: 4, output_tokens: 3 } })
-  assert.deepEqual(await new CodexExecutor(command).run('x', dir), { text: 'done', tokens: 9, session: 't1' })
+  const codex = new CodexExecutor(command)
+  assert.deepEqual(await codex.run('x', dir), { text: 'done', tokens: 9, session: 't1' })
+  // Going on in the same session, Codex reports the earlier tokens again.
+  say(started, { type: 'turn.completed', usage: { input_tokens: 25, cached_input_tokens: 10, output_tokens: 5 } })
+  assert.equal((await codex.run('x', dir, 't1')).tokens, 11)
   say(started, { type: 'turn.failed', error: { message: 'You have hit your usage limit' } })
   await assert.rejects(new CodexExecutor(command).run('x', dir), (e: any) => e instanceof UsageLimitError && e.session === 't1')
 })
