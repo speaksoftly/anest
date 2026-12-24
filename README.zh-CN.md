@@ -45,7 +45,7 @@ Windows 上请安装 Git for Windows，并改用 `bin\anest.cmd`。
 - 它使用你自己安装并登录的 Claude Code、Codex 或 OpenCode，会消耗你自己的额度。可以用 `anest budget <目标> <tokens>` 设上限。Claude 和 Codex 的套餐默认给你留最后 10%，用 `anest keep codex 30` 可以改成留 30%。
 - 共享记忆会拒绝常见格式的密钥，但认不出所有密钥。不要让智能体记录密码。
 - 用 Git 仓库在两台电脑之间同步时，仓库必须是私有的，因为共享记忆和半成品都会经过它。公开项目请另建一个私有仓库：`anest host git <地址>`。
-- 核心功能、真实智能体和 Orca 面板都在 Windows 上跑过，但 Windows 的 Orca 里目前只试过模拟智能体。
+- 核心功能、真实智能体和 Orca 面板都在 Windows 上跑过，但 Windows 的 Orca 里目前只试过模拟智能体。还没有在 Mac 上跑过。
 
 ## 许可
 
