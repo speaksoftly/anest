@@ -12,7 +12,23 @@ handoffs, plus the files of unfinished work. Another model can continue without 
 - Design (Chinese): [docs/design.md](docs/design.md)
 - Requirements: Node 22.18 or newer, Git. No other dependencies.
 
-## Try it
+## In Orca
+
+This repository is also an [Orca](https://github.com/stablyai/orca) plugin (Orca 1.4.276 or newer, Git, and Node on your PATH).
+Load the folder, read what it asks for, and approve it:
+
+```sh
+orca plugin dev load /path/to/anest
+```
+
+Open the Anest panel in the right sidebar, write what you want, and press Plan it. An agent turns it into
+pieces with tests. Press Start to let a fleet work on it, for example `claude:2,codex+low`. Questions only you
+can answer show up in the panel and as notifications. Every agent you start in Orca also gets the
+project's shared memory as tools.
+
+Other programs that support MCP can use the same memory: run `node /path/to/anest/src/cli.ts mcp` in the project folder.
+
+## From the command line
 
 ```sh
 cp -r examples/two-agents /tmp/demo && cd /tmp/demo
@@ -28,10 +44,11 @@ Agents started by `anest run` run commands without asking you each time: Claude 
 Codex in its workspace sandbox with automatic review. Checks in a plan run with your permissions. A worktree separates their files, but it is not a sandbox. Only run goals you trust.
 
 On Windows, use Git for Windows and run `bin\anest.cmd` instead of `bin/anest`.
-Windows support has not been tested yet.
+The core and real agents have run on Windows. The Orca panel has only been tried on Linux.
 
 ## Develop
 
 ```sh
-npm test
+npm test                  # the core
+orca plugin check .       # draws every state of the panel
 ```

@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS fleets(
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, at INTEGER NOT NULL, goal_id TEXT, gap_id TEXT, attempt_id TEXT,
   type TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS events_type ON events(goal_id, type, id);
 `
 
 const newId = (prefix: string) => `${prefix}_${randomBytes(6).toString('hex')}`
@@ -534,7 +535,11 @@ export class GoalMap {
       ON CONFLICT DO UPDATE SET seen_at=excluded.seen_at`, name, goalId, agents, this.now())
     return !!this.get('SELECT stopping FROM fleets WHERE name=?', name).stopping
   }
-  fleetEnded(name: string) { this.run('UPDATE fleets SET ended_at=? WHERE name=?', this.now(), name) }
+  /** problem says why agents gave up, so the owner sees it wherever they look. */
+  fleetEnded(name: string, problem = '') {
+    this.run('UPDATE fleets SET ended_at=? WHERE name=?', this.now(), name)
+    this.log('fleet.ended', { goal: this.get('SELECT goal_id FROM fleets WHERE name=?', name).goal_id }, problem.slice(0, 500))
+  }
   stopFleet(name: string) {
     if (!Number(this.run('UPDATE fleets SET stopping=1 WHERE name=? AND ended_at IS NULL', name).changes))
       throw new MapError('not_found', 'Those agents are not running')
@@ -552,6 +557,7 @@ export class GoalMap {
       paused: this.all('SELECT model, until FROM pauses WHERE goal_id=? AND until>? ORDER BY model', goalId, this.now()),
       summary: this.summary(goalId),
       fleets: this.fleets(goalId),
+      problem: String(this.get(`SELECT detail FROM events WHERE goal_id=? AND type='fleet.ended' ORDER BY id DESC LIMIT 1`, goalId)?.detail ?? ''),
       questions: this.all(`SELECT q.id, q.text, g.title gap FROM questions q JOIN gaps g ON g.id=q.gap_id
         WHERE q.goal_id=? AND q.answer IS NULL ORDER BY q.asked_at LIMIT ?`, goalId, limit),
       gaps: this.all(`SELECT key, title, failures, parallel, CASE WHEN status='human' THEN 'human'

@@ -75,7 +75,9 @@ async function main() {
         const beat = () => { try { if (map.fleetSeen(name, goal, spec)) stop.abort() } catch { /* The map was busy. Try again next time. */ } }
         beat()
         const timer = setInterval(beat, 1000)
-        return runFleet(ws, goal, fleet, { log: print, name, stop: stop.signal }).finally(() => { clearInterval(timer); map.fleetEnded(name) })
+        return runFleet(ws, goal, fleet, { log: print, waitForOwner: true, name, stop: stop.signal })
+          .then(r => { map.fleetEnded(name, r.errors.at(-1)); return r }, e => { map.fleetEnded(name, String(e.message)); throw e })
+          .finally(() => clearInterval(timer))
       }))
     }
     case 'stop': {
@@ -147,7 +149,7 @@ async function worker(ws: Workspace | JoinedWorkspace) {
   const map = ws.map
   switch (cmd) {
     case 'run': return print(await stoppable(stop => runFleet(ws, need(0, 'goal'), parseFleet(a[1] ?? 'claude:2', customAgents(ws.root)),
-      { log: print, stop: stop.signal })))
+      { log: print, waitForOwner: true, stop: stop.signal })))
     case 'note': return print(`Recorded as #${await map.note('owner', a.join(' ') || need(0, 'text'))}`)
     case 'next': {
       const c = await ws.next(need(0, 'goal'), need(1, 'agent name'), '', a[2] ?? '')

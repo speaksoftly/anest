@@ -67,6 +67,7 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
         {goal.paused.map((p) => (
           <Text key={p.model} size="sm" tone="warning">{p.model} {t.paused} {new Date(p.until).toLocaleTimeString(env.locale, { hour: '2-digit', minute: '2-digit' })}</Text>
         ))}
+        {goal.problem && !complete ? <Callout tone="danger" title={t.gaveUp}><Text size="sm">{goal.problem}</Text></Callout> : null}
         {goal.fleets.map((f) => (
           <Row key={f.name} justify="between">
             <Text size="sm" truncate>{f.agents}</Text>
@@ -74,7 +75,12 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
               onPress={() => void run(f.name, () => plugin.request('stop', { fleet: f.name }))}>{f.stopping ? t.stopping : t.stop}</Button>
           </Row>
         ))}
-        {complete ? <Text size="sm" tone="success">{t.complete}. {t.result} {goal.branch}</Text> : goal.fleets.length ? null : (
+        {complete ? (
+          <Row justify="between">
+            <Text size="sm" tone="success">{t.complete}</Text>
+            <Button size="sm" disabled={!!read(busy)} onPress={() => void run(goal.id, () => plugin.request('look', { goal: goal.id }))}>{t.look}</Button>
+          </Row>
+        ) : goal.fleets.length ? null : (
           <Row gap="xs">
             <Input label={t.agents} labelHidden value={chosen} onChange={(v) => set(agents, v)} />
             <Button icon="play" disabled={!chosen.trim() || !!read(busy)}
@@ -83,13 +89,14 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
         )}
         {goal.gaps.length ? (
           <Collapsible title={`${t.pieces} (${s.total - s.done})`} defaultOpen={open}>
-            <List label={t.pieces}>
+            <Stack gap="xs">
               {goal.gaps.map((g) => (
-                <ListItem key={g.key} title={g.title} description={g.failures ? `${g.failures} ${t.failed}` : undefined}>
+                <Row key={g.key} justify="between">
+                  <Text size="sm" truncate>{g.title}{g.failures ? ` (${g.failures} ${t.failed})` : ''}</Text>
                   <Badge tone={g.state === 'working' ? 'accent' : g.state === 'human' ? 'warning' : 'neutral'}>{t.state[g.state]}</Badge>
-                </ListItem>
+                </Row>
               ))}
-            </List>
+            </Stack>
           </Collapsible>
         ) : null}
       </Stack>

@@ -178,6 +178,9 @@ export class CommandExecutor implements Executor {
   }
 }
 
+/** Orca takes a program started in its terminal for the terminal's own agent. A whole fleet in there must not look like one. */
+function agentEnv() { return Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^ORCA_/i.test(k))) }
+
 /** Run a command that prints one JSON object per line. Resolves with the end of its error output. */
 async function runJson(command: string, args: string[], input: string, cwd: string, stop: AbortSignal | undefined, onLine: (m: any) => void): Promise<string> {
   const read = (line: string) => {
@@ -193,7 +196,7 @@ function runText(command: string, args: string[], input: string, cwd: string, st
     // An npm install on Windows is a .cmd file, which only starts through a shell.
     if (args.some(a => /["%!^&|<>\r\n]/.test(a))) return bad(new Error('Unexpected character in an argument'))
     const child = spawn(command, process.platform === 'win32' ? args.map(a => /^[\w.=-]+$/.test(a) ? a : `"${a}"`) : args,
-      { cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32', shell: process.platform === 'win32' })
+      { cwd, env: agentEnv(), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32', shell: process.platform === 'win32' })
     const end = () => killTree(child.pid!)
     if (stop?.aborted) end()
     stop?.addEventListener('abort', end, { once: true })
@@ -238,6 +241,8 @@ export function parseFleet(spec: string, custom: Record<string, string[]> = {}):
 export interface RunOptions {
   /** Tells this fleet's agents apart from those of another fleet on the same goal. */
   name?: string
+  /** Stay while a question is open, so an answer is all it takes to go on. */
+  waitForOwner?: boolean
   /** Ends every agent at once, keeps their unfinished files and frees their claims. */
   stop?: AbortSignal
   idleMs?: number; maxErrors?: number; limitWaitMs?: number; log?: (line: string) => void
@@ -281,6 +286,7 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
     }
   }
 
+  let told = false
   const worker = async (agent: string, executor: Executor) => {
     let failedInARow = 0
     while (!stopped() && failedInARow < (opt.maxErrors ?? 3)) {
@@ -291,11 +297,14 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
         const outOfBudget = goal.token_budget > 0 && goal.tokens_used >= goal.token_budget
         // Only work in progress can open up new gaps, so with none there is nothing to wait for.
         const paused = (await ws.map.pausedUntil(goalId, executor.name)) > 0
-        if (outOfBudget || (!s.working && !(paused && s.ready))) return
+        const waitsForOwner = !!opt.waitForOwner && s.human > 0
+        if (outOfBudget || (!s.working && !(paused && s.ready) && !waitsForOwner)) return
+        if (!s.working && waitsForOwner && !told) { told = true; log('Waiting for your answer. Agents go on as soon as you give it.') }
         await sleep(opt.idleMs ?? 1000)
         continue
       }
       const id = c.attempt.id
+      told = false
       log(`${agent} claimed ${c.gap.key}`)
       const heartbeat = setInterval(async () => { try { await ws.map.renew(id) } catch (e) { if (e instanceof MapError) clearInterval(heartbeat) } }, 4 * 60_000)
       try {

@@ -288,3 +288,15 @@ test('a goal can bring the tests that define done, and agents cannot change them
     assert.throws(() => ws.addGoal({ title: 'bad', files: [{ path, content: '' }], gaps: [{ key: 'a', title: 'a', check: 'true' }] }), /not a file/)
   assert.equal(ws.map.goals().length, goals)
 })
+test('a fleet waits for the owner and goes on by itself after the answer', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'true' }])
+  const log: string[] = []
+  const running = runFleet(ws, goal, [{ name: 'x', route: '', async run(prompt) {
+    if (!prompt.includes('Blue')) ws.map.ask(/fact (try_\w+)/.exec(prompt)![1], 'Red or blue?')
+    return { text: '', tokens: 0 }
+  } }], { idleMs: 5, waitForOwner: true, log: l => log.push(l) })
+  while (!log.some(l => /Waiting for your answer/.test(l))) await new Promise(r => setTimeout(r, 5))
+  ws.map.answer(ws.map.questions(goal)[0].id, 'Blue')
+  assert.equal((await running).done, 1)
+  assert.equal(log.filter(l => /Waiting/.test(l)).length, 1)
+})

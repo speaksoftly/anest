@@ -26,7 +26,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   let timer: ReturnType<typeof setTimeout> | undefined, ended = false
   end = () => { ended = true; clearTimeout(timer); service.close() }
   let shown = '', roots: string[] = [], asked: Set<string> | null = null
-  const paths = new Map<string, { path: string; here: boolean }>()
+  const paths = new Map<string, { path: string; here: boolean; projectId: string | null }>()
 
   const focused = async () => {
     const id = (await orca.host.call('workspace.readContext'))?.workspaceId
@@ -34,7 +34,7 @@ export default async function activate(orca: OrcaWorkerApi) {
     if (!paths.has(id)) {
       paths.clear()
       for (const w of (await orca.host.call('workspace.list')).workspaces)
-        paths.set(w.id, { path: w.path, here: (w.hostId === null || w.hostId === 'local') && !/^[\\/]{2}wsl/i.test(w.path) })
+        paths.set(w.id, { path: w.path, projectId: w.projectId ?? null, here: (w.hostId === null || w.hostId === 'local') && !/^[\\/]{2}wsl/i.test(w.path) })
     }
     const w = paths.get(id)
     return w ? { id, ...w } : null
@@ -61,7 +61,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   const here = async () => {
     const w = await focused(), s = await state()
     if (!w || !s.project) throw new Error(s.problem === 'node' ? `Anest needs Node.js 22.18 or newer. ${s.detail}` : 'Open a Git project first')
-    return { workspaceId: w.id, root: s.project.root }
+    return { workspaceId: w.id, projectId: w.projectId, root: s.project.root, goals: s.project.goals }
   }
 
   const refresh = async () => {
@@ -93,6 +93,13 @@ export default async function activate(orca: OrcaWorkerApi) {
     await orca.host.call('terminal.create', { workspaceId, title: `Anest: ${title}`.slice(0, 80), command })
   }))
   orca.panels.handle('stop', act(async ({ fleet }: { fleet: string }) => service.call('stop', { root: (await here()).root, fleet })))
+  // The result opens as a workspace of its own, so the owner reviews and merges it the way they do everything in Orca.
+  orca.panels.handle('look', async ({ goal }) => {
+    const { goals, projectId } = await here(), g = goals.find(g => g.id === goal)
+    if (!g || !projectId) throw new Error('This project is not available')
+    await orca.host.call('workspace.create', { projectId, name: g.title.slice(0, 60), baseBranch: g.branch, open: true })
+    return null
+  })
   orca.panels.handle('answer', act(async ({ id, text }: { id: string; text: string }) => service.call('answer', { root: (await here()).root, id, text })))
   orca.panels.handle('remember', act(async ({ text }: { text: string }) => service.call('remember', { root: (await here()).root, text })))
   orca.panels.handle('recall', async ({ words }) => service.call('recall', { root: (await here()).root, words }))

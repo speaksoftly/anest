@@ -18,8 +18,8 @@ function host(path: string, hostId = 'local') {
     settings: { agents: 'claude:2', planner: 'codex' },
     results: {
       'workspace.readContext': { workspaceId: 'w1', branch: 'main', displayName: 'x', terminals: [] },
-      'workspace.list': { workspaces: [{ id: 'w1', kind: 'worktree', name: 'x', path, branch: 'main', hostId }], truncated: false },
-      'terminal.create': { terminalId: 't1' }, 'agent.launch': { terminalId: 't2' }, 'statusBar.update': { ok: true }, 'notifications.show': { delivered: true },
+      'workspace.list': { workspaces: [{ id: 'w1', kind: 'worktree', name: 'x', path, branch: 'main', hostId, projectId: 'p1' }], truncated: false },
+      'workspace.create': { workspaceId: 'w2' }, 'terminal.create': { terminalId: 't1' }, 'agent.launch': { terminalId: 't2' }, 'statusBar.update': { ok: true }, 'notifications.show': { delivered: true },
     },
   })
 }
@@ -50,6 +50,8 @@ test('from a sentence to a running fleet, a question and an answer', async () =>
     await w.request('answer', { id: q.id, text: 'Blue' })
     assert.match(cli(root, 'next', goal, 'y'), /Blue/)
 
+    await w.request('look', { goal })
+    assert.deepEqual(h.callsOf('workspace.create'), [{ projectId: 'p1', name: 'Page', baseBranch: `anest/${goal}/result`, open: true }])
     await w.request('remember', { text: 'We ship on Tuesday' })
     assert.equal((await w.request('recall', { words: 'tuesday' }) as any)[0].source, 'owner')
     assert.deepEqual(w.refusals, [])
@@ -71,7 +73,7 @@ test('a workspace on another machine is left alone', async () => {
   try { assert.equal((await w.request('state', { locale: 'en' }) as any).problem, 'elsewhere') } finally { await w.deactivate() }
 })
 test('the panel plans, starts, and answers', async () => {
-  const goal = { id: 'g', title: 'Page', tokens: 0, branch: 'b', fleets: [], paused: [], questions: [{ id: 'q', gap: 'A', text: 'Red or blue?' }], gaps: [], summary: { total: 1, done: 0, human: 1, ready: 0, working: 0, waiting: 0 } }
+  const goal = { id: 'g', title: 'Page', tokens: 0, branch: 'b', problem: '', fleets: [], paused: [], questions: [{ id: 'q', gap: 'A', text: 'Red or blue?' }], gaps: [], summary: { total: 1, done: 0, human: 1, ready: 0, working: 0, waiting: 0 } }
   const sent: any[] = [], note = (name: string) => (input: any) => { sent.push([name, input]); return null }
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: {
     state: { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, goals: [goal] } },

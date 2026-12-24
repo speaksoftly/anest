@@ -4,8 +4,8 @@ import { env } from 'orca'
 const EN = {
   newGoal: 'New goal', goalHint: 'What should exist when it is done?', plan: 'Plan it', planned: 'An agent is planning it in a new terminal. The goal appears here when it is ready.',
   noGoals: 'No goals yet', noGoalsHint: 'Write what you want. An agent splits it into pieces with tests, and you press Start.',
-  agents: 'Agents', start: 'Start', stop: 'Stop', stopping: 'Stopping…', needsYou: 'Needs you', answer: 'Your answer', send: 'Send',
-  done: 'done', complete: 'Complete', result: 'Result is on branch', memory: 'Shared memory', search: 'Search what agents recorded', nothing: 'Nothing recorded',
+  agents: 'Agents', start: 'Start', stop: 'Stop', stopping: 'Stopping…', gaveUp: 'The agents stopped because of an error', needsYou: 'Needs you', answer: 'Your answer', send: 'Send',
+  done: 'done', complete: 'Complete', look: 'Open the result', memory: 'Shared memory', search: 'Search what agents recorded', nothing: 'Nothing recorded',
   tell: 'Tell every agent something', save: 'Save', project: 'the project', pieces: 'Open pieces', failed: 'failed', paused: 'waits for its usage limit until',
   state: { human: 'needs you', working: 'working', ready: 'ready', waiting: 'waiting' },
   noProject: 'Open a Git project', noProjectHint: 'Anest works in the project of the workspace you are looking at.',
@@ -16,8 +16,8 @@ const EN = {
 const ZH: typeof EN = {
   newGoal: '新目标', goalHint: '做完以后应该是什么样？', plan: '开始规划', planned: '智能体正在新终端里规划，完成后目标会出现在这里。',
   noGoals: '还没有目标', noGoalsHint: '写下你想要的结果。智能体会把它拆成带测试的小块，你按“启动”即可。',
-  agents: '智能体', start: '启动', stop: '停止', stopping: '正在停止…', needsYou: '等你决定', answer: '你的回答', send: '发送',
-  done: '已完成', complete: '全部完成', result: '成果在分支', memory: '共享记忆', search: '搜索智能体的记录', nothing: '没有记录',
+  agents: '智能体', start: '启动', stop: '停止', stopping: '正在停止…', gaveUp: '智能体因为出错停下了', needsYou: '等你决定', answer: '你的回答', send: '发送',
+  done: '已完成', complete: '全部完成', look: '打开成果', memory: '共享记忆', search: '搜索智能体的记录', nothing: '没有记录',
   tell: '告诉所有智能体一件事', save: '保存', project: '整个项目', pieces: '未完成的部分', failed: '次未通过', paused: '额度用完，等到',
   state: { human: '等你决定', working: '进行中', ready: '可以开始', waiting: '等待前置' },
   noProject: '请打开一个 Git 项目', noProjectHint: 'Anest 在你当前查看的工作区所属的项目里工作。',

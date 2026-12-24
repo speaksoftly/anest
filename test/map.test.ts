@@ -168,6 +168,7 @@ test('a fleet counts as running until it ends or goes silent', () => {
   assert.equal(map.fleetSeen('f', goal, 'claude:2'), true)
   tick(LIMITS.fleetSilentMs + 1); assert.equal(map.fleets(goal).length, 0)
   map.fleetSeen('f', goal, 'claude:2'); assert.equal(map.fleets(goal).length, 1)
-  map.fleetEnded('f'); assert.equal(map.fleets(goal).length, 0)
+  map.fleetEnded('f', 'not signed in'); assert.equal(map.fleets(goal).length, 0)
+  assert.equal(map.overview(goal).problem, 'not signed in')
   assert.throws(() => map.stopFleet('f'), code('not_found'))
 })

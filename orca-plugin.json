@@ -27,7 +27,7 @@
     ]
   },
   "capabilities": [
-    { "kind": "workspace:read" }, { "kind": "workspace:write" }, { "kind": "terminal:send" }, { "kind": "agent:launch" },
+    { "kind": "workspace:read" }, { "kind": "workspace:write" }, { "kind": "terminal:send" }, { "kind": "agent:launch" }, { "kind": "workspace:create" },
     { "kind": "notifications:show" }, { "kind": "storage:own" }, { "kind": "settings:own" }
   ]
 }

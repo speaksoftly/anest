@@ -17,6 +17,8 @@ export interface GoalView {
   gaps: { key: string; title: string; state: 'human' | 'working' | 'waiting' | 'ready'; failures: number }[]
   paused: { model: string; until: number }[]
   tokens: number
+  /** Why the last agents stopped, when it was not because they were done. */
+  problem: string
   branch: string
 }
 export interface ProjectView { root: string; name: string; joined: boolean; goals: GoalView[] }
@@ -42,7 +44,7 @@ export class PanelDesk {
     return { root, name: basename(root), joined, goals: (ws?.map.goals() ?? []).reverse().slice(0, GOALS).map(g => {
       const o = ws!.map.overview(g.id, GAPS)
       return {
-        id: o.id, title: o.title, summary: { ...o.summary }, tokens: o.tokens_used, branch: ws!.resultBranch(g.id),
+        id: o.id, title: o.title, summary: { ...o.summary }, tokens: o.tokens_used, problem: o.fleets.length ? '' : o.problem, branch: ws!.resultBranch(g.id),
         fleets: o.fleets.map(f => ({ name: f.name, agents: f.agents, stopping: !!f.stopping })),
         questions: o.questions.map(q => ({ id: q.id, text: q.text, gap: q.gap })),
         gaps: o.gaps.map(x => ({ key: x.key, title: x.title, state: x.state, failures: x.failures })),

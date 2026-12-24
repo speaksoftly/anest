@@ -2,7 +2,7 @@ import { defineCheck } from 'orca/testing'
 import type { GoalView } from '../src/panel'
 import type { State } from './protocol'
 
-const goal = (o: Partial<GoalView>): GoalView => ({ id: 'goal_1', title: 'Website is live', tokens: 0, branch: 'anest/goal_1/result', fleets: [], questions: [], paused: [],
+const goal = (o: Partial<GoalView>): GoalView => ({ id: 'goal_1', title: 'Website is live', tokens: 0, branch: 'anest/goal_1/result', problem: '', fleets: [], questions: [], paused: [],
   summary: { total: 4, done: 1, human: 0, ready: 1, working: 1, waiting: 1 },
   gaps: [{ key: 'a', title: 'Pricing page', state: 'working', failures: 1 }, { key: 'b', title: 'Contact form', state: 'waiting', failures: 0 }], ...o })
 const state = (goals: GoalView[], o: Partial<State> = {}) => {
