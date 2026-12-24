@@ -28,7 +28,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   let timer: ReturnType<typeof setTimeout> | undefined, ended = false
   end = () => { ended = true; clearTimeout(timer); service.close() }
   let shown = '', roots: string[] = [], asked: Set<string> | null = null
-  const paths = new Map<string, { path: string; here: boolean; projectId: string | null }>()
+  const paths = new Map<string, { path: string; here: boolean; projectId: string | null; branch: string }>()
 
   const focused = async () => {
     const id = (await orca.host.call('workspace.readContext'))?.workspaceId
@@ -36,7 +36,7 @@ export default async function activate(orca: OrcaWorkerApi) {
     if (!paths.has(id)) {
       paths.clear()
       for (const w of (await orca.host.call('workspace.list')).workspaces)
-        paths.set(w.id, { path: w.path, projectId: w.projectId ?? null, here: (w.hostId === null || w.hostId === 'local') && !/^[\\/]{2}wsl/i.test(w.path) })
+        paths.set(w.id, { path: w.path, projectId: w.projectId ?? null, branch: w.branch ?? '', here: (w.hostId === null || w.hostId === 'local') && !/^[\\/]{2}wsl/i.test(w.path) })
     }
     const w = paths.get(id)
     return w ? { id, ...w } : null
@@ -50,8 +50,11 @@ export default async function activate(orca: OrcaWorkerApi) {
     }
   }
 
+  /** The workspaces that show results, by goal. */
+  const results = async () => { const known = await orca.storage.get('opened'); return (known && typeof known === 'object' && !Array.isArray(known) ? known : {}) as Record<string, string> }
+
   const state = async (): Promise<State> => {
-    const base = { detail: '', project: null, agents: '', limits: NO_LIMITS }
+    const base = { detail: '', project: null, agents: '', limits: NO_LIMITS, place: { is: 'main' as const, branch: '' } }
     const w = await focused()
     if (!w) return { ...base, problem: 'no-project' }
     if (!w.here) return { ...base, problem: 'elsewhere' }
@@ -62,7 +65,8 @@ export default async function activate(orca: OrcaWorkerApi) {
         await orca.storage.set('projects', roots)
       }
       const agents = project ? (await used<string>('usedAgents'))[project.root] ?? String((await orca.settings.get('agents')) ?? '') : ''
-      return { ...base, problem: project ? 'none' : 'no-project', project, agents, limits: { ...NO_LIMITS, ...project && (await used<Limits>('usedLimits'))[project.root] } }
+      return { ...base, problem: project ? 'none' : 'no-project', project, agents,
+        place: { is: !project || project.main ? 'main' : Object.values(await results()).includes(w.id) ? 'result' : 'other', branch: w.branch }, limits: { ...NO_LIMITS, ...project && (await used<Limits>('usedLimits'))[project.root] } }
     } catch (e: any) {
       if (e instanceof NoNode) return { ...base, problem: 'node', detail: e.message.slice(0, 300) }
       throw e
@@ -71,7 +75,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   const here = async () => {
     const w = await focused(), s = await state()
     if (!w || !s.project) throw new Error(s.problem === 'node' ? `Anest needs Node.js 22.18 or newer. ${s.detail}` : 'Open a Git project first')
-    return { workspaceId: w.id, projectId: w.projectId, root: s.project.root, goals: s.project.goals }
+    return { place: s.place.is, workspaceId: w.id, projectId: w.projectId, root: s.project.root, goals: s.project.goals }
   }
 
   const terminal = (workspaceId: string, title: string, command: string) => orca.host.call('terminal.create', { workspaceId, title: `Anest: ${title.replace(/\s+/g, ' ')}`.slice(0, 80), command })
@@ -109,7 +113,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   orca.panels.handle('look', async ({ goal }) => {
     const { goals, projectId, root } = await here(), g = goals.find(g => g.id === goal)
     if (!g || !projectId) throw new Error('This project is not available')
-    const known = await orca.storage.get('opened'), opened = (known && typeof known === 'object' && !Array.isArray(known) ? known : {}) as Record<string, string>
+    const opened = await results()
     const old = opened[goal] && (await orca.host.call('workspace.list')).workspaces.find(w => w.id === opened[goal])
     const r = await service.call('look', { root, goal, ...(old && { path: old.path }) })
     if (old && r.how !== 'beside') { await orca.host.call('workspace.open', { workspaceId: old.id }); return r }
@@ -127,8 +131,8 @@ export default async function activate(orca: OrcaWorkerApi) {
   orca.panels.handle('recall', async ({ words }) => service.call('recall', { root: (await here()).root, words }))
   // Planning runs in Anest's own terminal, not through Orca's agent start, which can't name a model.
   orca.panels.handle('plan', act(async ({ text, agents, goal, go, limits }: { text: string; agents: string; goal?: string; go?: boolean; limits?: Limits }) => {
-    const { root, workspaceId } = await here()
-    const { command } = await service.call('plan', { root, text, agents, goal, go, limits, planner: String((await orca.settings.get('planner')) ?? '') })
+    const { root, workspaceId, place } = await here()
+    const { command } = await service.call('plan', { root, fromMain: place === 'result', text, agents, goal, go, limits, planner: String((await orca.settings.get('planner')) ?? '') })
     await terminal(workspaceId, text, command)
     await remember(root, agents, limits)
     // The new goal should show up in the status bar even if the owner looks at another project by then.
