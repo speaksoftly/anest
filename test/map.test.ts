@@ -196,3 +196,11 @@ test('what one model could not do goes to another when there is a choice', () =>
   assert.equal(map.claim(goal, 'y', '', 'two')!.gap.key, 'hard')
   assert.deepEqual(map.results(goal).map(r => [r.model, r.rejected]), [['one', 1]])
 })
+test('keys are kept out of the shared memory', () => {
+  const { map, goal } = setup([{ key: 'a' }]), c = map.claim(goal, 'x')!
+  for (const text of [`token ghp_${'a'.repeat(36)}`, `use sk-${'b1'.repeat(12)}`, '-----BEGIN RSA PRIVATE KEY-----']) {
+    assert.throws(() => map.remember(c.attempt.id, text), code('secret')); assert.throws(() => map.handoff(c.attempt.id, text), code('secret')); assert.throws(() => map.note('x', text), code('secret'))
+  }
+  map.remember(c.attempt.id, 'The key is in SK_KEY, see task-sk-list for sk-1')
+  assert.equal(map.recall(goal, '').length, 1)
+})

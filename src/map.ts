@@ -140,6 +140,8 @@ function terms(text: string): Set<string> {
     for (let i = 0; i + 1 < run.length; i++) out.add(run.slice(i, i + 2))
   return out
 }
+/** Keys that are easy to tell by their shape. */
+const SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY|\b(sk-[\w-]{20,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|xox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16}|AIza[\w-]{35})/
 const overlap = (a: Set<string>, b: Set<string>) => { let n = 0; for (const t of a) if (b.has(t)) n++; return n }
 
 export class GoalMap {
@@ -361,6 +363,7 @@ export class GoalMap {
   }
   private keep(goal: string, region: string, gap: string, kind: MemoryKind, text: string, attempt: string, source: string): number {
     if (!text.trim()) throw new MapError('empty', 'There is nothing to remember')
+    if (SECRET.test(text)) throw new MapError('secret', 'Not recorded: this looks like a password or key. Every agent and every joined computer can read the memory. Say where it is kept instead.')
     if (text.length > 4000) throw new MapError('too_long', 'Keep a memory under 4000 characters, and point to files for the rest')
     return Number(this.run('INSERT INTO memory(goal_id,region,gap_id,kind,text,attempt_id,source,at) VALUES(?,?,?,?,?,?,?,?)',
       goal, region, gap, kind, text, attempt, source, this.now()).lastInsertRowid)
