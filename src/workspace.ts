@@ -47,6 +47,16 @@ export class GitSide {
   sha(branch: string) { return this.git(this.root, 'rev-parse', '--verify', `refs/heads/${branch}`) }
   has(commit: string) { return this.ok(this.root, 'cat-file', '-e', `${commit}^{commit}`) }
 
+  /** Read straight from a worktree's files, because starting Git just to ask is slow, above all on Windows. */
+  private meta(dir: string, file: string): string | null {
+    try { return readFileSync(resolve(dir, readFileSync(join(dir, '.git'), 'utf8').replace('gitdir:', '').trim(), file), 'utf8').trim() } catch { return null }
+  }
+  protected merging(dir: string) { return this.meta(dir, 'MERGE_HEAD') !== null }
+  protected head(dir: string) {
+    const head = this.meta(dir, 'HEAD') ?? ''
+    return /^[0-9a-f]{40,64}$/.test(head) ? head : this.git(dir, 'rev-parse', 'HEAD')
+  }
+
   protected open(attemptId: string, goalId: string): string {
     const dir = this.worktree(attemptId)
     this.git(this.root, 'worktree', 'add', '-q', '-b', this.branch(attemptId), dir, this.resultBranch(goalId))
@@ -57,16 +67,15 @@ export class GitSide {
   protected commit(attemptId: string, message: string): string {
     const dir = this.worktree(attemptId)
     this.git(dir, 'add', '-A')
-    const merging = this.ok(dir, 'rev-parse', '--verify', '-q', 'MERGE_HEAD')
-    if (merging || !this.ok(dir, 'diff', '--cached', '--quiet'))
-      this.git(dir, 'commit', '-q', '--no-verify', '-m', `${message}\n\nAnest-Attempt: ${attemptId}`)
-    return this.git(dir, 'rev-parse', 'HEAD')
+    try { this.git(dir, 'commit', '-q', '--no-verify', '-m', `${message}\n\nAnest-Attempt: ${attemptId}`) }
+    catch (e) { if (this.merging(dir) || !this.ok(dir, 'diff', '--cached', '--quiet')) throw e /* Otherwise nothing changed. */ }
+    return this.head(dir)
   }
 
   /** Files that still contain conflict markers from an earlier merge. */
   protected unresolved(attemptId: string): string[] {
     const dir = this.worktree(attemptId)
-    if (!this.ok(dir, 'rev-parse', '--verify', '-q', 'MERGE_HEAD')) return []
+    if (!this.merging(dir)) return []
     this.git(dir, 'add', '-A')
     try { this.git(dir, 'diff', '--cached', '--check'); return [] }
     catch (e: any) {
@@ -175,7 +184,8 @@ export class Workspace extends GitSide {
     if (left.length) return { result: 'conflict', detail: CONFLICT(left) }
     const r = await this.verify(attemptId, this.commit(attemptId, `${gap.title}\n\n${note}`), note)
     if (r.result === 'conflict') return this.mergeShared(attemptId, gap.goal_id)
-    if (r.result === 'accepted' || !r.submissionsLeft) this.cleanup(attemptId)
+    if (r.result === 'accepted') this.removeWorktree(this.worktree(attemptId)) // Everything in it is already merged.
+    else if (!r.submissionsLeft) this.cleanup(attemptId)
     return r
   }
 
@@ -219,28 +229,30 @@ export class Workspace extends GitSide {
     const base = this.git(this.root, 'rev-parse', result)
     const check = join(this.root, '.anest', 'wt', `check-${batch[0].attemptId}-${randomBytes(3).toString('hex')}`)
     this.git(this.root, 'worktree', 'add', '-q', '--detach', check, base)
-    const taken: (Entry & { commit: string })[] = [], later: Entry[] = []
-    let split: Entry[][] = []
+    const taken: (Entry & { commit: string })[] = [], later: Entry[] = [], clashing: Entry[] = []
+    let split: Entry[][] = [], published = false
     try {
       for (const x of batch) {
         // Two attempts at one gap never go together: the first to pass wins.
         if (taken.some(t => t.gap.id === x.gap.id)) { later.push(x); continue }
         if (this.ok(check, 'merge', '-q', '--no-ff', '-m', `Merge: ${x.gap.title}`, x.head)) {
-          taken.push({ ...x, commit: this.git(check, 'rev-parse', 'HEAD') })
+          taken.push({ ...x, commit: this.head(check) })
           continue
         }
         this.ok(check, 'merge', '--abort')
-        // The first one conflicts with the shared result itself. Others may only conflict with work that won't make it.
-        if (taken.length) later.push(x)
+        if (taken.length) clashing.push(x)
         else x.ok({ result: 'conflict', detail: '' })
       }
-      if (taken.length) split = await this.settle(goalId, result, base, check, taken)
+      if (taken.length) ({ again: split, published } = await this.settle(goalId, result, base, check, taken))
     } finally { this.removeWorktree(check) }
+    // What clashed with work that is now published has to be resolved. If some of that work failed, it may fit after all.
+    if (!published) later.push(...clashing)
+    else for (const x of clashing) x.ok({ result: 'conflict', detail: '' })
     for (const part of [...split, ...(later.length ? [later] : [])]) await this.together(goalId, part)
   }
 
-  /** Run the checks and publish. Returns the groups to try again separately. */
-  private async settle(goalId: string, result: string, base: string, check: string, taken: (Entry & { commit: string })[]): Promise<Entry[][]> {
+  /** Run the checks and publish. Says whether they were published, and which groups to try again separately. */
+  private async settle(goalId: string, result: string, base: string, check: string, taken: (Entry & { commit: string })[]): Promise<{ published: boolean; again: Entry[][] }> {
     const half = Math.ceil(taken.length / 2), halves = () => [taken.slice(0, half), taken.slice(half)]
     const own = new Set(taken.map(x => x.gap.check_cmd))
     // Every accepted check runs again too, so finishing one gap can't quietly break another.
@@ -249,15 +261,15 @@ export class Workspace extends GitSide {
       if (r.ok) continue
       if (taken.length === 1) {
         try { taken[0].ok(this.failed(taken[0].attemptId, `Check failed: ${cmd}\n${r.output}`)) } catch (e) { taken[0].bad(e) }
-        return []
+        return { published: false, again: [] }
       }
       const suspects = taken.filter(x => x.gap.check_cmd === cmd), rest = taken.filter(x => x.gap.check_cmd !== cmd)
-      return suspects.length && rest.length ? [rest, suspects] : halves()
+      return { published: false, again: suspects.length && rest.length ? [rest, suspects] : halves() }
     }
     const done = this.map.acceptAll(taken, () => this.ok(this.root, 'update-ref', result, taken.at(-1)!.commit, base))
-    if (!done.length) return [taken] // Another process published first, or a claim was lost. Look again.
+    if (!done.length) return { published: false, again: [taken] } // Another process published first, or a claim was lost. Look again.
     for (const x of taken) x.ok({ result: 'accepted', commit: x.commit })
-    return []
+    return { published: true, again: [] }
   }
 
   private failed(attemptId: string, detail: string): SubmitResult {

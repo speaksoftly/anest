@@ -334,3 +334,12 @@ test('two attempts at one gap that arrive together: one wins, the other is told'
   const r = await Promise.allSettled([ws.submit(x.attempt.id), ws.submit(y.attempt.id)])
   assert.deepEqual(r.map(p => p.status === 'fulfilled' ? p.value.result : p.reason.code), ['accepted', 'claim_lost'])
 })
+test('work that only clashed with a failed result is still accepted', async () => {
+  const { ws, goal, show } = setup([{ key: 'first', check: 'sleep 0.3' }, { key: 'bad', check: 'false' }, { key: 'good', check: 'grep -q good shared' }])
+  const claims = ['x', 'y', 'z'].map(a => ws.next(goal, a)!), by = (key: string) => claims.find(c => c.gap.key === key)!
+  writeFileSync(join(by('bad').dir, 'shared'), 'bad\n'); writeFileSync(join(by('good').dir, 'shared'), 'good\n')
+  // While the first is being checked, the other two line up and are then taken together.
+  const results = await Promise.all(['first', 'bad', 'good'].map(k => ws.submit(by(k).attempt.id)))
+  assert.deepEqual(results.map(r => r.result), ['accepted', 'failed', 'accepted'])
+  assert.equal(show('shared'), 'good')
+})
