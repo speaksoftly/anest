@@ -100,6 +100,14 @@ test('a shared choice is settled once', () => {
   const x = map.claim(goal, 'x')!, y = map.claim(goal, 'y')!
   assert.deepEqual(map.decide(x.attempt.id, 'db', 'sqlite'), { value: 'sqlite', mine: true })
   assert.deepEqual(map.decide(y.attempt.id, 'db', 'postgres'), { value: 'sqlite', mine: false })
+  // Only who names the value it has now can change it, and the old one is no longer shown.
+  assert.deepEqual(map.decide(y.attempt.id, 'db', 'postgres', 'mysql'), { value: 'sqlite', mine: false })
+  assert.deepEqual(map.decide(y.attempt.id, 'db', 'postgres', 'sqlite'), { value: 'postgres', mine: true })
+  assert.deepEqual(map.decide(x.attempt.id, 'db', 'duckdb', 'sqlite'), { value: 'postgres', mine: false })
+  assert.deepEqual(map.decided(goal).map(d => d.text), ['db: postgres (changed, was: sqlite)'])
+  assert.deepEqual(map.decide(x.attempt.id, 'db', 'sqlite', 'postgres'), { value: 'sqlite', mine: true })
+  assert.deepEqual(map.decided(goal).map(d => d.text), ['db: sqlite (changed, was: postgres)'])
+  assert.throws(() => map.decide(x.attempt.id, 'empty', ' '), code('empty'))
 })
 const texts = (c: any) => c.memory.map((m: any) => m.text)
 test('facts stay in their region unless shared, but search finds them all', () => {
