@@ -3,7 +3,7 @@
 /**
  * @param {{key: string, needs?: string[]}[]} gaps 按优先顺序排列的缺口
  */
-export function createMap(gaps) {
+function createMap(gaps) {
   const items = new Map()
   for (const { key, needs = [] } of gaps) {
     if (items.has(key)) throw new Error(`缺口重复：${key}`)
