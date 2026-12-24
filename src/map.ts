@@ -679,13 +679,8 @@ export class GoalMap {
     this.run('DELETE FROM archived WHERE goal_id=?', goalId)
   }
   /** Settle a choice for every area. */
-  settle(goalId: string, key: string, value: string, attemptId: string, source: string): { value: string; mine: boolean } {
-    return this.tx(() => {
-      if (Number(this.run('INSERT OR IGNORE INTO decisions VALUES(?,?,?,?)', goalId, key, value, attemptId).changes))
-        this.keep(goalId, 'all', '', 'decision', `${key}: ${value}`, attemptId, source)
-      const d = this.get('SELECT * FROM decisions WHERE goal_id=? AND key=?', goalId, key)
-      return { value: d.value, mine: d.by_attempt === attemptId }
-    })
+  settle(goalId: string, key: string, value: string, attemptId: string, source: string, insteadOf?: string): { value: string; mine: boolean } {
+    return this.tx(() => this.settled(goalId, key, value, attemptId, insteadOf, text => this.keep(goalId, 'all', '', 'decision', text, attemptId, source)))
   }
   /** Something every area should know, or a correction of it. */
   announce(goalId: string, text: string, kind: 'fact' | 'dead-end', attemptId: string, source: string, replaces?: number): number {

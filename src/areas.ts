@@ -201,12 +201,12 @@ export function spread(root: GoalMap, folder: string, now: () => number = Date.n
       // The best of each, in turns.
       return Array.from({ length: limit }, (_, i) => found.flatMap(f => f[i] ?? [])).flat().slice(0, limit)
     },
-    decide(attemptId: string, key: string, value: string) {
+    decide(attemptId: string, key: string, value: string, insteadOf?: string) {
       const tag = tagOf(attemptId)
-      if (!tag) return root.decide(attemptId, key, value)
+      if (!tag) return root.decide(attemptId, key, value, insteadOf)
       const m = area(tag)
       m.renew(attemptId)
-      return root.settle(root.areaOf(tag)!.goal_id, key, value, attemptId, m.source(attemptId))
+      return root.settle(root.areaOf(tag)!.goal_id, key, value, attemptId, m.source(attemptId), insteadOf)
     },
     remember(attemptId: string, text: string, o: { kind?: 'fact' | 'dead-end'; everywhere?: boolean; replaces?: number } = {}) {
       const tag = tagOf(attemptId), a = tag && root.areaOf(tag)
