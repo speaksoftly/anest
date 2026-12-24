@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { git, setup, fleet } from './project.ts'
 import { fakeCli } from './fake.ts'
 import { trial } from '../src/trial.ts'
+import { PanelDesk } from '../src/panel.ts'
 import { sign } from '../src/hub.ts'
 import { ClaudeCodeExecutor, CodexExecutor, OpenCodeExecutor, UsageLimitError, parseFleet, runFleet, type Executor } from '../src/runner.ts'
 
@@ -132,18 +133,27 @@ test('with many slow checks only the likely ones hold up a result, and the full 
   assert.throws(() => show('poisonk0')); assert.equal(show('end'), '')
   assert.ok(ws.map.events(goal).some(x => x.type === 'gap.reopened'))
 })
-test('one sentence on the command line becomes a goal and is worked on', () => {
+test('one sentence on the command line becomes a goal and is worked on, and a plan that proves nothing goes back', () => {
   const { root } = setup([{ key: 'z', check: 'true' }])
   const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url)), script = join(root, '.anest', 'agent.mjs')
-  // Plans when asked to plan, and otherwise does the work.
-  writeFileSync(script, `import { writeFileSync, mkdirSync } from 'node:fs'; import { execFileSync } from 'node:child_process'
+  // Plans when asked to plan, at first with a check that already passes, and otherwise does the work.
+  writeFileSync(script, `import { writeFileSync } from 'node:fs'
 let p = ''; for await (const d of process.stdin) p += d
-if (/^Plan this goal/.test(p)) { mkdirSync('.anest', { recursive: true }); writeFileSync('.anest/plan.json', JSON.stringify({ title: /words:\\n(.*)/.exec(p)[1], gaps: [{ key: 'a', title: 'A', check: 'test -f a' }] })); execFileSync(process.execPath, [${JSON.stringify(cli)}, 'goal', '.anest/plan.json']) }
-else writeFileSync('a', '')`)
+const file = /to (\\.anest\\/plan-\\w+\\.json)/.exec(p)?.[1]
+if (file) writeFileSync(file, JSON.stringify({ title: /words:\\n(.*)/.exec(p)[1], gaps: [{ key: 'k' + file.slice(12, 20), title: 'A', check: /The plan was not added/.test(p) ? 'test -f ' + file.slice(12, 20) : 'true' }] }))
+else writeFileSync(/test -f (\\w+)/.exec(p)[1], '')`)
   writeFileSync(join(root, '.anest', 'agents.json'), JSON.stringify({ me: [process.execPath, script] }))
   const run = (...a: string[]) => execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, ...a], { cwd: root, encoding: 'utf8', stdio: 'pipe' })
   assert.throws(() => run('plan', 'A page', 'me', 'nonsense'), /Can't read/)
-  assert.match(run('plan', 'A page', 'me', 'me:1'), /A page \(goal_\w+\): 1 gaps[\s\S]*accepted[\s\S]*"done": 1/)
+  assert.throws(() => run('plan', 'never', 'none/x'))
+  assert.ok(new PanelDesk().view({ path: root })!.planning!.problem)
+  const out = run('plan', 'A page', 'me', 'me:1')
+  assert.match(out, /not good enough yet[\s\S]*A page \(goal_\w+\): 1 gaps[\s\S]*accepted[\s\S]*"done": 1/)
+  // The way the panel does it: the words in a file, for a goal that goes on.
+  const ask = join(root, '.anest', 'ask-0123abcd.txt'); writeFileSync(ask, 'With "quotes"\nand lines')
+  assert.match(run('plan', '--file', ask, 'me', '--goal', /goal_\w+/.exec(out)![0]), /A page \(goal_\w+\): 2 gaps/)
+  assert.equal(new PanelDesk().view({ path: root })!.planning, null)
+  assert.deepEqual(readdirSync(join(root, '.anest')).filter(f => /^(ask|plan)-/.test(f)), [])
 })
 test('dependencies that Git does not know are installed for agents and checks, once', async () => {
   const { ws, goal, root, show } = setup(['a', 'b', 'c'].map(key => ({ key, check: `test -f node_modules/dep && test ! -e built${key} && touch built${key} && test -f ${key}` })),

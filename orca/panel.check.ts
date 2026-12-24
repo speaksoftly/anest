@@ -8,7 +8,7 @@ const goal = (o: Partial<GoalView>): GoalView => ({ id: 'goal_1', title: 'Websit
   summary: { total: 4, done: 1, human: 0, ready: 1, working: 1, waiting: 1, owed: 0 },
   gaps: [{ key: 'a', title: 'Pricing page', state: 'working', failures: 1 }, { key: 'b', title: 'Contact form', state: 'waiting', failures: 0 }], ...o })
 const state = (goals: GoalView[], o: Partial<State> = {}) => {
-  const s: State = { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, goals }, ...o }
+  const s: State = { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, planning: null, goals }, ...o }
   return { requests: { state: s } }
 }
 
@@ -19,7 +19,8 @@ export default defineCheck({
     questions: [{ id: 'q', gap: 'Pricing page', text: 'Monthly or yearly prices?' }] })]),
   complete: state([goal({ gaps: [], summary: { total: 4, done: 4, human: 0, ready: 0, working: 0, waiting: 0, owed: 0 } })]),
   'last checks': state([goal({ gaps: [], summary: { total: 4, done: 4, human: 0, ready: 0, working: 0, waiting: 0, owed: 1 } })]),
+  'planning failed': state([], { project: { root: '/p', name: 'site', joined: false, goals: [], planning: { id: 'p', words: 'A page', problem: 'A check must fail now' } } }),
   'no Node.js': state([], { problem: 'node', project: null }),
   'no project': state([], { problem: 'no-project', project: null }),
-  'joined folder': state([], { project: { root: '/p', name: 'site', joined: true, goals: [] } }),
+  'joined folder': state([], { project: { root: '/p', name: 'site', joined: true, planning: null, goals: [] } }),
 })

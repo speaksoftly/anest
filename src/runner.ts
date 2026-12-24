@@ -1,6 +1,6 @@
 // Runs a fleet against one goal. Agents pull work; nothing here decides who does what.
 import { spawn } from 'node:child_process'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { killTree, runCheck } from './process.ts'
 import { MapError, type Goal, type Summary } from './map.ts'
@@ -136,7 +136,7 @@ export class CodexExecutor implements Executor {
     let text = '', tokens = 0, session: string | undefined, failure = '', finished = false
     const err = await runJson(this.command, ['exec', '--json', '--approve-for-me',
       // The agent records memory in the map, which is outside its own directory and may be on another computer.
-      '--add-dir', resolve(dir, '..', '..'), '-c', 'sandbox_workspace_write.network_access=true',
+      ...(basename(resolve(dir, '..', '..')) === '.anest' ? ['--add-dir', resolve(dir, '..', '..')] : []), '-c', 'sandbox_workspace_write.network_access=true',
       // Said every time, because a high default on this computer would quietly use up the owner's plan.
       '--effort', this.tune.effort ?? 'medium', ...(this.tune.model ? ['--model', this.tune.model] : []),
       ...(resume ? ['resume', resume] : []), '-'], prompt, dir, stop, m => {

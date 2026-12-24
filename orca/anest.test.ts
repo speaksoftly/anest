@@ -15,11 +15,11 @@ function project() {
 }
 function host(path: string, hostId = 'local') {
   return mockHost({
-    settings: { agents: 'claude:2', planner: 'codex' },
+    settings: { agents: '', planner: '' },
     results: {
       'workspace.readContext': { workspaceId: 'w1', branch: 'main', displayName: 'x', terminals: [] },
       'workspace.list': { workspaces: [{ id: 'w1', kind: 'worktree', name: 'x', path, branch: 'main', hostId, projectId: 'p1' }], truncated: false },
-      'workspace.create': { workspaceId: 'w2' }, 'terminal.create': { terminalId: 't1' }, 'agent.launch': { terminalId: 't2' }, 'statusBar.update': { ok: true }, 'notifications.show': { delivered: true },
+      'workspace.create': { workspaceId: 'w2' }, 'terminal.create': { terminalId: 't1' }, 'statusBar.update': { ok: true }, 'notifications.show': { delivered: true },
     },
   })
 }
@@ -29,16 +29,19 @@ test('from a sentence to a running fleet, a question and an answer', async () =>
   const root = project(), h = host(root), w = await mountWorker(worker, { host: h })
   try {
     assert.deepEqual((await w.request('state', { locale: 'zh-CN' }) as any).project.goals, [])
-    await w.request('plan', { text: 'A landing page' })
-    const [launch] = h.callsOf('agent.launch') as any[]
-    assert.equal(launch.agent, 'codex'); assert.match(launch.prompt, /A landing page/)
+    assert.equal((await w.request('state', { locale: 'zh-CN' }) as any).agents, '', 'nothing is spent before the owner chose')
+    const terminals = () => h.callsOf('terminal.create') as any[]
+    await assert.rejects(w.request('plan', { text: 'x', agents: ' ' }))
+    await w.request('plan', { text: 'A "landing" page', agents: 'v/m:2，codex+low' })
+    const [, file, rest] = /plan --file "([^"]+)" (.*)/.exec(terminals()[0].command)!
+    assert.equal(readFileSync(file, 'utf8'), 'A "landing" page'); assert.equal(rest, '"v/m"')
 
     writeFileSync(join(root, '../plan.json'), JSON.stringify({ title: 'Page', gaps: [{ key: 'a', title: 'A', check: 'test -f a' }] }))
     const goal = cli(root, 'goal', join(root, '../plan.json'))
     await until(() => w.posts.some((p: any) => JSON.stringify(p).includes(goal)))
     await assert.rejects(w.request('start', { goal, agents: 'nonsense' }))
     await w.request('start', { goal, agents: 'claude:3' })
-    assert.match((h.callsOf('terminal.create') as any[])[0].command, new RegExp(`run ${goal} "claude:3"`))
+    assert.match(terminals()[1].command, new RegExp(`run ${goal} "claude:3"`))
     assert.equal((await w.request('state', { locale: 'zh-CN' }) as any).agents, 'claude:3')
 
     const claim = /Claim: (\S+)/.exec(cli(root, 'next', goal, 'x'))![1]
@@ -78,34 +81,35 @@ test('the panel plans, starts, and answers', async () => {
   const goal = { id: 'g', title: 'Page', tokens: 0, branch: 'b', problem: '', recent: [], results: [], fleets: [], paused: [], questions: [{ id: 'q', gap: 'A', text: 'Red or blue?' }], gaps: [], summary: { total: 1, done: 0, human: 1, ready: 0, working: 0, waiting: 0, owed: 0 } }
   const sent: any[] = [], note = (name: string) => (input: any) => { sent.push([name, input]); return null }
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: {
-    state: { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, goals: [goal] } },
+    state: { problem: 'none', detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, planning: null, goals: [goal] } },
     plan: note('plan'), start: note('start'), answer: note('answer') } as any }) })
   await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: '开始规划' })
   await view.type({ label: '你的回答' }, '蓝色'); await view.press({ role: 'button', text: '发送' })
   await view.press({ role: 'button', text: '启动' })
-  assert.deepEqual(sent, [['plan', { text: '做一个网站', go: false }], ['answer', { id: 'q', text: '蓝色' }], ['start', { goal: 'g', agents: 'claude:2' }]])
+  assert.deepEqual(sent, [['plan', { text: '做一个网站', agents: 'claude:2', go: false }], ['answer', { id: 'q', text: '蓝色' }], ['start', { goal: 'g', agents: 'claude:2' }]])
   assert.deepEqual(view.errors, []); assert.deepEqual(view.warnings, [])
   await view.unmount()
 })
-test('a plan the owner wants to run starts by itself, once, and others do not', async () => {
+test('planning can go on into work, with the planner of the settings, and continue a goal', async () => {
   const root = project(), h = host(root), w = await mountWorker(worker, { host: h })
-  const add = (title: string) => { writeFileSync(join(root, '../p2.json'), JSON.stringify({ title, gaps: [{ key: 'a', title: 'A', check: 'test -f a' }] })); return cli(root, 'goal', join(root, '../p2.json')) }
-  const seen = (goal: string) => until(() => w.posts.some((p: any) => JSON.stringify(p).includes(goal)))
   try {
-    await w.request('plan', { text: 'x' }); await seen(add('First'))
-    await w.request('plan', { text: 'y', go: true }); const second = add('Second'); await seen(second)
-    await until(() => h.callsOf('terminal.create').length)
-    await seen(add('Third'))
-    const started = h.callsOf('terminal.create') as any[]
-    assert.equal(started.length, 1); assert.match(started[0].command, new RegExp(`run ${second} `))
+    writeFileSync(join(root, '../p2.json'), JSON.stringify({ title: 'G', gaps: [{ key: 'a', title: 'A', check: 'test -f a' }] }))
+    const goal = cli(root, 'goal', join(root, '../p2.json'))
+    await w.request('plan', { text: 'y', agents: 'claude:2', go: true, goal })
+    assert.match((h.callsOf('terminal.create') as any[])[0].command, new RegExp(`txt" "claude" "claude:2" --goal ${goal}$`))
   } finally { await w.deactivate() }
 })
 test('what the owner wrote stays until the plan is there', async () => {
   const goal = (id: string) => ({ id, title: id, tokens: 0, branch: 'b', problem: '', recent: [], results: [], fleets: [], paused: [], questions: [], gaps: [], summary: { total: 1, done: 0, human: 0, ready: 1, working: 0, waiting: 0, owed: 0 } })
-  const state = (...goals: string[]) => ({ problem: 'none' as const, detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, goals: goals.map(goal) } })
+  const state = (...goals: string[]) => ({ problem: 'none' as const, detail: '', agents: 'claude:2', project: { root: '/p', name: 'site', joined: false, planning: null, goals: goals.map(goal) } })
   const view = await mount(panel, { locale: 'zh-CN', host: mockHost({ requests: { state: state('one'), plan: () => null } as any }) })
   await view.type({ label: '新目标' }, '做一个网站'); await view.press({ role: 'button', text: '开始规划' })
   assert.equal(view.valueOf({ label: '新目标' }), '做一个网站')
+  const failed = state('one'); (failed.project as any).planning = { id: 'p1', words: '做', problem: '检查不合格' }
+  await view.post('state', failed)
+  assert.ok(view.find({ text: /规划没有成功/ })); assert.equal(view.valueOf({ label: '新目标' }), '做一个网站')
+  await view.press({ role: 'button', text: '开始规划' })
+  assert.ok(view.find({ text: /正在新终端里规划/ })); assert.ok(!view.find({ text: /规划没有成功/ }))
   await view.post('state', state('one', 'two'))
   assert.equal(view.valueOf({ label: '新目标' }), '')
   await view.unmount()

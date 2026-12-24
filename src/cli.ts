@@ -1,22 +1,25 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { MapError } from './map.ts'
 import { Workspace, findRoot } from './workspace.ts'
 import { JoinedWorkspace, invitation, isJoined, join } from './remote.ts'
-import { clearMail, hostGit, hostHttp } from './hub.ts'
+import { clearMail, hostGit, hostHttp, isPublic } from './hub.ts'
 import { serve } from './server.ts'
 import { CLI, brief, parseFleet, runFleet, type Executor } from './runner.ts'
+import { readText } from './process.ts'
 import { trial } from './trial.ts'
 import { serveMcp, showMemory } from './mcp.ts'
-import { PanelDesk, servePanel } from './panel.ts'
+import { servePanel } from './panel.ts'
+import { planGoal } from './plan.ts'
 
 const HELP = `anest - agents working around a shared goal map
 
 For you:
   anest plan "<what you want>" [agent] [fleet]
                                     let an agent write the plan; with a fleet, start on it at once
+                                    --file FILE in place of a long text, --goal <id> to continue a goal
   anest goal <plan.json>            add a goal: {title, protect:[], files:[{path,content}], tokenBudget, setup, gaps:[{key,title,spec,check,needs}]}
                                     with goal:<id> it continues that goal; checks that already pass are refused unless you add --anyway
   anest results [goal]              how each model did: finished, failed its check, gave up, minutes per piece
@@ -36,9 +39,10 @@ An agent is claude, codex, an OpenCode model such as openrouter/<model>, or a na
 Add @model and +effort if you like: claude@opus+high, codex+low. Codex uses medium effort unless you say otherwise.
 
 Several computers, one map:
-  anest host git                    share this map through this project's private Git repository
+  anest host git [address]          share this map through a private Git repository, by default this project's own
   anest host [port] [address]       or over your own private network
-  anest invite <name> git|<url>     create an invitation for one computer
+  anest invite <name> git|<url> [address]
+                                    create an invitation for one computer
   anest revoke <name>
   anest join <invitation> <folder>  on the other computer; then use run and the agent commands in that folder
 
@@ -81,17 +85,24 @@ async function main() {
       return print(id)
     }
     case 'plan': {
-      const custom = customAgents(root), [planner] = parseFleet(a[1] ?? 'claude', custom)
-      for (const word of map.blockedVendors()) if (planner.route.toLowerCase().includes(word)) throw new MapError('blocked', `${planner.name} uses "${word}", which you blocked.`)
-      if (a[2]) parseFleet(a[2], custom) // A typing error should show before the wait, not after it.
-      const { prompt } = new PanelDesk().plan({ root, text: need(0, 'what you want') }), before = new Set(map.goals().map(g => g.id))
-      const r = await stoppable(stop => planner.run(prompt, root, undefined, stop.signal))
-      const made = map.goals().filter(g => !before.has(g.id))
-      print(r.text)
-      if (!made.length) throw new MapError('no_plan', 'No goal was added.')
-      for (const g of made) print(`${g.title} (${g.id}): ${map.summary(g.id).total} gaps`)
-      if (!a[2]) return
-      cmd = 'run'; a.splice(0, a.length, made[0].id, a[2])
+      const take = (flag: string) => { const i = a.indexOf(flag); return i < 0 ? undefined : (need(i + 1, flag.slice(2)), a.splice(i, 2)[1]) }
+      const file = take('--file'), goal = take('--goal'), text = file ? readText(file) : need(0, 'what you want')
+      // The panel's way of passing the owner's words on.
+      if (file && /^ask-[0-9a-f]{8}\.txt$/.test(basename(file))) rmSync(file, { force: true })
+      if (!file) a.shift()
+      const custom = customAgents(root), [who = 'claude', spec] = a, [planner] = parseFleet(who, custom)
+      if (spec) parseFleet(spec, custom) // A typing error should show before the wait, not after it.
+      print(`${planner.name} is planning. This can take some minutes.`)
+      const id = randomBytes(4).toString('hex'), beat = () => { try { map.planSeen(id, text) } catch { /* The map was busy. Try again next time. */ } }
+      beat()
+      const timer = setInterval(beat, 5000)
+      const r = await stoppable(stop => planGoal(ws, planner, text, { dir: checkout(), goal, stop: stop.signal, log: print }))
+        .then(r => { map.planEnded(id); return r }, e => { map.planEnded(id, String(e.message)); throw e }).finally(() => clearInterval(timer))
+      print(`${r.said}\n\n${map.goal(r.id).title} (${r.id}): ${map.summary(r.id).total} gaps`)
+      if (r.unsaved) print('Agents start from your last commit. Changes you have not committed are not included.')
+      if (r.reopened) print(`${r.reopened} finished checks no longer pass, so their gaps are open again.`)
+      if (!spec) return
+      cmd = 'run'; a = [r.id, spec]
       return main()
     }
     case 'run': {
@@ -128,14 +139,14 @@ async function main() {
         const h = await hostHttp(ws, Number(a[0] ?? 4871), a[1])
         return print(`Joined computers can reach this map at ${h.address}\nInvite one with: anest invite <name> ${h.address}\nPress Ctrl+C to stop.`)
       }
-      const repo = sharedRepo(root, a[1]), h = hostGit(ws, repo, { log: print })
+      const repo = await sharedRepo(root, a[1]), h = hostGit(ws, repo, { log: print })
       writeFileSync(resolve(root, '.anest', 'mailbox'), h.address.slice(4), { mode: 0o600 })
       for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(s, () => h.close().finally(() => process.exit()))
       return print('Answering joined computers through the shared repository.\nInvite one with: anest invite <name> git\nKeep this running. Press Ctrl+C to stop.')
     }
     case 'invite': {
       const name = need(0, 'computer name'), where = need(1, 'git or the address of this computer')
-      const host = where === 'git' ? `git+${map.id()}+${sharedRepo(root, a[2])}` : where.replace(/\/$/, '')
+      const host = where === 'git' ? `git+${map.id()}+${await sharedRepo(root, a[2])}` : where.replace(/\/$/, '')
       return print(`On the other computer, run:\n  anest join "${invitation(host, name, map.invite(name))}" <new folder>\nThis invitation is a password. It is shown only once.`)
     }
     case 'block': map.block(need(0, 'vendor')); return print(`Agents that use "${a[0]}" will not be started.`)
@@ -174,9 +185,13 @@ function pair(x: string, y: string): [Executor, Executor] {
   try { custom = customAgents(findRoot(process.cwd())) } catch {}
   return [parseFleet(x, custom)[0], parseFleet(y, custom)[0]]
 }
-/** The address of the private repository both computers can use, by default this project's own. */
-function sharedRepo(root: string, name = 'origin') {
-  return execFileSync('git', ['remote', 'get-url', name], { cwd: root, encoding: 'utf8' }).trim()
+/** The address of the private repository both computers can use: a remote of this project, by default origin, or an address. */
+async function sharedRepo(root: string, name = 'origin') {
+  const at = /[:/\\]/.test(name) ? name : execFileSync('git', ['remote', 'get-url', name], { cwd: root, encoding: 'utf8' }).trim()
+  const open = await isPublic(at)
+  if (open) throw new MapError('public', 'Nothing was shared: anybody can read that repository, and the shared memory and unfinished work would pass through it. Create a private one and give its address: anest host git <address>')
+  if (open === null) print('Could not find out whether that repository is private. Make sure it is: the shared memory and unfinished work pass through it.')
+  return at
 }
 
 /** Ctrl+C, closing the terminal and "anest stop" all end the agents properly instead of leaving them behind. */
@@ -193,13 +208,7 @@ function showRefused(ws: JoinedWorkspace) {
   for (const r of ws.refused(own)) print(`NOT RECORDED, the host refused an earlier note: ${r.why}\n  Its text: ${r.text}`)
 }
 
-/** Windows PowerShell writes UTF-16, or its old local encoding, unless told otherwise. The first is read, the second can't be. */
-function readText(file: string): string {
-  const b = readFileSync(file)
-  if (b[0] === 0xff && b[1] === 0xfe) return b.subarray(2).toString('utf16le')
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(b) }
-  catch { throw new MapError('encoding', `Nothing was done: ${file} is not UTF-8. In PowerShell, write it with -Encoding utf8.`) }
-}
+const checkout = () => execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
 
 /** The text of a note. Shells differ in what they do to quotes, so a text that arrived in pieces is refused, and a file always works. */
 function noteText(what: string): string {

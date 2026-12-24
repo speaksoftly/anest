@@ -193,6 +193,23 @@ export class Mailbox {
   read(sha: string): Promise<Buffer> { return this.git(['cat-file', 'blob', `${sha}:message`]) }
 }
 
+/**
+ * Whether anybody can read this repository. Asked without any sign-in, as a stranger would. null when that
+ * can't be found out, such as offline or for an address that is not on the web.
+ */
+export async function isPublic(remote: string): Promise<boolean | null> {
+  const ssh = /^(?:ssh:\/\/)?(?:[\w.-]+@)([\w.-]+)(?::\d+\/|[:/])(.+)$/.exec(remote)
+  let url: URL
+  try { url = new URL(ssh ? `https://${ssh[1]}/${ssh[2]}` : remote) } catch { return null }
+  if (!/^https?:$/.test(url.protocol)) return null
+  url.username = url.password = ''
+  try {
+    const r = await fetch(`${url.href.replace(/\/$/, '')}/info/refs?service=git-upload-pack`, { signal: AbortSignal.timeout(15_000) })
+    await r.body?.cancel()
+    return r.ok
+  } catch { return null }
+}
+
 /** Requests that take long. Later ones from the same computer don't wait for them. */
 const SLOW = new Set(['verify'])
 /** A reply nobody picked up, such as to a note the sender didn't wait for, is removed after this long. */

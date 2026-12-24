@@ -1,0 +1,62 @@
+// Turns the owner's sentence into a goal. An agent of their choice writes the plan as a file. Anest
+// adds it, and sends it back when a check proves nothing, so the agent never touches the map itself.
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { join } from 'node:path'
+import { MapError } from './map.ts'
+import { CLI, type Executor, type Turn } from './runner.ts'
+import { readText } from './process.ts'
+import type { Workspace } from './workspace.ts'
+
+const ROUNDS = 4
+
+/** dir is the checkout the owner is looking at. goal is one to continue. */
+export async function planGoal(ws: Workspace, planner: Executor, text: string, o: { dir: string; goal?: string; stop?: AbortSignal; log?: (l: string) => void }): Promise<{ id: string; said: string; tokens: number; unsaved: boolean; reopened: number }> {
+  if (!text.trim()) throw new MapError('empty', 'Describe the goal first')
+  for (const word of ws.map.blockedVendors()) if (planner.route.toLowerCase().includes(word)) throw new MapError('blocked', `${planner.name} uses "${word}", which you blocked. Nothing was started.`)
+  if (o.goal) ws.map.goal(o.goal)
+  const name = `.anest/plan-${randomBytes(4).toString('hex')}.json`, file = join(o.dir, name)
+  mkdirSync(join(o.dir, '.anest'), { recursive: true })
+  const task = PLAN(text.trim(), name, o.goal ? CONTINUES(ws, o.goal) : '')
+  let news = '', session: string | undefined, tokens = 0
+  try {
+    for (let round = 1; ; round++) {
+      let r: Turn | null = null
+      if (session) try { r = await planner.run(news, o.dir, session, o.stop) } catch (e) { if (o.stop?.aborted) throw e /* Otherwise start over with the whole task. */ }
+      r ??= await planner.run(news ? `${task}\n\n${news}` : task, o.dir, undefined, o.stop)
+      if (o.stop?.aborted) throw new MapError('stopped', 'Stopped. No goal was added.')
+      session = r.session; tokens += r.tokens
+      try {
+        if (!existsSync(file)) throw new MapError('no_plan', `There is no file ${name}`)
+        let plan: any
+        try { plan = JSON.parse(readText(file)) } catch (e: any) { throw new MapError('bad_plan', `The plan is not valid JSON: ${e.message}`) }
+        o.log?.('Trying every check of the plan')
+        const { id, unsaved, reopened } = await ws.plan({ ...plan, goal: o.goal }, { from: o.dir })
+        ws.map.addTokens(id, tokens)
+        return { id, said: r.text, tokens, unsaved, reopened }
+      } catch (e) {
+        // What the agent can't correct is for the owner.
+        if (!(e instanceof MapError) || round === ROUNDS || ['no_commit', 'not_found', 'moved'].includes(e.code)) throw e
+        o.log?.(`The plan is not good enough yet: ${e.message.split('\n')[0]}`)
+        news = `The plan was not added:\n${e.message}\n\nCorrect ${name}. It is tried again when you stop.`
+      }
+    }
+  } finally { rmSync(file, { force: true }) }
+}
+
+const CONTINUES = (ws: Workspace, goal: string) => `
+This continues the goal "${ws.map.goal(goal).title}". What it has so far is on the branch ${ws.resultBranch(goal)}: read it there, for example with git show. Leave out the title. Use new keys. Where the owner wants something finished to change, give the new version of its test in "files": its gap opens again by itself.
+`
+const PLAN = (text: string, file: string, more: string) => `Plan this goal for a fleet of agents that work at the same time. Don't do the work yourself.
+
+The goal, in the owner's words:
+${text}
+${more}
+1. Look at the project first, and search its shared memory: ${CLI} recall "" "<words>"
+2. Split the goal into gaps that can mostly be done side by side in different files. Each gap needs a check: a shell command that fails now and passes only when the gap is really done. Prefer real tests over looking for text.
+3. Write the tests yourself, as "files" of the plan. Agents get them but can't change them.
+4. Write the plan as JSON (UTF-8) to ${file}, which Git ignores: {"title", "files":[{"path","content"}], "protect":["paths agents must not change"], "gaps":[{"key","title","spec","check","needs":["keys that must be done first"]}]}. Checks run in a POSIX shell, in fresh copies of the project. Dependencies named in a lock file are installed there; for anything else add "setup":"the command that installs them". A spec must be clear to an agent that never saw this conversation.
+
+Change nothing else in the project. When you stop, every check is tried. If one already passes or can't run, you get the plan back to correct it.
+
+Nobody can answer questions now. If the goal can be read in different ways, take the most likely one and name it. End with two sentences in the owner's language: what you planned, and how you read the goal.`

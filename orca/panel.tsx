@@ -9,7 +9,8 @@ import { words } from './words'
 const state = atom<State | null>(null)
 const error = atom('')
 const busy = atom('')
-const planned = atom<'' | 'planned' | 'planGoes'>('')
+/** Set from the press of a button until its plan is there or failed. after is the planning before it. */
+const planned = atom<{ words: 'planned' | 'planGoes'; after: string } | null>(null)
 const goalText = atom('goalText', '', { persist: 'workspace' })
 const agents = atom<string | null>(null)
 const drafts = atom<Record<string, string>>('drafts', {})
@@ -31,27 +32,34 @@ const show = (s: State) => {
   if (before && now && before.root === now.root && read(planned)) {
     const old = new Map(before.goals.map((g) => [g.id, g.summary.total])), grown = now.goals.find((g) => g.summary.total > (old.get(g.id) ?? 0))
     if (grown) {
-      set(planned, '')
+      set(planned, null)
       if (old.has(grown.id)) update(drafts, ({ [grown.id]: _, ...rest }) => rest); else set(goalText, '')
     }
   }
-  if (before?.root !== now?.root) { set(found, null); set(planned, '') }
+  const mine = read(planned)
+  if (mine && now?.planning?.problem && now.planning.id !== mine.after) set(planned, null)
+  if (before?.root !== now?.root) { set(found, null); set(planned, null) }
   set(state, s)
 }
 
 export function setup(ctx: PanelContext) {
   ctx.subscriptions.push(plugin.on('state', show))
-  void run('', async () => show(await plugin.request('state', { locale: env.locale })))
+  const ask = async () => show(await plugin.request('state', { locale: env.locale }))
+  void run('', ask)
+  // Orca starts a plugin again when something is asked of it, so a restart doesn't leave an open panel behind.
+  const timer = setInterval(() => void ask().catch(() => {}), 10_000)
+  return () => clearInterval(timer)
 }
 
-const change = (goal: string, go: boolean) => run('plan', async () => {
-  await plugin.request('plan', { text: read(drafts)[goal] ?? '', goal, go })
-  set(planned, go ? 'planGoes' : 'planned')
+const send = (text: string, go: boolean, goal?: string) => run('plan', async () => {
+  const after = read(state)?.project?.planning?.id ?? ''
+  await plugin.request('plan', { text, agents: chosen(), go, ...(goal ? { goal } : {}) })
+  set(planned, { words: go ? 'planGoes' : 'planned', after })
 })
-const plan = (go: boolean) => run('plan', async () => {
-  await plugin.request('plan', { text: read(goalText), go })
-  set(planned, go ? 'planGoes' : 'planned')
-})
+const change = (goal: string, go: boolean) => send(read(drafts)[goal] ?? '', go, goal)
+const plan = (go: boolean) => send(read(goalText), go)
+/** What the owner typed, or else used last. */
+const chosen = () => read(agents) ?? read(state)?.agents ?? ''
 const search = () => run('search', async () => set(found, await plugin.request('recall', { words: read(query) })))
 const save = () => run('save', async () => { await plugin.request('remember', { text: read(tell) }); set(tell, ''); if (read(found)) set(found, await plugin.request('recall', { words: read(query) })) })
 const reply = (id: string) => run(id, async () => {
@@ -60,7 +68,7 @@ const reply = (id: string) => run(id, async () => {
 })
 
 function PlanButtons({ ready, plan }: { ready: boolean; plan: (go: boolean) => void }) {
-  const t = words(), off = !ready || !!read(busy)
+  const t = words(), off = !ready || !chosen().trim() || !!read(busy)
   return (
     <Row gap="xs">
       <Button size="sm" disabled={off} onPress={() => plan(false)}>{t.plan}</Button>
@@ -71,7 +79,6 @@ function PlanButtons({ ready, plan }: { ready: boolean; plan: (go: boolean) => v
 
 function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
   const t = words(), s = goal.summary, complete = s.done === s.total && !s.owed
-  const chosen = read(agents) ?? read(state)!.agents
   return (
     <Card title={goal.title}>
       <Stack gap="sm">
@@ -107,11 +114,8 @@ function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
             </Row>
           </Row>
         ) : goal.fleets.length ? null : (
-          <Row gap="xs">
-            <Input label={t.agents} labelHidden value={chosen} onChange={(v) => set(agents, v)} />
-            <Button icon="play" disabled={!chosen.trim() || !!read(busy)}
-              onPress={() => void run(goal.id, () => plugin.request('start', { goal: goal.id, agents: chosen }))}>{t.start}</Button>
-          </Row>
+          <Button icon="play" disabled={!chosen().trim() || !!read(busy)}
+            onPress={() => void run(goal.id, () => plugin.request('start', { goal: goal.id, agents: chosen() }))}>{t.start}</Button>
         )}
         {goal.gaps.length ? (
           <Collapsible title={`${t.pieces} (${s.total - s.done})`} defaultOpen={open}>
@@ -177,17 +181,20 @@ export default function Panel() {
   if (s.problem === 'elsewhere') return <EmptyState icon="cloud" title={t.elsewhere} description={t.elsewhereHint} />
   if (!s.project) return <EmptyState icon="folder" title={t.noProject} description={t.noProjectHint} />
   if (s.project.joined) return <EmptyState icon="link" title={t.joined} description={t.joinedHint} />
-  const { goals, name } = s.project
+  const { goals, name, planning } = s.project, wait = read(planned)
   return (
     <Stack gap="md">
       <Heading>{name}</Heading>
       {wrong}
       <Stack gap="xs">
         <Textarea label={t.newGoal} placeholder={t.goalHint} rows={3} value={read(goalText)} onChange={(v) => set(goalText, v)} onSubmit={() => void plan(false)} />
+        <Input label={t.agents} placeholder="claude:2,codex" value={chosen()} onChange={(v) => set(agents, v)} />
+        {chosen().trim() ? null : <Text size="sm" muted>{t.agentsHint}</Text>}
         <PlanButtons ready={!!read(goalText).trim()} plan={(go) => void plan(go)} />
-        {read(planned) ? <Text size="sm" muted>{t[read(planned) as 'planned' | 'planGoes']}</Text> : null}
+        {wait || (planning && planning.problem === null) ? <Text size="sm" muted>{t[wait?.words ?? 'planned']}</Text> : null}
+        {!wait && planning?.problem ? <Callout tone="danger" title={t.planFailed}><Text size="sm">{planning.problem}</Text></Callout> : null}
       </Stack>
-      {goals.length ? goals.map((g, i) => <Goal key={g.id} goal={g} open={i === 0} />) : read(planned) ? null : <EmptyState icon="flag" title={t.noGoals} description={t.noGoalsHint} />}
+      {goals.length ? goals.map((g, i) => <Goal key={g.id} goal={g} open={i === 0} />) : wait || planning ? null : <EmptyState icon="flag" title={t.noGoals} description={t.noGoalsHint} />}
       <Memory />
     </Stack>
   )

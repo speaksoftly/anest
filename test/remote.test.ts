@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
 import { git, setup, twoComputers } from './project.ts'
-import { frame, hashSecret, hostGit, hostHttp, newRequestId, sign } from '../src/hub.ts'
+import { frame, hashSecret, hostGit, hostHttp, isPublic, newRequestId, sign } from '../src/hub.ts'
 
 test('a repeated or forged request is not carried out', async () => {
   const { ws, goal } = setup([{ key: 'a', check: 'true' }, { key: 'b', check: 'true' }])
@@ -73,4 +74,20 @@ test('two maps can use one repository without touching each other\'s messages', 
   assert.equal((await one.far.map.goal(one.goal)).id, one.goal)
   await one.server.close()
   assert.equal(git(one.bare, 'for-each-ref'), before)
+})
+test('a repository that anybody can read is recognised, however its address is written', async () => {
+  const asked: string[] = []
+  const web = createServer((q, r) => { asked.push(`${q.url} ${q.headers.authorization ?? 'stranger'}`); r.writeHead(q.url!.startsWith('/open') ? 200 : 401); r.end() })
+  await new Promise<void>(ok => web.listen(0, '127.0.0.1', ok))
+  const at = `127.0.0.1:${(web.address() as any).port}`
+  try {
+    assert.equal(await isPublic(`http://me:token@${at}/open/x.git`), true)
+    assert.equal(await isPublic(`http://${at}/closed/x.git`), false)
+    assert.deepEqual(asked.map(a => a.split(' ')[1]), ['stranger', 'stranger'])
+    assert.equal(await isPublic('/some/folder'), null); assert.equal(await isPublic('C:\\some\\folder'), null)
+  } finally { web.close() }
+  const seen: string[] = [], real = globalThis.fetch
+  globalThis.fetch = (async (u: any) => { seen.push(String(u)); return new Response('') }) as any
+  try { for (const a of ['git@github.com:o/r.git', 'ssh://git@github.com/o/r.git', 'ssh://git@github.com:22/o/r.git']) assert.equal(await isPublic(a), true) } finally { globalThis.fetch = real }
+  assert.deepEqual(new Set(seen), new Set(['https://github.com/o/r.git/info/refs?service=git-upload-pack']))
 })

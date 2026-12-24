@@ -23,8 +23,9 @@ orca plugin install speaksoftly/anest   # needs access to this repository while 
 orca plugin install /path/to/anest      # or a folder
 ```
 
-Open the Anest panel in the right sidebar, write what you want, and press Plan it. An agent turns it into
-pieces with tests, and every test is tried first: one that already passes is refused. Press Start to let a fleet work on it, for example `claude:2,codex+low`. Questions only you
+Open the Anest panel in the right sidebar, write what you want, name the agents to use, for example
+`claude:2,codex+low` or `opencode/some-model:2`, and press Plan it. The first of them turns it into pieces with tests.
+Every test is tried first, and one that already passes goes back to be corrected. Press Start to let the fleet work. Questions only you
 can answer show up in the panel and as notifications. In a project that uses
 Anest, every agent you start in Orca also gets the shared memory as tools. Other projects are left alone. When a goal is done you can open the result, or write what should change and go on.
 
@@ -49,6 +50,9 @@ The result lands on `anest/<goal>/result`. Your own branches are never changed.
 Agents started by `anest run` run commands without asking you each time: Claude Code in its auto mode,
 Codex in its workspace sandbox with automatic review. Checks in a plan run with your permissions. A worktree separates their files, but it is not a sandbox. Only run goals you trust.
 
+To work on one map from two computers, run `anest host git`. The shared memory and unfinished work pass through that
+repository, so it must be private. For a public project, make a separate private one: `anest host git <address>`.
+
 On Windows, use Git for Windows and run `bin\anest.cmd` instead of `bin/anest`.
 The core and real agents have run on Windows. The Orca panel has only been tried on Linux.
 
@@ -58,3 +62,7 @@ The core and real agents have run on Windows. The Orca panel has only been tried
 npm test                  # the core
 orca plugin check .       # draws every state of the panel
 ```
+
+## License
+
+[MIT](LICENSE). Anest is an independent project and not made by the makers of Orca.

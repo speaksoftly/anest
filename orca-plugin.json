@@ -5,6 +5,7 @@
   "id": "anest",
   "name": "Anest",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Give one goal to a self-organising fleet of agents, and let agents of every vendor share one memory.",
   "engines": { "orca": ">=1.4.276" },
   "pluginApi": 1,
@@ -22,12 +23,12 @@
       }
     ],
     "settings": [
-      { "key": "agents", "title": "Agents to start", "description": "Such as claude:2 or claude:2,codex+low. The panel remembers what you used last.", "type": "string", "default": "claude:2" },
-      { "key": "planner", "title": "Agent that plans goals", "description": "Turns your sentence into a goal with checks.", "type": "string", "enum": ["claude", "codex", "opencode"], "enumLabels": ["Claude Code", "Codex", "OpenCode"], "default": "claude" }
+      { "key": "agents", "title": "Agents to start", "description": "Such as claude:2, codex+low or opencode/some-model:2. The panel remembers what you used last.", "type": "string", "default": "" },
+      { "key": "planner", "title": "Agent that plans goals", "description": "Turns your sentence into a goal with checks. Leave it empty to use the first of the agents.", "type": "string", "default": "" }
     ]
   },
   "capabilities": [
-    { "kind": "workspace:read" }, { "kind": "workspace:write" }, { "kind": "terminal:send" }, { "kind": "agent:launch" }, { "kind": "workspace:create" },
+    { "kind": "workspace:read" }, { "kind": "workspace:write" }, { "kind": "terminal:send" }, { "kind": "workspace:create" },
     { "kind": "notifications:show" }, { "kind": "storage:own" }, { "kind": "settings:own" }
   ]
 }

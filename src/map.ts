@@ -115,6 +115,7 @@ CREATE TABLE IF NOT EXISTS timings(goal_id TEXT NOT NULL, cmd TEXT NOT NULL, ms 
 CREATE TABLE IF NOT EXISTS touches(goal_id TEXT NOT NULL, path TEXT NOT NULL, gap_id TEXT NOT NULL, PRIMARY KEY(goal_id, path, gap_id));
 CREATE TABLE IF NOT EXISTS debts(goal_id TEXT PRIMARY KEY, checked TEXT NOT NULL, holder TEXT NOT NULL DEFAULT '', until INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS archived(goal_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY, words TEXT NOT NULL, seen_at INTEGER NOT NULL, ended INTEGER NOT NULL DEFAULT 0, problem TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS about(id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS computers(name TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS questions(
@@ -707,6 +708,17 @@ export class GoalMap {
   fleets(goalId: string): Fleet[] {
     return this.all('SELECT name, goal_id, agents, stopping FROM fleets WHERE goal_id=? AND ended_at IS NULL AND seen_at>?',
       goalId, this.now() - LIMITS.fleetSilentMs)
+  }
+
+  /** Called when an agent starts to plan and every few seconds after. */
+  planSeen(id: string, words: string) { this.run('INSERT INTO plans(id,words,seen_at) VALUES(?,?,?) ON CONFLICT DO UPDATE SET seen_at=excluded.seen_at', id, words.slice(0, 200), this.now()) }
+  planEnded(id: string, problem = '') { this.run('UPDATE plans SET ended=1, problem=? WHERE id=?', problem.slice(0, 1000), id) }
+  /** The latest planning, unless it went well. */
+  planning(): { id: string; words: string; problem: string | null } | null {
+    const p = this.get('SELECT * FROM plans ORDER BY rowid DESC LIMIT 1')
+    if (!p || (p.ended && !p.problem)) return null
+    const gone = !p.ended && p.seen_at < this.now() - LIMITS.fleetSilentMs
+    return { id: p.id, words: p.words, problem: p.ended ? p.problem : gone ? 'It stopped without saying why. Look at its terminal.' : null }
   }
 
   /** How the models did on a goal, or on all of them, so the owner can choose whom to start. */

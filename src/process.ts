@@ -1,6 +1,6 @@
 // Starting and ending other programs, the same way on every system.
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { MapError } from './map.ts'
 
@@ -34,4 +34,12 @@ export function runCheck(cmd: string, cwd: string, timeoutMs: number): Promise<{
     child.on('error', e => { clearTimeout(timer); done({ ok: false, output: String(e), code: null }) })
     child.on('close', code => { clearTimeout(timer); done({ ok: code === 0, output, code }) })
   })
+}
+
+/** Windows PowerShell writes UTF-16, or its old local encoding, unless told otherwise. The first is read, the second can't be. */
+export function readText(file: string): string {
+  const b = readFileSync(file)
+  if (b[0] === 0xff && b[1] === 0xfe) return b.subarray(2).toString('utf16le')
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b) }
+  catch { throw new MapError('encoding', `Nothing was done: ${file} is not UTF-8. In PowerShell, write it with -Encoding utf8.`) }
 }

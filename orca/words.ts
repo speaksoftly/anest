@@ -2,9 +2,9 @@
 import { env } from 'orca'
 
 const EN = {
-  newGoal: 'New goal', goalHint: 'What should exist when it is done?', plan: 'Plan it', planGo: 'Plan and start', planned: 'An agent is planning it in a new terminal. The goal appears here when it is ready.', planGoes: 'An agent is planning it in a new terminal. The fleet starts by itself when the plan is ready.',
+  newGoal: 'New goal', goalHint: 'What should exist when it is done?', plan: 'Plan it', planFailed: 'Planning did not work out', planGo: 'Plan and start', planned: 'An agent is planning it in a new terminal. The goal appears here when it is ready.', planGoes: 'An agent is planning it in a new terminal. The fleet starts by itself when the plan is ready.',
   noGoals: 'No goals yet', noGoalsHint: 'Write what you want. An agent splits it into pieces with tests, and you press Start.',
-  agents: 'Agents', start: 'Start', stop: 'Stop', stopping: 'Stopping…', gaveUp: 'The agents stopped because of an error', needsYou: 'Needs you', answer: 'Your answer', send: 'Send',
+  agents: 'Agents', agentsHint: 'They use your own accounts and allowance. The first one also plans.', start: 'Start', stop: 'Stop', stopping: 'Stopping…', gaveUp: 'The agents stopped because of an error', needsYou: 'Needs you', answer: 'Your answer', send: 'Send',
   done: 'done', complete: 'Complete', look: 'Open the result', memory: 'Shared memory', search: 'Search what agents recorded', nothing: 'Nothing recorded',
   tell: 'Tell every agent something', save: 'Save', project: 'the project', pieces: 'Open pieces', failed: 'failed', paused: 'waits for its usage limit until',
   last: 'A last full round of checks is due', more: 'Change or add something', moreHint: 'What should be different?', archive: 'Put away', recent: 'What happened', used: 'tokens used',
@@ -16,9 +16,9 @@ const EN = {
   node: 'Anest needs Node.js 22.18 or newer', nodeHint: 'Install it, then restart Orca.',
 }
 const ZH: typeof EN = {
-  newGoal: '新目标', goalHint: '做完以后应该是什么样？', plan: '开始规划', planGo: '规划好就启动', planned: '智能体正在新终端里规划，完成后目标会出现在这里。', planGoes: '智能体正在新终端里规划，完成后会自动启动。',
+  newGoal: '新目标', goalHint: '做完以后应该是什么样？', plan: '开始规划', planFailed: '规划没有成功', planGo: '规划好就启动', planned: '智能体正在新终端里规划，完成后目标会出现在这里。', planGoes: '智能体正在新终端里规划，完成后会自动启动。',
   noGoals: '还没有目标', noGoalsHint: '写下你想要的结果。智能体会把它拆成带测试的小块，你按“启动”即可。',
-  agents: '智能体', start: '启动', stop: '停止', stopping: '正在停止…', gaveUp: '智能体因为出错停下了', needsYou: '等你决定', answer: '你的回答', send: '发送',
+  agents: '智能体', agentsHint: '使用你自己的账号和额度，第一个也负责规划。', start: '启动', stop: '停止', stopping: '正在停止…', gaveUp: '智能体因为出错停下了', needsYou: '等你决定', answer: '你的回答', send: '发送',
   done: '已完成', complete: '全部完成', look: '打开成果', memory: '共享记忆', search: '搜索智能体的记录', nothing: '没有记录',
   tell: '告诉所有智能体一件事', save: '保存', project: '整个项目', pieces: '未完成的部分', failed: '次未通过', paused: '额度用完，等到',
   last: '还差最后一轮全量检查', more: '修改或补充', moreHint: '想改成什么样，或者再加什么？', archive: '收起', recent: '最近动态', used: 'tokens 已用',

@@ -1,6 +1,7 @@
 // What Orca's panel can ask for. It runs as its own Node process ("anest panel"), because the
 // runtime inside Orca may not have what the map needs. One JSON request and one answer per line.
-import { existsSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { existsSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
@@ -25,7 +26,9 @@ export interface GoalView {
   problem: string
   branch: string
 }
-export interface ProjectView { root: string; name: string; joined: boolean; goals: GoalView[] }
+export interface ProjectView { root: string; name: string; joined: boolean; goals: GoalView[]
+  /** An agent that is planning, or what went wrong with the last one. */
+  planning: { id: string; words: string; problem: string | null } | null }
 export interface MemoryView { id: number; kind: string; text: string; source: string; gap: string }
 
 const GOALS = 10, GAPS = 40
@@ -45,7 +48,7 @@ export class PanelDesk {
     let root: string
     try { root = findRoot(path) } catch { return null }
     const joined = isJoined(root), ws = joined ? null : this.existing(root)
-    return { root, name: basename(root), joined, goals: (ws?.map.goals() ?? []).reverse().slice(0, GOALS).map(g => {
+    return { root, name: basename(root), joined, planning: ws?.map.planning() ?? null, goals: (ws?.map.goals() ?? []).reverse().slice(0, GOALS).map(g => {
       const o = ws!.map.overview(g.id, GAPS)
       return {
         id: o.id, title: o.title, summary: { ...o.summary }, tokens: o.tokens_used, problem: o.fleets.length ? '' : o.problem, branch: ws!.resultBranch(g.id),
@@ -71,14 +74,10 @@ export class PanelDesk {
     }
     return { working, questions }
   }
-  /** The command that runs a fleet. It is checked here, so a typing error shows up in the panel. */
+  /** The command that runs a fleet. */
   start({ root, goal, agents }: { root: string; goal: string; agents: string }) {
     const ws = this.workspace(root)
-    const spec = agents.replace(/[\s，、]+/g, ',').replace(/：/g, ':').replace(/^,|,$/g, '').replace(/,+/g, ',')
-    // Names from .anest/agents.json are checked by the fleet itself.
-    if (!/^[\w./:@+,-]+$/.test(spec)) throw new MapError('bad_fleet', `Can't read "${agents}". Use something like claude:2,codex+low`)
-    if (!existsSync(join(root, '.anest', 'agents.json'))) parseFleet(spec)
-    return { title: ws.map.goal(goal).title, command: `${CLI} run ${ws.map.goal(goal).id} "${spec}"` }
+    return { title: ws.map.goal(goal).title, command: `${CLI} run ${ws.map.goal(goal).id} "${fleetSpec(root, agents)}"` }
   }
   stop({ root, fleet }: { root: string; fleet: string }) { this.workspace(root).map.stopFleet(fleet); return null }
   archive({ root, goal }: { root: string; goal: string }) { this.workspace(root).map.archive(goal); return null }
@@ -91,28 +90,29 @@ export class PanelDesk {
     return (this.existing(root)?.map.recall('', words) ?? []).map(({ id, kind, text, source, gap }) => ({ id, kind, text, source, gap }))
   }
   remember({ root, text }: { root: string; text: string }) { this.workspace(root).map.note('owner', text); return null }
-  /** What the agent that turns a sentence into a goal is asked to do. */
-  plan({ root, text, goal }: { root: string; text: string; goal?: string }) {
+  /** The command that lets an agent plan the owner's words, and then starts the fleet when go is set. */
+  plan({ root, text, agents, planner = '', goal, go }: { root: string; text: string; agents: string; planner?: string; goal?: string; go?: boolean }) {
     if (!text.trim()) throw new MapError('empty', 'Describe the goal first')
-    if (!this.workspace(root).ok(root, 'rev-parse', '--verify', '-q', 'HEAD')) throw new MapError('no_commit', 'This project has no commit yet. Make a first commit, then add the goal.')
     const ws = this.workspace(root)
-    return { prompt: PLAN(text.trim(), goal ? `\nThis continues the goal "${ws.map.goal(goal).title}" (${goal}). What it has so far is on the branch ${ws.resultBranch(goal)}: read it there, for example with git show. Put "goal":"${goal}" in the plan and leave out the title. Use new keys. Where the owner wants something finished to change, give the new version of its test in "files": its gap opens again by itself.\n` : '') }
+    if (!ws.ok(root, 'rev-parse', '--verify', '-q', 'HEAD')) throw new MapError('no_commit', 'This project has no commit yet. Make a first commit, then add the goal.')
+    const spec = fleetSpec(root, agents)
+    const who = planner.trim() ? fleetSpec(root, planner) : spec.split(',')[0].replace(/:\d+$/, '')
+    // In a file, because every shell treats quotes and line breaks differently.
+    const file = join(root, '.anest', `ask-${randomBytes(4).toString('hex')}.txt`)
+    writeFileSync(file, text.trim())
+    return { command: `${CLI} plan --file "${file.replaceAll('\\', '/')}" "${who}"${go ? ` "${spec}"` : ''}${goal ? ` --goal ${ws.map.goal(goal).id}` : ''}` }
   }
 }
 
-const PLAN = (text: string, more: string) => `Plan this goal for a fleet of agents that work at the same time. Don't do the work yourself.
-
-The goal, in the owner's words:
-${text}
-${more}
-1. Look at the project first, and search its shared memory: ${CLI} recall "" "<words>"
-2. Split the goal into gaps that can mostly be done side by side in different files. Each gap needs a check: a shell command that fails now and passes only when the gap is really done. Prefer real tests over looking for text.
-3. Write the tests yourself, as "files" of the plan. Agents get them but can't change them.
-4. Write the plan as JSON (UTF-8) to .anest/plan.json, which Git ignores: {"title", "files":[{"path","content"}], "protect":["paths agents must not change"], "gaps":[{"key","title","spec","check","needs":["keys that must be done first"]}]}. Checks run in fresh copies of the project. Dependencies named in a lock file are installed there; for anything else add "setup":"the command that installs them". A spec must be clear to an agent that never saw this conversation.
-5. Add it with: ${CLI} goal .anest/plan.json
-   Every check is tried first. If one already passes or can't run, nothing is added: correct the plan and add it again.
-
-Ask the owner only if the goal can be read in ways that lead to different products. When it is added, say in two sentences what you planned, and that they can press Start in the Anest panel.`
+/** The agents the owner typed, checked, so a typing error shows up in the panel. */
+function fleetSpec(root: string, agents: string): string {
+  const spec = agents.replace(/[\s，、]+/g, ',').replace(/：/g, ':').replace(/^,|,$/g, '').replace(/,+/g, ',')
+  if (!spec) throw new MapError('no_agents', 'Say which agents to use first')
+  // Names from .anest/agents.json are checked by the fleet itself.
+  if (!/^[\w./:@+,-]+$/.test(spec)) throw new MapError('bad_fleet', `Can't read "${agents}". Use something like claude:2,codex+low`)
+  if (!existsSync(join(root, '.anest', 'agents.json'))) parseFleet(spec)
+  return spec
+}
 
 const METHODS = new Set(['view', 'counts', 'start', 'stop', 'answer', 'recall', 'remember', 'plan', 'archive'])
 

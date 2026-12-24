@@ -3,6 +3,7 @@
   "version": "0.1.0-alpha.1",
   "private": true,
   "description": "One person leading a self-organising fleet of agents around a shared goal map.",
+  "license": "MIT",
   "type": "module",
   "engines": { "node": ">=22.18" },
   "bin": { "anest": "./bin/anest" },

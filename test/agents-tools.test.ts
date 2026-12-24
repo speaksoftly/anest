@@ -102,6 +102,6 @@ test('the panel sees a goal from any worktree, and answers, stops and checks wha
   desk.answer({ root, id: q.id, text: 'blue' })
   assert.match((await a.call('claim_gap', { goal })).text, /blue/)
   assert.match(desk.start({ root, goal, agents: 'claude：2， codex+low' }).command, new RegExp(`cli\\.ts" run ${goal} "claude:2,codex\\+low"$`))
-  for (const agents of ['', 'gpt', 'claude:1; rm -rf /', '$(x)/y', 'claude&calc']) assert.throws(() => desk.start({ root, goal, agents }), /Can't read/)
+  for (const agents of ['', 'gpt', 'claude:1; rm -rf /', '$(x)/y', 'claude&calc']) assert.throws(() => desk.start({ root, goal, agents }), /Can't read|which agents/)
   assert.throws(() => desk.stop({ root, fleet: 'none' }), /not running/)
 })
