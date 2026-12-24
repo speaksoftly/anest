@@ -151,4 +151,29 @@ Fixed before its first run:
 - The third result stays published. The two are not added together.
 - This is the last experiment on this question before the first release. Whatever it says goes into the description.
 
-No run of the fourth experiment has counted yet.
+### Result, 24 December 2026
+
+18 runs on Windows, all of them counted, all with 53 of 53 hidden tests, in `results/fourth-claude-sonnet.jsonl` and
+`results/fourth-cut-claude-sonnet.jsonl`.
+
+| | seconds, no trouble | seconds, one cut off | average | median | tokens |
+|---|---|---|---|---|---|
+| one agent | 250, 299, 224 | 299, 241, 326 | 273 | 275 | 119,375 |
+| manager and five workers | 213, 163, 221 | 200, 230, 204 | 205 | 209 | 360,992 |
+| goal map, five agents | 175, 160, 170 | 169, 195, 224 | **182** | **173** | 346,961 |
+
+**The goal map won by the rule: clearly against one agent, narrowly against the manager.** It took 33% less time than one
+agent, for 2.9 times the tokens. Against the manager it was 11% faster on average and 17% by the median, with a line of
+10%. In the half with an agent cut off, the lead over the manager was 7%.
+
+How far this goes:
+
+- One task, one model, six runs each. The runs of map and manager overlap (160 to 224 and 163 to 230 seconds), and the
+  second experiment, on another task, went slightly the other way, before the order of claiming was changed.
+- Part of the lead has a reason: nobody waits for a manager's answer, and a piece somebody left is taken up again in 1
+  to 4 seconds instead of 7 to 17. Part of it has no reason we know of, such as the last piece being done faster.
+- The cut-off agents had not written any files yet, so taking over half-finished work was not tested here.
+- The same way of working varies between rounds: one agent took 220 seconds on average in the third and 273 in the fourth.
+
+So: work with several large pieces that don't wait for each other finishes sooner with several agents, and costs about
+three times the tokens. Small work is best left to one agent. Nothing here says the map gives better results.

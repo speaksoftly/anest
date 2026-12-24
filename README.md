@@ -70,7 +70,22 @@ repository, so it must be private. For a public project, make a separate private
 The host runs the checks on what a joined computer sends, so only invite computers you trust with the host itself.
 
 On Windows, use Git for Windows and run `bin\anest.cmd` instead of `bin/anest`.
-The core, real agents and the Orca panel have run on Windows. In Orca on Windows, only stand-in agents have been tried so far. It has not been run on a Mac yet.
+The core, real agents and the Orca panel have run on Windows. It has not been run on a Mac yet.
+
+## When several agents are worth it
+
+We gave the same task to one agent, to a manager with five workers, and to five agents around the goal map, six times
+each, all Claude Code with Sonnet. It has ten pieces, some of them large and able to go side by side. All got everything right.
+
+| | average time | tokens |
+|---|---|---|
+| one agent | 273 s | 119,000 |
+| manager and five workers | 205 s | 361,000 |
+| goal map, five agents | 182 s | 347,000 |
+
+Several agents are faster on large work that can go side by side, for about three times the tokens. One agent is faster and
+cheaper on work of a minute or so, so planning gives a small goal to a single agent. This is one task only.
+[All four experiments](bench/README.md) are public, also those the goal map did not win.
 
 ## Develop
 
