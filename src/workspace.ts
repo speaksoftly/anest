@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { GoalMap, MapError, type Claim, type NewGoal } from './map.ts'
+import { GoalMap, MapError, type Claim, type Gap, type NewGoal } from './map.ts'
 import { runCheck } from './process.ts'
 
 export const CHECK_TIMEOUT_MS = 10 * 60_000
@@ -114,6 +114,10 @@ export class GitSide {
 
 const CONFLICT = (files: string[]) => `The shared result moved while you worked. It was merged into your directory. Resolve the conflict markers in: ${files.join(', ')}. You don't need any git commands.`
 
+/** How many results are checked together at most. */
+const BATCH = 32
+interface Entry { attemptId: string; head: string; note: string; gap: Gap; ok: (r: SubmitResult) => void; bad: (e: unknown) => void }
+
 /** The host: holds the map, runs every check and publishes results. */
 export class Workspace extends GitSide {
   map: GoalMap
@@ -175,34 +179,85 @@ export class Workspace extends GitSide {
     return r
   }
 
-  /** Check a commit merged with the current shared result, and publish it when everything passes. */
+  /**
+   * Check a commit merged with the current shared result, and publish it when everything passes.
+   * Results that arrive while others are being checked are taken together, so many agents finishing
+   * at once share one round of checks instead of queueing for one each.
+   */
   async verify(attemptId: string, head: string, note: string): Promise<SubmitResult> {
     const { gap } = this.map.beginVerify(attemptId, CHECK_TIMEOUT_MS + 60_000)
     const goal = this.map.goal(gap.goal_id)
-    const result = `refs/heads/${this.resultBranch(goal.id)}`
-    for (;;) {
-      const base = this.git(this.root, 'rev-parse', result)
-      const touched = this.git(this.root, 'diff', '--name-only', '--no-renames', `${base}...${head}`).split('\n').filter(Boolean)
-      const illegal = touched.filter(f => goal.protect.some(p => f === p || f.startsWith(p.endsWith('/') ? p : `${p}/`)))
-      if (illegal.length) return this.failed(attemptId, `These files define what "done" means and can't be changed: ${illegal.join(', ')}. Restore them.`)
-
-      const check = join(this.root, '.anest', 'wt', `check-${attemptId}-${randomBytes(3).toString('hex')}`)
-      this.git(this.root, 'worktree', 'add', '-q', '--detach', check, base)
-      try {
-        if (!this.ok(check, 'merge', '-q', '--no-ff', '-m', `Merge: ${gap.title}`, head)) return { result: 'conflict', detail: '' }
-        const merged = this.git(check, 'rev-parse', 'HEAD')
-        // Re-run every accepted check too, so finishing one gap can't quietly break another.
-        const commands = new Set([gap.check_cmd, ...this.map.gaps(goal.id).filter(g => g.status === 'done').map(g => g.check_cmd)])
-        for (const cmd of commands) {
-          const r = await runCheck(cmd, check, CHECK_TIMEOUT_MS)
-          if (!r.ok) return this.failed(attemptId, `Check failed: ${cmd}\n${r.output}`)
-        }
-        if (this.map.accept(attemptId, note, () => this.ok(this.root, 'update-ref', result, merged, base)))
-          return { result: 'accepted', commit: merged }
-      } finally {
-        this.removeWorktree(check)
+    const touched = this.git(this.root, 'diff', '--name-only', '--no-renames', `${this.resultBranch(goal.id)}...${head}`).split('\n').filter(Boolean)
+    const illegal = touched.filter(f => goal.protect.some(p => f === p || f.startsWith(p.endsWith('/') ? p : `${p}/`)))
+    if (illegal.length) return this.failed(attemptId, `These files define what "done" means and can't be changed: ${illegal.join(', ')}. Restore them.`)
+    return new Promise((ok, bad) => {
+      const line = this.waiting.get(goal.id)
+      const entry = { attemptId, head, note, gap, ok, bad }
+      if (line) line.push(entry)
+      else {
+        const mine = [entry]
+        this.waiting.set(goal.id, mine)
+        void this.drain(goal.id, mine)
       }
+    })
+  }
+  private waiting = new Map<string, Entry[]>()
+
+  private async drain(goalId: string, line: Entry[]) {
+    while (line.length) {
+      const batch = line.splice(0, BATCH)
+      try { await this.together(goalId, batch) } catch (e) { for (const x of batch) x.bad(e) }
     }
+    this.waiting.delete(goalId)
+  }
+
+  /** Merge and check these results as one. When that fails, find out which of them is to blame. */
+  private async together(goalId: string, batch: Entry[]): Promise<void> {
+    const result = `refs/heads/${this.resultBranch(goalId)}`
+    batch = batch.filter(x => { try { this.map.beginVerify(x.attemptId, CHECK_TIMEOUT_MS + 60_000); return true } catch (e) { x.bad(e); return false } })
+    if (!batch.length) return
+    const base = this.git(this.root, 'rev-parse', result)
+    const check = join(this.root, '.anest', 'wt', `check-${batch[0].attemptId}-${randomBytes(3).toString('hex')}`)
+    this.git(this.root, 'worktree', 'add', '-q', '--detach', check, base)
+    const taken: (Entry & { commit: string })[] = [], later: Entry[] = []
+    let split: Entry[][] = []
+    try {
+      for (const x of batch) {
+        // Two attempts at one gap never go together: the first to pass wins.
+        if (taken.some(t => t.gap.id === x.gap.id)) { later.push(x); continue }
+        if (this.ok(check, 'merge', '-q', '--no-ff', '-m', `Merge: ${x.gap.title}`, x.head)) {
+          taken.push({ ...x, commit: this.git(check, 'rev-parse', 'HEAD') })
+          continue
+        }
+        this.ok(check, 'merge', '--abort')
+        // The first one conflicts with the shared result itself. Others may only conflict with work that won't make it.
+        if (taken.length) later.push(x)
+        else x.ok({ result: 'conflict', detail: '' })
+      }
+      if (taken.length) split = await this.settle(goalId, result, base, check, taken)
+    } finally { this.removeWorktree(check) }
+    for (const part of [...split, ...(later.length ? [later] : [])]) await this.together(goalId, part)
+  }
+
+  /** Run the checks and publish. Returns the groups to try again separately. */
+  private async settle(goalId: string, result: string, base: string, check: string, taken: (Entry & { commit: string })[]): Promise<Entry[][]> {
+    const half = Math.ceil(taken.length / 2), halves = () => [taken.slice(0, half), taken.slice(half)]
+    const own = new Set(taken.map(x => x.gap.check_cmd))
+    // Every accepted check runs again too, so finishing one gap can't quietly break another.
+    for (const cmd of [...own, ...this.map.acceptedChecks(goalId).filter(c => !own.has(c))]) {
+      const r = await runCheck(cmd, check, CHECK_TIMEOUT_MS)
+      if (r.ok) continue
+      if (taken.length === 1) {
+        try { taken[0].ok(this.failed(taken[0].attemptId, `Check failed: ${cmd}\n${r.output}`)) } catch (e) { taken[0].bad(e) }
+        return []
+      }
+      const suspects = taken.filter(x => x.gap.check_cmd === cmd), rest = taken.filter(x => x.gap.check_cmd !== cmd)
+      return suspects.length && rest.length ? [rest, suspects] : halves()
+    }
+    const done = this.map.acceptAll(taken, () => this.ok(this.root, 'update-ref', result, taken.at(-1)!.commit, base))
+    if (!done.length) return [taken] // Another process published first, or a claim was lost. Look again.
+    for (const x of taken) x.ok({ result: 'accepted', commit: x.commit })
+    return []
   }
 
   private failed(attemptId: string, detail: string): SubmitResult {

@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS memory(
   replaced_by INTEGER, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS memory_region ON memory(goal_id, region, id) WHERE replaced_by IS NULL;
 CREATE INDEX IF NOT EXISTS memory_gap ON memory(gap_id, id);
+CREATE INDEX IF NOT EXISTS memory_decided ON memory(goal_id, id) WHERE kind='decision' AND replaced_by IS NULL;
 CREATE TABLE IF NOT EXISTS decisions(
   goal_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, by_attempt TEXT NOT NULL,
   PRIMARY KEY(goal_id, key));
@@ -262,11 +263,13 @@ export class GoalMap {
 
   /** Everything recorded on this gap and on what it builds on, then the newest from its region. */
   private relevant(goalId: string, gap: Gap): Memory[] {
-    const near = this.all(`${GoalMap.MEMORY} WHERE m.replaced_by IS NULL AND
-      (m.gap_id=?1 OR m.gap_id IN (SELECT needs_id FROM needs WHERE gap_id=?1)) ORDER BY m.id DESC LIMIT 30`, gap.id)
+    // Each part is read newest first from its own index and stops at the limit, so a long history costs nothing.
+    const near = this.all(`${GoalMap.MEMORY} WHERE m.id IN (SELECT id FROM memory WHERE replaced_by IS NULL AND
+      (gap_id=?1 OR gap_id IN (SELECT needs_id FROM needs WHERE gap_id=?1)) ORDER BY id DESC LIMIT 30)`, gap.id)
     const decided = this.all(`${GoalMap.MEMORY} WHERE m.goal_id=? AND m.replaced_by IS NULL AND m.kind='decision' ORDER BY m.id DESC LIMIT 30`, goalId)
-    const region = this.all(`${GoalMap.MEMORY} WHERE m.goal_id IN (?,'') AND m.replaced_by IS NULL AND m.kind<>'handoff'
-      AND m.region IN (?,'all') ORDER BY m.id DESC LIMIT 30`, goalId, gap.region)
+    const region = [[goalId, gap.region], [goalId, 'all'], ['', 'all']].flatMap(([goal, region]) => this.all(`${GoalMap.MEMORY}
+      WHERE m.goal_id=? AND m.region=? AND m.replaced_by IS NULL AND m.kind<>'handoff' ORDER BY m.id DESC LIMIT 30`, goal, region))
+      .sort((a, b) => b.id - a.id).slice(0, 30)
     return [...new Map([...near, ...decided, ...region].map(m => [m.id, m])).values()].sort((a, b) => a.id - b.id)
   }
 
@@ -367,18 +370,34 @@ export class GoalMap {
    * claim check, so a lost claim can never publish.
    */
   accept(attemptId: string, note: string, publish: () => boolean): boolean {
+    this.live(attemptId)
+    return this.acceptAll([{ attemptId, note }], publish).length === 1
+  }
+
+  /**
+   * Accept several results that were checked together, all or none. Returns the accepted attempts: none
+   * when the shared result moved, or when a claim among them was lost, because its work is in there too.
+   */
+  acceptAll(items: { attemptId: string; note: string }[], publish: () => boolean): string[] {
     return this.tx(() => {
-      const { gap } = this.live(attemptId)
-      if (!publish()) return false
-      this.run(`UPDATE gaps SET status='done' WHERE id=?`, gap.id)
-      this.end(attemptId, 'accepted', note)
-      for (const other of this.all(`SELECT id FROM attempts WHERE gap_id=? AND status='active'`, gap.id))
-        this.end(other.id, 'superseded', 'Another attempt passed first')
-      this.run(`UPDATE gaps SET blockers=blockers-1,
-          rank=CASE WHEN blockers=1 THEN priority*${LIMITS.msPerPriority}-? ELSE rank END
-        WHERE id IN (SELECT gap_id FROM needs WHERE needs_id=?)`, this.now(), gap.id)
-      return true
+      const gaps = items.map(({ attemptId }) => { try { return this.live(attemptId).gap } catch { return null } })
+      if (gaps.includes(null) || !publish()) return []
+      items.forEach(({ attemptId, note }, i) => this.finish(attemptId, gaps[i]!, note))
+      return items.map(x => x.attemptId)
     })
+  }
+  private finish(attemptId: string, gap: Gap, note: string) {
+    this.run(`UPDATE gaps SET status='done' WHERE id=?`, gap.id)
+    this.end(attemptId, 'accepted', note)
+    for (const other of this.all(`SELECT id FROM attempts WHERE gap_id=? AND status='active'`, gap.id))
+      this.end(other.id, 'superseded', 'Another attempt passed first')
+    this.run(`UPDATE gaps SET blockers=blockers-1,
+        rank=CASE WHEN blockers=1 THEN priority*${LIMITS.msPerPriority}-? ELSE rank END
+      WHERE id IN (SELECT gap_id FROM needs WHERE needs_id=?)`, this.now(), gap.id)
+  }
+  /** The checks of everything finished so far. */
+  acceptedChecks(goalId: string): string[] {
+    return this.all(`SELECT DISTINCT check_cmd FROM gaps WHERE goal_id=? AND status='done'`, goalId).map(r => r.check_cmd)
   }
 
   /** Record a failed check. Returns how many more submissions this attempt may make. */

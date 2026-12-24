@@ -300,3 +300,37 @@ test('a fleet waits for the owner and goes on by itself after the answer', async
   assert.equal((await running).done, 1)
   assert.equal(log.filter(l => /Waiting/.test(l)).length, 1)
 })
+test('results that arrive together are checked together, and only the bad ones are sent back', async () => {
+  const n = 12
+  const { ws, goal, show } = setup([...Array.from({ length: n }, (_, i) => ({ key: `k${i}`, check: `test "$(cat f${i})" = good` })),
+    { key: 'rule', check: 'test ! -f forbidden' }])
+  const rule = ws.next(goal, 'rule')!
+  // The rule is accepted first, so whoever breaks it is caught although their own check passes.
+  const claims = [rule, ...Array.from({ length: n }, (_, i) => ws.next(goal, `a${i}`)!)]
+  const by = (key: string) => claims.find(c => c.gap.key === key)!
+  assert.equal((await ws.submit(by('rule').attempt.id)).result, 'accepted')
+  for (let i = 0; i < n; i++) writeFileSync(join(by(`k${i}`).dir, `f${i}`), i === 3 ? 'bad' : 'good')
+  writeFileSync(join(by('k7').dir, 'forbidden'), '')
+  writeFileSync(join(by('k8').dir, 'shared'), 'one\n'); writeFileSync(join(by('k9').dir, 'shared'), 'two\n')
+  const results = await Promise.all(Array.from({ length: n }, (_, i) => ws.submit(by(`k${i}`).attempt.id)))
+  assert.deepEqual(results.map((r, i) => r.result === 'accepted' ? '' : `${i} ${r.result}`).filter(Boolean), ['3 failed', '7 failed', '9 conflict'])
+  assert.match((results[7] as any).detail, /forbidden/)
+  assert.equal(show('f11'), 'good'); assert.throws(() => show('forbidden')); assert.throws(() => show('f3'))
+  assert.equal(ws.map.summary(goal).done, n + 1 - 3)
+})
+test('many results that finish at once need far fewer checks than one round each', async () => {
+  const n = 12
+  const { root, ws, goal } = setup(Array.from({ length: n }, (_, i) => ({ key: `k${i}`, check: `echo >> ../../runs; test -f f${i}` })))
+  const claims = Array.from({ length: n }, (_, i) => ws.next(goal, `a${i}`)!)
+  claims.forEach(c => writeFileSync(join(c.dir, c.gap.key.replace('k', 'f')), ''))
+  const results = await Promise.all(claims.map(c => ws.submit(c.attempt.id)))
+  assert.ok(results.every(r => r.result === 'accepted'))
+  const runs = readFileSync(join(root, '.anest', 'runs'), 'utf8').split('\n').length - 1
+  assert.ok(runs <= 2 * n, `${runs} checks`) // one round each would be 78
+})
+test('two attempts at one gap that arrive together: one wins, the other is told', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'true', parallel: 2 }])
+  const x = ws.next(goal, 'x')!, y = ws.next(goal, 'y')!
+  const r = await Promise.allSettled([ws.submit(x.attempt.id), ws.submit(y.attempt.id)])
+  assert.deepEqual(r.map(p => p.status === 'fulfilled' ? p.value.result : p.reason.code), ['accepted', 'claim_lost'])
+})
