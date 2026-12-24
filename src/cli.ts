@@ -1,8 +1,13 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { MapError } from './map.ts'
 import { Workspace, findRoot } from './workspace.ts'
+import { JoinedWorkspace, invitation, isJoined, join } from './remote.ts'
+import { hostGit, hostHttp } from './hub.ts'
 import { serve } from './server.ts'
-import { CLI, brief, parseFleet, runFleet } from './runner.ts'
+import { CLI, brief, parseFleet, runFleet, type Executor } from './runner.ts'
+import { trial } from './trial.ts'
 
 const HELP = `anest - agents working around a shared goal map
 
@@ -13,6 +18,17 @@ For you:
   anest answer <question> <text>    answer a question so agents can continue
   anest run <goal> [fleet]          run agents with your own accounts, e.g. claude:2,codex:1 (default claude:2)
   anest assign <goal> <gap> <agent> hierarchy strategy only
+  anest block <vendor>              never start agents that use this vendor, model or address
+  anest trial <agent> <agent>       check that two agents really share memory, using sample data only
+
+An agent is claude, codex, an OpenCode model such as openrouter/<model>, or a name from .anest/agents.json.
+
+Several computers, one map:
+  anest host git                    share this map through this project's private Git repository
+  anest host [port] [address]       or over your own private network
+  anest invite <name> git|<url>     create an invitation for one computer
+  anest revoke <name>
+  anest join <invitation> <folder>  on the other computer; then use run and the agent commands in that folder
 
 For agents:
   anest next <goal> <agent> [model] claim a gap
@@ -27,7 +43,15 @@ const print = (x: unknown) => console.log(typeof x === 'string' ? x : JSON.strin
 
 async function main() {
   if (!cmd || cmd === 'help' || cmd === '--help') return print(HELP)
-  const ws = new Workspace(findRoot(process.cwd()))
+  if (cmd === 'trial') {
+    const r = await trial(...pair(need(0, 'first agent'), need(1, 'second agent')), print)
+    if (!r.passed) process.exitCode = 1
+    return
+  }
+  if (cmd === 'join') return print(`Joined. The project is in ${await join(need(0, 'invitation address'), need(1, 'new folder'))}`)
+  const root = findRoot(process.cwd())
+  if (isJoined(root)) return worker(new JoinedWorkspace(root))
+  const ws = new Workspace(root)
   const map = ws.map
   switch (cmd) {
     case 'goal': {
@@ -46,18 +70,61 @@ async function main() {
       return
     }
     case 'ui': return print(`Open ${(await serve(map, Number(a[0] ?? 4870))).url}\nPress Ctrl+C to stop.`)
+    case 'host': {
+      if (a[0] !== 'git') {
+        const h = await hostHttp(ws, Number(a[0] ?? 4871), a[1])
+        return print(`Joined computers can reach this map at ${h.address}\nInvite one with: anest invite <name> ${h.address}\nPress Ctrl+C to stop.`)
+      }
+      hostGit(ws, sharedRepo(root, a[1]), { log: print })
+      return print('Answering joined computers through the shared repository.\nInvite one with: anest invite <name> git\nKeep this running. Press Ctrl+C to stop.')
+    }
+    case 'invite': {
+      const name = need(0, 'computer name'), where = need(1, 'git or the address of this computer')
+      const host = where === 'git' ? `git+${sharedRepo(root, a[2])}` : where.replace(/\/$/, '')
+      return print(`On the other computer, run:\n  anest join "${invitation(host, name, map.invite(name))}" <new folder>\nThis invitation is a password. It is shown only once.`)
+    }
+    case 'block': map.block(need(0, 'vendor')); return print(`Agents that use "${a[0]}" will not be started.`)
+    case 'unblock': map.unblock(need(0, 'vendor')); return print('Unblocked')
+    case 'revoke': map.revoke(need(0, 'computer name')); return print('That computer can no longer use this map.')
     case 'answer': map.answer(need(0, 'question id'), a.slice(1).join(' ') || need(1, 'answer')); return print('Answered')
     case 'assign': map.assign(need(0, 'goal'), need(1, 'gap key'), need(2, 'agent')); return print('Assigned')
-    case 'run': return print(await runFleet(ws, need(0, 'goal'), parseFleet(a[1] ?? 'claude:2'), { log: print }))
+    default: return worker(ws)
+  }
+}
+/** Extra command-line agents on this computer: {"name": ["command", "argument"]}. The task arrives on standard input. */
+function customAgents(root: string): Record<string, string[]> {
+  const file = resolve(root, '.anest', 'agents.json')
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+}
+function pair(x: string, y: string): [Executor, Executor] {
+  let custom = {}
+  try { custom = customAgents(findRoot(process.cwd())) } catch {}
+  return [parseFleet(x, custom)[0], parseFleet(y, custom)[0]]
+}
+/** The address of the private repository both computers can use, by default this project's own. */
+function sharedRepo(root: string, name = 'origin') {
+  return execFileSync('git', ['remote', 'get-url', name], { cwd: root, encoding: 'utf8' }).trim()
+}
+
+/** An agent usually runs this from inside its directory, which can't be removed under its feet. */
+async function leave(ws: Workspace | JoinedWorkspace, attemptId: string) {
+  if (!resolve(process.cwd()).startsWith(ws.worktree(attemptId))) await ws.cleanup(attemptId)
+}
+
+/** Commands that work the same on the host and on a joined computer. */
+async function worker(ws: Workspace | JoinedWorkspace) {
+  const map = ws.map
+  switch (cmd) {
+    case 'run': return print(await runFleet(ws, need(0, 'goal'), parseFleet(a[1] ?? 'claude:2', customAgents(ws.root)), { log: print }))
     case 'next': {
-      const c = ws.next(need(0, 'goal'), need(1, 'agent name'), '', a[2] ?? '')
+      const c = await ws.next(need(0, 'goal'), need(1, 'agent name'), '', a[2] ?? '')
       if (c) return print(`Claim: ${c.attempt.id}\n\n${brief(c)}\n\nWhen finished: ${CLI} submit ${c.attempt.id} "<what you did>"`)
-      const s = map.summary(a[0])
+      const s = await map.summary(a[0])
       return print(s.working ? `Nothing to claim right now: ${s.working} being worked on, ${s.waiting} waiting for them. Try again shortly.`
         : s.done === s.total ? 'The goal is complete. Nothing left to claim.'
         : `Nothing to claim, and the goal is not complete: ${s.done}/${s.total} done, ${s.human} waiting for the owner. Stop here.`)
     }
-    case 'renew': map.renew(need(0, 'claim')); return print('Renewed')
+    case 'renew': await map.renew(need(0, 'claim')); return print('Renewed')
     case 'submit': {
       const r = await ws.submit(need(0, 'claim'), a.slice(1).join(' '))
       print(r)
@@ -66,17 +133,17 @@ async function main() {
     }
     case 'fact': case 'deadend': {
       const claim = need(0, 'claim'), text = need(1, 'text'), at = a.indexOf('--replaces')
-      const id = map.remember(claim, text, { kind: cmd === 'fact' ? 'fact' : 'dead-end', everywhere: a.includes('--all'),
+      const id = await map.remember(claim, text, { kind: cmd === 'fact' ? 'fact' : 'dead-end', everywhere: a.includes('--all'),
         replaces: at < 0 ? undefined : Number(need(at + 1, 'memory number').replace('#', '')) })
       return print(`Recorded as #${id}`)
     }
-    case 'handoff': map.handoff(need(0, 'claim'), need(1, 'text')); return print('Recorded')
-    case 'recall': return print(map.recall(need(0, 'goal'), a.slice(1).join(' ')).map(m => `#${m.id} ${m.kind}, from ${m.source} on "${m.gap}": ${m.text}`).join('\n') || 'Nothing recorded about that.')
-    case 'decide': return print(map.decide(need(0, 'claim'), need(1, 'name'), need(2, 'value')))
-    case 'split': map.split(need(0, 'claim'), JSON.parse(readFileSync(need(1, 'gaps file'), 'utf8'))); ws.cleanup(a[0]); return print('Split. Claim the next gap.')
-    case 'ask': map.ask(need(0, 'claim'), need(1, 'question')); ws.cleanup(a[0]); return print('Asked. Claim the next gap.')
-    case 'release': map.release(need(0, 'claim'), a.slice(1).join(' ')); ws.cleanup(a[0]); return print('Released')
-    default: throw new MapError('usage', `Unknown command "${cmd}"\n\n${HELP}`)
+    case 'handoff': await map.handoff(need(0, 'claim'), need(1, 'text')); return print('Recorded')
+    case 'recall': return print((await map.recall(need(0, 'goal'), a.slice(1).join(' '))).map(m => `#${m.id} ${m.kind}, from ${m.source} on "${m.gap}": ${m.text}`).join('\n') || 'Nothing recorded about that.')
+    case 'decide': return print(await map.decide(need(0, 'claim'), need(1, 'name'), need(2, 'value')))
+    case 'split': await map.split(need(0, 'claim'), JSON.parse(readFileSync(need(1, 'gaps file'), 'utf8'))); await leave(ws, a[0]); return print('Split. Claim the next gap.')
+    case 'ask': await map.ask(need(0, 'claim'), need(1, 'question')); await leave(ws, a[0]); return print('Asked. Claim the next gap.')
+    case 'release': await map.release(need(0, 'claim'), a.slice(1).join(' ')); await leave(ws, a[0]); return print('Released')
+    default: throw new MapError('usage', `Unknown command here: "${cmd}"\n\n${HELP}`)
   }
 }
 main().catch(e => { console.error(e instanceof MapError ? e.message : e); process.exitCode = 1 })

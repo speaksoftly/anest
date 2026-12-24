@@ -2,7 +2,7 @@
 // Agents never talk to each other or to a manager. They read the map, claim a gap,
 // and change the map by submitting evidence.
 import { DatabaseSync } from 'node:sqlite'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 
 export type Strategy = 'map' | 'hierarchy'
 export type GapStatus = 'open' | 'done' | 'human'
@@ -20,7 +20,7 @@ export interface Attempt {
 }
 export interface Goal {
   id: string; title: string; strategy: Strategy; protect: string[]; token_budget: number
-  tokens_used: number; max_gaps: number
+  tokens_used: number; max_gaps: number; blocked: string[]
 }
 export interface NewGap {
   key: string; title: string; spec?: string; check: string; needs?: string[]
@@ -37,6 +37,8 @@ export interface Claim {
   /** The newest unfinished attempt at this gap, whose files and handoff the next agent can build on. */
   previous: { id: string; source: string } | null
 }
+
+export interface Summary { total: number; done: number; human: number; ready: number; working: number; waiting: number }
 
 export class MapError extends Error {
   code: string
@@ -91,6 +93,9 @@ CREATE TABLE IF NOT EXISTS decisions(
   PRIMARY KEY(goal_id, key));
 CREATE TABLE IF NOT EXISTS pauses(
   goal_id TEXT NOT NULL, model TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY(goal_id, model));
+CREATE TABLE IF NOT EXISTS replies(id TEXT PRIMARY KEY, body BLOB NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS blocked(word TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS computers(name TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS questions(
   id TEXT PRIMARY KEY, goal_id TEXT NOT NULL, gap_id TEXT NOT NULL, text TEXT NOT NULL,
   answer TEXT, asked_at INTEGER NOT NULL);
@@ -100,6 +105,8 @@ CREATE TABLE IF NOT EXISTS events(
 `
 
 const newId = (prefix: string) => `${prefix}_${randomBytes(6).toString('hex')}`
+
+const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 
 export class GoalMap {
   private db: DatabaseSync
@@ -188,7 +195,7 @@ export class GoalMap {
   goal(id: string): Goal {
     const g = this.get('SELECT * FROM goals WHERE id=?', id)
     if (!g) throw new MapError('not_found', `No goal ${id}`)
-    return { ...g, protect: JSON.parse(g.protect) }
+    return { ...g, protect: JSON.parse(g.protect), blocked: this.all('SELECT word FROM blocked').map(r => r.word) }
   }
   goals(): Goal[] { return this.all('SELECT id FROM goals ORDER BY created_at').map(r => this.goal(r.id)) }
   gap(id: string): Gap {
@@ -291,9 +298,11 @@ export class GoalMap {
     return { attempt, gap: this.gap(attempt.gap_id) }
   }
 
+  /** Also revives a claim that ran out while nobody else took it, such as when the host was offline. */
   renew(attemptId: string, ms = LIMITS.leaseMs) {
     this.tx(() => {
-      this.live(attemptId)
+      const { status } = this.attempt(attemptId)
+      if (status !== 'active') throw new MapError('claim_lost', `This claim is ${status}. Stop and claim another gap.`)
       this.run('UPDATE attempts SET lease_until=max(lease_until,?) WHERE id=?', this.now() + ms, attemptId)
     })
   }
@@ -408,6 +417,33 @@ export class GoalMap {
     })
   }
 
+  // ---- other computers --------------------------------------------------------------------
+
+  /** Let another computer join. The secret is returned once and only its hash is kept. */
+  invite(name: string): string {
+    if (!/^[\w-]{1,40}$/.test(name)) throw new MapError('bad_name', 'Use letters, digits, - and _ for a computer name')
+    const secret = randomBytes(24).toString('base64url')
+    this.run('INSERT INTO computers VALUES(?,?) ON CONFLICT(name) DO UPDATE SET secret_hash=excluded.secret_hash', name, hash(secret))
+    return secret
+  }
+  revoke(name: string) {
+    if (!Number(this.run('DELETE FROM computers WHERE name=?', name).changes)) throw new MapError('not_found', `No computer "${name}"`)
+  }
+  computerKey(name: string): string | null { return this.get('SELECT secret_hash FROM computers WHERE name=?', name)?.secret_hash ?? null }
+
+  reply(id: string): Buffer | null { const r = this.get('SELECT body FROM replies WHERE id=?', id); return r ? Buffer.from(r.body) : null }
+  keepReply(id: string, body: Buffer, keepMs: number) {
+    this.run('DELETE FROM replies WHERE at<?', this.now() - keepMs)
+    this.run('INSERT OR IGNORE INTO replies VALUES(?,?,?)', id, body, this.now())
+  }
+
+  /** Vendors the owner never wants used here, matched against an agent's command, model and address. */
+  block(word: string) {
+    if (!word.trim()) throw new MapError('empty', 'Name a vendor, model or address to block')
+    this.run('INSERT OR IGNORE INTO blocked VALUES(?)', word.trim().toLowerCase())
+  }
+  unblock(word: string) { this.run('DELETE FROM blocked WHERE word=?', word.trim().toLowerCase()) }
+
   // ---- the person -------------------------------------------------------------------------
 
   private askHuman(gap: Gap, text: string): string {
@@ -487,6 +523,6 @@ export class GoalMap {
       sum(status='open' AND blockers=0 AND active=0) ready, sum(status='open' AND active>0) working,
       sum(status='open' AND blockers>0) waiting FROM gaps WHERE goal_id=?`, goalId)
     for (const k in n) n[k] = Number(n[k] ?? 0)
-    return n as { total: number; done: number; human: number; ready: number; working: number; waiting: number }
+    return n as Summary
   }
 }

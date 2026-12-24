@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Workspace } from '../src/workspace.ts'
 import { GoalMap, LIMITS } from '../src/map.ts'
+import { trial } from '../src/trial.ts'
 import { serve } from '../src/server.ts'
-import { ClaudeCodeExecutor, CodexExecutor, UsageLimitError, brief, parseFleet, runFleet, type Executor } from '../src/runner.ts'
+import { ClaudeCodeExecutor, CodexExecutor, OpenCodeExecutor, UsageLimitError, brief, parseFleet, runFleet, type Executor } from '../src/runner.ts'
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim()
 function setup(gaps: any[], extra = {}) {
@@ -58,9 +59,8 @@ test('a conflict asks for a merge without using up a submission', async () => {
   const r = await ws.submit(b.attempt.id)
   assert.equal(r.result, 'conflict')
   assert.equal(ws.map.attempt(b.attempt.id).submissions, 0)
-  assert.throws(() => git(b.dir, 'merge', ws.resultBranch(goal)))
+  assert.match(readFileSync(join(b.dir, 'shared'), 'utf8'), /<<<<<<<[^]*from a/)
   writeFileSync(join(b.dir, 'shared'), 'from a\nfrom b\n')
-  git(b.dir, 'add', '-A'); git(b.dir, 'commit', '-qm', 'merge')
   assert.equal((await ws.submit(b.attempt.id)).result, 'accepted')
   assert.equal(show('shared'), 'from a\nfrom b')
 })
@@ -83,7 +83,7 @@ test('simultaneous submissions both land', async () => {
 })
 test('a fleet finishes dependent gaps, retrying with the failure in hand', async () => {
   const { ws, goal } = setup([{ key: 'a', check: 'test -f a' }, { key: 'b', check: 'grep -q ok b', needs: ['a'] }])
-  const out = await runFleet(ws, goal, fleet(2, { name: 'fake', async run(prompt, dir) {
+  const out = await runFleet(ws, goal, fleet(2, { name: 'fake', route: '', async run(prompt, dir) {
     if (prompt.includes('gap: a')) writeFileSync(join(dir, 'a'), '')
     else writeFileSync(join(dir, 'b'), prompt.includes('did not go through') ? 'ok' : 'no')
     return { text: 'did it', tokens: 10 }
@@ -117,7 +117,7 @@ echo '{"type":"result","is_error":true,"session_id":"s1","result":"You have hit 
 test('hitting the usage limit pauses everyone, keeps the files and resumes', async () => {
   const { ws, goal } = setup([{ key: 'a', check: 'grep -q 12 a' }, { key: 'b', check: 'test -f b', needs: ['a'] }])
   const resumed: any[] = []
-  const out = await runFleet(ws, goal, fleet(2, { name: 'fake', async run(prompt, dir, resume) {
+  const out = await runFleet(ws, goal, fleet(2, { name: 'fake', route: '', async run(prompt, dir, resume) {
     if (prompt.includes('gap: a')) { writeFileSync(join(dir, 'a'), '1'); throw new UsageLimitError('limit', { session: 's1' }) }
     if (resume) { resumed.push(resume); assert.ok(existsSync(join(dir, 'a'))); writeFileSync(join(dir, 'a'), '12') }
     else writeFileSync(join(dir, 'b'), '')
@@ -130,12 +130,11 @@ test('eight agents finish 24 gaps with shared-file conflicts and lose nothing', 
   const n = 24
   const { ws, goal, show } = setup(Array.from({ length: n }, (_, i) => ({ key: `k${i}`, check: `grep -qx k${i} shared` })))
   let now = 0, peak = 0
-  const out = await runFleet(ws, goal, fleet(8, { name: 'fake', async run(prompt, dir) {
+  const out = await runFleet(ws, goal, fleet(8, { name: 'fake', route: '', async run(prompt, dir) {
     peak = Math.max(peak, ++now)
     await new Promise(r => setTimeout(r, 200))
     const key = /gap: (k\d+)/.exec(prompt)![1]
     if (prompt.includes('The shared result moved')) {
-      try { git(dir, 'merge', '-q', ws.resultBranch(goal)) } catch {}
       const lines = readFileSync(join(dir, 'shared'), 'utf8').split('\n').filter(l => l && !/^[<=>]{7}/.test(l))
       writeFileSync(join(dir, 'shared'), [...new Set(lines)].join('\n') + '\n')
     } else writeFileSync(join(dir, 'shared'), `${readFileSync(join(dir, 'shared'), 'utf8')}${key}\n`)
@@ -172,7 +171,7 @@ test('the command in the brief works from inside a claimed directory', () => {
 test('another vendor continues from the files and notes an interrupted agent left', async () => {
   const { ws, goal, show } = setup([{ key: 'a', check: 'grep -q "one two" a' }])
   let gaveUp = false
-  const first: Executor = { name: 'claude', async run(prompt, dir) {
+  const first: Executor = { name: 'claude', route: '', async run(prompt, dir) {
     if (gaveUp) return new Promise(() => {})
     gaveUp = true
     writeFileSync(join(dir, 'a'), 'one')
@@ -181,7 +180,7 @@ test('another vendor continues from the files and notes an interrupted agent lef
   } }
   const c1 = await runFleet(ws, goal, [first], { idleMs: 5, maxErrors: 1 })
   assert.equal(c1.done, 0)
-  const second: Executor = { name: 'codex', async run(prompt, dir) {
+  const second: Executor = { name: 'codex', route: '', async run(prompt, dir) {
     assert.match(prompt, /handoff, from agent-1 \(claude\) on "a": wrote one, two is next/)
     const branch = /on branch (\S+)\. See/.exec(prompt)![1]
     writeFileSync(join(dir, 'a'), `${git(dir, 'show', `${branch}:a`)} two`)
@@ -201,8 +200,8 @@ test('files of an agent that vanished without cleanup are still handed on', () =
 test('one vendor running out does not stop the others', async () => {
   const { ws, goal } = setup(['a', 'b', 'c'].map(key => ({ key, check: 'true' })))
   let limited = 0
-  const out: Executor = { name: 'claude', async run() { if (!limited++) throw new UsageLimitError('limit'); return { text: '', tokens: 0 } } }
-  const fine: Executor = { name: 'codex', async run() { return { text: '', tokens: 0 } } }
+  const out: Executor = { name: 'claude', route: '', async run() { if (!limited++) throw new UsageLimitError('limit'); return { text: '', tokens: 0 } } }
+  const fine: Executor = { name: 'codex', route: '', async run() { return { text: '', tokens: 0 } } }
   const start = Date.now(); let codexDone = 0
   const r = await runFleet(ws, goal, [out, fine], { idleMs: 5, limitWaitMs: 3000, log: l => { if (/agent-2 .*accepted/.test(l)) codexDone = Date.now() - start } })
   assert.equal(r.done, 3); assert.ok(codexDone && codexDone < 3000)
@@ -217,6 +216,37 @@ test('Codex output is read for result, usage and limits', async () => {
 })
 test('a fleet can mix vendors', () => {
   assert.deepEqual(parseFleet('claude:2,codex').map(e => e.name), ['claude', 'claude', 'codex'])
+  assert.deepEqual(parseFleet('openrouter/z/m-1:free:2,mine', { mine: ['x'] }).map(e => e.name), ['openrouter/z/m-1:free', 'openrouter/z/m-1:free', 'mine'])
   assert.deepEqual(parseFleet('3').map(e => e.name), ['claude', 'claude', 'claude'])
   for (const bad of ['gpt:1', 'claude:0', 'claude:x', '']) assert.throws(() => parseFleet(bad))
+})
+test('a blocked vendor is refused before anything is claimed', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'true' }])
+  ws.map.block('Alibaba')
+  await assert.rejects(runFleet(ws, goal, parseFleet('claude,alibaba-cn/some-model')), /blocked/)
+  assert.equal(ws.map.attempts(ws.map.gaps(goal)[0].id).length, 0)
+})
+test('OpenCode output is read for result, usage and limits, always with a named model', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fake-')), p = join(dir, 'c')
+  const say = (...l: string[]) => { writeFileSync(p, `#!/bin/sh\ncat >/dev/null\necho "$@" > args\n${l.map(x => `echo '${x}'`).join('\n')}\n`); chmodSync(p, 0o755) }
+  say('{"type":"text","sessionID":"s1","part":{"text":"done"}}', '{"type":"step_finish","sessionID":"s1","part":{"tokens":{"input":5,"output":2,"reasoning":1}}}')
+  assert.deepEqual(await new OpenCodeExecutor('v/m', p).run('x', dir), { text: 'done', tokens: 8 })
+  assert.match(readFileSync(join(dir, 'args'), 'utf8'), /--model v\/m/)
+  say('{"type":"error","sessionID":"s1","error":{"name":"APIError","data":{"message":"Rate limit exceeded"}}}')
+  await assert.rejects(new OpenCodeExecutor('v/m', p).run('x', dir), (e: any) => e instanceof UsageLimitError && e.session === 's1')
+})
+test('the shared trial passes good agents and catches one that keeps knowledge to itself', async () => {
+  const agent = (name: string, silent = false): Executor => ({ name, route: '', async run(prompt, dir) {
+    const cli = (kind: string, text: string) => execFileSync('/bin/sh', ['-c', `${/- (node .* fact \w+)/.exec(prompt)![1].replace(' fact ', ` ${kind} `)} "${text}"`], { cwd: dir })
+    const told = /told the badge code: (\S+)/.exec(prompt)
+    if (told) {
+      writeFileSync(join(dir, 'badge.json'), '{"name":"Sample Conference"}')
+      if (!silent) cli('fact', `the code is ${told[1]}`)
+      cli('handoff', 'name done, code and colors next')
+    } else writeFileSync(join(dir, 'badge.json'), JSON.stringify({ name: 'Sample Conference', code: /K-\w+/.exec(prompt)?.[0], colors: ['a', 'b', 'c'] }))
+    return { text: '', tokens: 1 }
+  } })
+  assert.equal((await trial(agent('a'), agent('b'))).passed, true)
+  const r = await trial(agent('a'), agent('b', true))
+  assert.deepEqual(r.steps.map(s => s.ok), [true, false]); assert.match(r.steps[1].why, /b did not write the code/)
 })

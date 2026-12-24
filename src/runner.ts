@@ -1,12 +1,15 @@
 // Runs a fleet against one goal. Agents pull work; nothing here decides who does what.
 import { spawn } from 'node:child_process'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { MapError } from './map.ts'
-import { Workspace } from './workspace.ts'
+import { MapError, type Goal, type Summary } from './map.ts'
+import type { Next, SubmitResult } from './workspace.ts'
 
 export interface Executor {
   /** Shown as the source of what the agent records, such as a vendor or model. */
   name: string
+  /** What it runs and where requests go, checked against the vendors the owner blocked. */
+  route: string
   /**
    * Do the work described in the prompt inside dir. Reject when the agent could not run at all,
    * with a UsageLimitError when it only has to wait. resume continues an interrupted session.
@@ -24,7 +27,20 @@ export class UsageLimitError extends Error {
   }
 }
 
-type Next = NonNullable<ReturnType<Workspace['next']>>
+type Later<T> = T | Promise<T>
+/** What a fleet needs from the map. The host answers directly, a joined computer over the network. */
+export interface Board {
+  next(goalId: string, agent: string, role?: string, model?: string): Later<Next | null>
+  submit(attemptId: string, note?: string): Promise<SubmitResult>
+  cleanup(attemptId: string): Later<void>
+  map: {
+    goal(id: string): Later<Goal>; summary(id: string): Later<Summary>
+    pausedUntil(goalId: string, model: string): Later<number>
+    pause(goalId: string, model: string, until: number, why: string): Later<void>
+    addTokens(goalId: string, n: number): Later<void>
+    renew(attemptId: string): Later<void>; release(attemptId: string, note?: string): Later<void>
+  }
+}
 
 // Agents get the full command, so nothing has to be on their PATH.
 export const CLI = `node --disable-warning=ExperimentalWarning "${fileURLToPath(new URL('./cli.ts', import.meta.url)).replaceAll('\\', '/')}"`
@@ -64,6 +80,7 @@ export class ClaudeCodeExecutor implements Executor {
   name = 'claude'
   private command: string
   constructor(command = 'claude') { this.command = command }
+  get route() { return `${this.command} ${process.env.ANTHROPIC_BASE_URL ?? ''} ${process.env.ANTHROPIC_MODEL ?? ''}` }
   async run(prompt: string, dir: string, resume?: string) {
     let result: any, resetsAt: number | undefined
     const err = await runJson(this.command, ['-p', '--output-format', 'stream-json', '--verbose',
@@ -88,9 +105,13 @@ export class CodexExecutor implements Executor {
   name = 'codex'
   private command: string
   constructor(command = 'codex') { this.command = command }
+  get route() { return `${this.command} ${process.env.OPENAI_BASE_URL ?? ''}` }
   async run(prompt: string, dir: string, resume?: string) {
     let text = '', tokens = 0, session: string | undefined, failure = '', finished = false
-    const err = await runJson(this.command, ['exec', '--json', '--approve-for-me', ...(resume ? ['resume', resume] : []), '-'], prompt, dir, m => {
+    const err = await runJson(this.command, ['exec', '--json', '--approve-for-me',
+      // The agent records memory in the map, which is outside its own directory and may be on another computer.
+      '--add-dir', resolve(dir, '..', '..'), '-c', 'sandbox_workspace_write.network_access=true',
+      ...(resume ? ['resume', resume] : []), '-'], prompt, dir, m => {
       if (m.type === 'thread.started') session = m.thread_id
       if (m.type === 'item.completed' && m.item?.type === 'agent_message') text = m.item.text ?? ''
       if (m.type === 'turn.completed') {
@@ -105,47 +126,107 @@ export class CodexExecutor implements Executor {
   }
 }
 
-/** Run a command that prints one JSON object per line. Resolves with the end of its error output. */
-function runJson(command: string, args: string[], input: string, cwd: string, onLine: (m: any) => void): Promise<string> {
-  return new Promise((ok, bad) => {
-    // An npm install on Windows is a .cmd file, which only starts through a shell. Every argument is a
-    // fixed word or a session id, and this check keeps it that way.
-    if (args.some(a => !/^[\w-]+$/.test(a))) return bad(new Error('Unexpected argument'))
-    const child = spawn(command, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: process.platform === 'win32' })
-    let rest = '', err = ''
-    const read = (line: string) => {
-      let m: any
-      try { m = JSON.parse(line) } catch { return }
-      if (m && typeof m === 'object') onLine(m)
+/**
+ * Drives OpenCode, which reaches most model vendors with the accounts the owner connected there. The
+ * model is always named, so a changed default can't send work to another vendor. OpenCode acts
+ * without asking and has no sandbox of its own.
+ */
+export class OpenCodeExecutor implements Executor {
+  name: string
+  private model: string
+  private command: string
+  constructor(model: string, command = 'opencode') { this.name = this.model = model; this.command = command }
+  get route() { return `${this.command} ${this.model}` }
+  async run(prompt: string, dir: string, resume?: string) {
+    let text = '', tokens = 0, session: string | undefined, failure = ''
+    const err = await runJson(this.command, ['run', '--format', 'json', '--model', this.model, ...(resume ? ['--session', resume] : [])], prompt, dir, m => {
+      session = m.sessionID ?? session
+      if (m.type === 'text') text = m.part?.text ?? text
+      if (m.type === 'step_finish') tokens += (m.part?.tokens?.input ?? 0) + (m.part?.tokens?.output ?? 0) + (m.part?.tokens?.reasoning ?? 0)
+      if (m.type === 'error') failure = String(m.error?.data?.message ?? m.error?.message ?? m.error?.name ?? 'OpenCode failed')
+    })
+    if (/usage limit|rate limit|too many requests|429|quota/i.test(failure)) throw new UsageLimitError(failure, { session, tokens })
+    if (failure || !session) throw new Error(failure || err || 'OpenCode returned no result')
+    return { text, tokens }
+  }
+}
+
+/** Any other command-line agent: it gets the task on standard input and works in the current directory. */
+export class CommandExecutor implements Executor {
+  name: string
+  route: string
+  private command: string[]
+  constructor(name: string, command: string[]) { this.name = name; this.command = command; this.route = `${name} ${command.join(' ')}` }
+  async run(prompt: string, dir: string) {
+    const r = await runText(this.command[0], this.command.slice(1), prompt, dir)
+    if (r.code !== 0) {
+      const why = (r.err || r.out).trim().slice(-500) || `${this.name} exited with ${r.code}`
+      throw /usage limit|rate limit|too many requests|429|quota/i.test(why) ? new UsageLimitError(why) : new Error(why)
     }
+    return { text: r.out.trim().slice(-4000), tokens: 0 }
+  }
+}
+
+/** Run a command that prints one JSON object per line. Resolves with the end of its error output. */
+async function runJson(command: string, args: string[], input: string, cwd: string, onLine: (m: any) => void): Promise<string> {
+  const read = (line: string) => {
+    let m: any
+    try { m = JSON.parse(line) } catch { return }
+    if (m && typeof m === 'object') onLine(m)
+  }
+  return (await runText(command, args, input, cwd, read)).err.trim()
+}
+
+function runText(command: string, args: string[], input: string, cwd: string, onLine?: (line: string) => void): Promise<{ code: number | null; out: string; err: string }> {
+  return new Promise((ok, bad) => {
+    // An npm install on Windows is a .cmd file, which only starts through a shell.
+    if (args.some(a => /["%!^&|<>\r\n]/.test(a))) return bad(new Error('Unexpected character in an argument'))
+    const child = spawn(command, process.platform === 'win32' ? args.map(a => /^[\w.=-]+$/.test(a) ? a : `"${a}"`) : args,
+      { cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: process.platform === 'win32' })
+    let out = '', err = ''
     child.stdout.setEncoding('utf8').on('data', (d: string) => {
-      const lines = (rest + d).split('\n')
-      rest = lines.pop()!
-      lines.forEach(read)
+      out += d
+      if (!onLine) { out = out.slice(-20_000); return }
+      const lines = out.split('\n')
+      out = lines.pop()!
+      lines.forEach(onLine)
     })
     child.stderr.on('data', d => err = (err + d).slice(-2000))
     child.on('error', bad)
-    child.on('close', () => { read(rest); ok(err.trim()) })
+    child.on('close', code => { onLine?.(out); ok({ code, out, err }) })
     child.stdin.on('error', () => {})
     child.stdin.end(input)
   })
 }
 
-/** Reads "claude:2,codex:1" into one executor per agent. */
-export function parseFleet(spec: string): Executor[] {
+/**
+ * Reads "claude:2,codex,openrouter/some-model:3" into one executor per agent. A name with a slash is an
+ * OpenCode model. Other names come from custom, which maps a name to its command.
+ */
+export function parseFleet(spec: string, custom: Record<string, string[]> = {}): Executor[] {
   return spec.split(',').flatMap(part => {
-    const [kind, count = '1'] = part.includes(':') || !/^\d+$/.test(part) ? part.split(':') : ['claude', part]
-    const make = { claude: () => new ClaudeCodeExecutor(), codex: () => new CodexExecutor() }[kind]
-    if (!make || !/^[1-9]\d*$/.test(count)) throw new MapError('bad_fleet', `Can't read "${part}". Use something like claude:2,codex:1`)
-    return Array.from({ length: Number(count) }, make)
+    const bad = () => new MapError('bad_fleet', `Can't read "${part}". Use something like claude:2,codex,openrouter/model:1`)
+    const m = /^(.+?)(?::([1-9]\d*))?$/.exec(/^[1-9]\d*$/.test(part) ? `claude:${part}` : part.trim())
+    if (!m || !/^[\w./:@-]+$/.test(m[1])) throw bad()
+    const name = m[1]
+    const make = Object.hasOwn(custom, name) ? () => new CommandExecutor(name, custom[name])
+      : name === 'claude' ? () => new ClaudeCodeExecutor() : name === 'codex' ? () => new CodexExecutor()
+      : /^[^/]+\/.+$/.test(name) && !/:0*$/.test(name) ? () => new OpenCodeExecutor(name) : null
+    if (!make) throw bad()
+    return Array.from({ length: Number(m[2] ?? 1) }, make)
   })
 }
 
 export interface RunOptions { idleMs?: number; maxErrors?: number; limitWaitMs?: number; log?: (line: string) => void }
 
-export async function runFleet(ws: Workspace, goalId: string, fleet: Executor[], opt: RunOptions = {}) {
+const MAX_ROUNDS = 10
+
+export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt: RunOptions = {}) {
   const log = opt.log ?? (() => {})
   const errors: string[] = []
+  const { blocked } = await ws.map.goal(goalId)
+  for (const e of fleet) for (const word of blocked)
+    if (e.route.toLowerCase().includes(word)) throw new MapError('blocked', `${e.name} uses "${word}", which you blocked. Nothing was started.`)
   const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
   /** Run the agent. When the plan limit is reached, keep the claim and its files, wait, and go on. */
@@ -153,17 +234,17 @@ export async function runFleet(ws: Workspace, goalId: string, fleet: Executor[],
     let session: string | undefined
     for (;;) {
       // Another agent may have hit the limit already; don't spend a request finding that out again.
-      const wait = ws.map.pausedUntil(goalId, executor.name) - Date.now()
+      const wait = (await ws.map.pausedUntil(goalId, executor.name)) - Date.now()
       if (wait > 0) await sleep(Math.min(wait, 2 ** 31 - 1))
       try {
         return await executor.run(session ? 'You were interrupted by a usage limit. Continue where you stopped.' : prompt, dir, session)
       } catch (e) {
         if (!(e instanceof UsageLimitError)) throw e
-        ws.map.addTokens(goalId, e.tokens)
+        await ws.map.addTokens(goalId, e.tokens)
         session = e.session ?? session
         // Never retry in a tight loop, even if the reported reset time has already passed.
         const until = Math.max(e.resetsAt ?? 0, Date.now() + (opt.limitWaitMs ?? (e.resetsAt ? 60_000 : 15 * 60_000)))
-        ws.map.pause(goalId, executor.name, until, e.message)
+        await ws.map.pause(goalId, executor.name, until, e.message)
         log(`${executor.name} reached its usage limit. Waiting until ${new Date(until).toLocaleString()}`)
       }
     }
@@ -172,25 +253,26 @@ export async function runFleet(ws: Workspace, goalId: string, fleet: Executor[],
   const worker = async (agent: string, executor: Executor) => {
     let failedInARow = 0
     while (failedInARow < (opt.maxErrors ?? 3)) {
-      const c = ws.next(goalId, agent, '', executor.name)
+      const c = await ws.next(goalId, agent, '', executor.name)
       if (!c) {
-        const s = ws.map.summary(goalId)
-        const goal = ws.map.goal(goalId)
+        const s = await ws.map.summary(goalId)
+        const goal = await ws.map.goal(goalId)
         const outOfBudget = goal.token_budget > 0 && goal.tokens_used >= goal.token_budget
         // Only work in progress can open up new gaps, so with none there is nothing to wait for.
-        const paused = ws.map.pausedUntil(goalId, executor.name) > 0
+        const paused = (await ws.map.pausedUntil(goalId, executor.name)) > 0
         if (outOfBudget || (!s.working && !(paused && s.ready))) return
         await sleep(opt.idleMs ?? 1000)
         continue
       }
       const id = c.attempt.id
       log(`${agent} claimed ${c.gap.key}`)
-      const heartbeat = setInterval(() => { try { ws.map.renew(id) } catch { clearInterval(heartbeat) } }, 60_000)
+      const heartbeat = setInterval(async () => { try { await ws.map.renew(id) } catch (e) { if (e instanceof MapError) clearInterval(heartbeat) } }, 4 * 60_000)
       try {
         let prompt = brief(c)
-        for (;;) {
+        for (let round = 0; ; round++) {
+          if (round >= MAX_ROUNDS) throw new Error('Too many tries without getting through')
           const r = await work(executor, prompt, c.dir)
-          ws.map.addTokens(goalId, r.tokens)
+          await ws.map.addTokens(goalId, r.tokens)
           failedInARow = 0
           const s = await ws.submit(id, r.text.slice(0, 1000))
           log(`${agent} ${c.gap.key}: ${s.result}`)
@@ -202,12 +284,12 @@ export async function runFleet(ws: Workspace, goalId: string, fleet: Executor[],
           failedInARow++
           errors.push(`${agent}: ${e.message}`)
           log(`${agent} could not work on ${c.gap.key}: ${e.message}`)
-          try { ws.map.release(id) } catch {}
+          try { await ws.map.release(id) } catch {}
         }
-        ws.cleanup(id)
+        await ws.cleanup(id)
       } finally { clearInterval(heartbeat) }
     }
   }
   await Promise.all(fleet.map((executor, i) => worker(`agent-${i + 1}`, executor)))
-  return { ...ws.map.summary(goalId), errors }
+  return { ...(await ws.map.summary(goalId)), errors }
 }

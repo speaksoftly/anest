@@ -1,7 +1,7 @@
 // Git side: every attempt works in its own worktree, and only verified merges reach the shared
 // result branch. The owner's own branches and checkout are never touched.
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, appendFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { GoalMap, MapError, type Claim } from './map.ts'
@@ -13,72 +13,145 @@ export function findRoot(cwd: string): string {
   return dirname(common)
 }
 
+export type Next = Claim & { dir: string; previousBranch: string }
 export type SubmitResult =
   | { result: 'accepted'; commit: string }
   | { result: 'conflict'; detail: string }
   | { result: 'failed'; detail: string; submissionsLeft: number }
 
-export class Workspace {
+/** The Git work that is the same on the host and on a computer that joined it. */
+export class GitSide {
   root: string
-  map: GoalMap
-  constructor(root: string, map?: GoalMap) {
+  constructor(root: string) {
     this.root = resolve(root)
-    const dir = join(this.root, '.anest')
-    mkdirSync(join(dir, 'wt'), { recursive: true })
+    mkdirSync(join(this.root, '.anest', 'wt'), { recursive: true })
     const exclude = join(this.root, '.git', 'info', 'exclude')
     mkdirSync(dirname(exclude), { recursive: true })
     if (!existsSync(exclude) || !readFileSync(exclude, 'utf8').includes('.anest/')) appendFileSync(exclude, '\n.anest/\n')
-    this.map = map ?? new GoalMap(join(dir, 'anest.db'))
   }
 
-  private git(cwd: string, ...args: string[]): string {
-    return execFileSync('git', ['-c', 'user.name=Anest', '-c', 'user.email=anest@localhost',
-      '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...args],
+  git(cwd: string, ...args: string[]): string {
+    return execFileSync('git', ['-c', 'user.name=Anest', '-c', 'user.email=anest@localhost', '-c', 'core.hooksPath=/dev/null',
+      '-c', 'commit.gpgsign=false', '-c', 'fetch.fsckObjects=true', ...args],
       { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, windowsHide: true }).trim()
   }
+  ok(cwd: string, ...args: string[]) { try { this.git(cwd, ...args); return true } catch { return false } }
 
   resultBranch(goalId: string) { return `anest/${goalId}/result` }
   worktree(attemptId: string) { return join(this.root, '.anest', 'wt', attemptId) }
-  private branch(attemptId: string) { return `anest/try/${attemptId}` }
+  branch(attemptId: string) { return `anest/try/${attemptId}` }
+  sha(branch: string) { return this.git(this.root, 'rev-parse', '--verify', `refs/heads/${branch}`) }
+  has(commit: string) { return this.ok(this.root, 'cat-file', '-e', `${commit}^{commit}`) }
+
+  protected open(attemptId: string, goalId: string): string {
+    const dir = this.worktree(attemptId)
+    this.git(this.root, 'worktree', 'add', '-q', '-b', this.branch(attemptId), dir, this.resultBranch(goalId))
+    return dir
+  }
+
+  /** Commit everything in an attempt's directory and return the commit. */
+  protected commit(attemptId: string, message: string): string {
+    const dir = this.worktree(attemptId)
+    this.git(dir, 'add', '-A')
+    const merging = this.ok(dir, 'rev-parse', '--verify', '-q', 'MERGE_HEAD')
+    if (merging || !this.ok(dir, 'diff', '--cached', '--quiet'))
+      this.git(dir, 'commit', '-q', '--no-verify', '-m', `${message}\n\nAnest-Attempt: ${attemptId}`)
+    return this.git(dir, 'rev-parse', 'HEAD')
+  }
+
+  /** Files that still contain conflict markers from an earlier merge. */
+  protected unresolved(attemptId: string): string[] {
+    const dir = this.worktree(attemptId)
+    if (!this.ok(dir, 'rev-parse', '--verify', '-q', 'MERGE_HEAD')) return []
+    this.git(dir, 'add', '-A')
+    try { this.git(dir, 'diff', '--cached', '--check'); return [] }
+    catch (e: any) {
+      return [...new Set<string>([...String(e.stdout).matchAll(/^(.+?):\d+: leftover conflict marker/gm)].map(m => m[1]))]
+    }
+  }
+
+  /** Bring the newer shared result into an attempt, so its agent only has to edit files. */
+  protected mergeShared(attemptId: string, goalId: string): SubmitResult {
+    const dir = this.worktree(attemptId)
+    this.ok(dir, 'merge', '-q', '--no-commit', '--no-ff', this.resultBranch(goalId))
+    const files = this.git(dir, 'diff', '--name-only', '--diff-filter=U').split('\n').filter(Boolean)
+    return { result: 'conflict', detail: CONFLICT(files) }
+  }
+
+  /** Save unfinished work on the attempt's branch, so it reaches whoever continues. */
+  protected save(attemptId: string) {
+    if (!existsSync(this.worktree(attemptId))) return
+    try { this.commit(attemptId, 'Unfinished work') } catch { /* Best effort. Accepted work is never affected. */ }
+  }
+
+  cleanup(attemptId: string): void | Promise<void> { this.save(attemptId); this.removeWorktree(this.worktree(attemptId)) }
+  protected removeWorktree(dir: string) {
+    if (!this.ok(this.root, 'worktree', 'remove', '--force', dir)) try { rmSync(dir, { recursive: true, force: true }) } catch {}
+  }
+
+  /** Pack branches for another computer, leaving out history it already has. */
+  pack(branches: string[], have: string[]): Buffer {
+    const known = have.filter(c => /^[0-9a-f]{40,64}$/.test(c) && this.has(c)).map(c => `^${c}`)
+    const file = join(this.root, '.anest', `pack-${randomBytes(6).toString('hex')}`)
+    try {
+      this.git(this.root, 'bundle', 'create', '-q', file, ...branches.map(b => `refs/heads/${b}`), ...known)
+      return readFileSync(file)
+    } finally { rmSync(file, { force: true }) }
+  }
+  /** Read a pack. Only the named branches are taken from it. */
+  unpack(data: Buffer, branches: string[]) {
+    const file = join(this.root, '.anest', `pack-${randomBytes(6).toString('hex')}`)
+    try {
+      writeFileSync(file, data)
+      this.git(this.root, 'fetch', '-q', '--no-tags', file, ...branches.map(b => `+refs/heads/${b}:refs/heads/${b}`))
+    } finally { rmSync(file, { force: true }) }
+  }
+}
+
+const CONFLICT = (files: string[]) => `The shared result moved while you worked. It was merged into your directory. Resolve the conflict markers in: ${files.join(', ')}. You don't need any git commands.`
+
+/** The host: holds the map, runs every check and publishes results. */
+export class Workspace extends GitSide {
+  map: GoalMap
+  constructor(root: string, map?: GoalMap) {
+    super(root)
+    this.map = map ?? new GoalMap(join(this.root, '.anest', 'anest.db'))
+  }
 
   startGoal(goalId: string) { this.git(this.root, 'branch', this.resultBranch(goalId), 'HEAD') }
 
   /** Claim a gap and prepare an isolated copy of the current shared result for it. */
-  next(goalId: string, agent: string, role = '', model = ''): (Claim & { dir: string; previousBranch: string }) | null {
-    const claim = this.map.claim(goalId, agent, role, model)
+  next(goalId: string, agent: string, role = '', model = ''): Next | null {
+    const claim = this.claim(goalId, agent, role, model)
     if (!claim) return null
-    const dir = this.worktree(claim.attempt.id)
-    try {
-      this.git(this.root, 'worktree', 'add', '-q', '-b', this.branch(claim.attempt.id), dir, this.resultBranch(goalId))
-    } catch (e) {
-      this.map.release(claim.attempt.id, 'Could not create a worktree')
-      throw e
-    }
-    if (claim.previous) this.save(claim.previous.id)
-    return { ...claim, dir, previousBranch: claim.previous ? this.branch(claim.previous.id) : '' }
+    try { return { ...claim, dir: this.open(claim.attempt.id, goalId) } }
+    catch (e) { this.map.release(claim.attempt.id); throw e }
   }
 
-  /** Commit whatever an attempt left behind, so unfinished work reaches the next agent. */
-  private save(attemptId: string, message = 'Unfinished work') {
-    const dir = this.worktree(attemptId)
-    if (!existsSync(dir)) return
-    try {
-      this.git(dir, 'add', '-A')
-      try { this.git(dir, 'diff', '--cached', '--quiet') }
-      catch { this.git(dir, 'commit', '-q', '--no-verify', '-m', `${message}\n\nAnest-Attempt: ${attemptId}`) }
-    } catch { /* Best effort. Accepted work is never affected. */ }
+  /** Claim without a local directory, for an agent on another computer. */
+  claim(goalId: string, agent: string, role = '', model = ''): (Claim & { previousBranch: string }) | null {
+    const claim = this.map.claim(goalId, agent, role, model)
+    if (!claim) return null
+    if (claim.previous) this.save(claim.previous.id)
+    const branch = claim.previous ? this.branch(claim.previous.id) : ''
+    return { ...claim, previousBranch: branch && this.ok(this.root, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`) ? branch : '' }
   }
 
   async submit(attemptId: string, note = ''): Promise<SubmitResult> {
     const { gap } = this.map.beginVerify(attemptId, CHECK_TIMEOUT_MS + 60_000)
-    const goal = this.map.goal(gap.goal_id)
-    const dir = this.worktree(attemptId)
-    this.git(dir, 'add', '-A')
-    try { this.git(dir, 'diff', '--cached', '--quiet') }
-    catch { this.git(dir, 'commit', '-q', '--no-verify', '-m', `${gap.title}\n\n${note}\n\nAnest-Attempt: ${attemptId}`) }
-    const head = this.git(dir, 'rev-parse', 'HEAD')
-    const result = `refs/heads/${this.resultBranch(goal.id)}`
+    const left = this.unresolved(attemptId)
+    if (left.length) return { result: 'conflict', detail: CONFLICT(left) }
+    const r = await this.verify(attemptId, this.commit(attemptId, `${gap.title}\n\n${note}`), note)
+    if (r.result === 'conflict') return this.mergeShared(attemptId, gap.goal_id)
+    if (r.result === 'accepted' || !r.submissionsLeft) this.cleanup(attemptId)
+    return r
+  }
 
+  /** Check a commit merged with the current shared result, and publish it when everything passes. */
+  async verify(attemptId: string, head: string, note: string): Promise<SubmitResult> {
+    const { gap } = this.map.beginVerify(attemptId, CHECK_TIMEOUT_MS + 60_000)
+    const goal = this.map.goal(gap.goal_id)
+    const result = `refs/heads/${this.resultBranch(goal.id)}`
     for (;;) {
       const base = this.git(this.root, 'rev-parse', result)
       const touched = this.git(this.root, 'diff', '--name-only', '--no-renames', `${base}...${head}`).split('\n').filter(Boolean)
@@ -88,11 +161,7 @@ export class Workspace {
       const check = join(this.root, '.anest', 'wt', `check-${attemptId}-${randomBytes(3).toString('hex')}`)
       this.git(this.root, 'worktree', 'add', '-q', '--detach', check, base)
       try {
-        try { this.git(check, 'merge', '-q', '--no-ff', '-m', `Merge: ${gap.title}`, head) }
-        catch {
-          const files = this.git(check, 'diff', '--name-only', '--diff-filter=U')
-          return { result: 'conflict', detail: `The shared result moved. In ${dir} run "git merge ${this.resultBranch(goal.id)}", resolve ${files.replaceAll('\n', ', ')}, and submit again.` }
-        }
+        if (!this.ok(check, 'merge', '-q', '--no-ff', '-m', `Merge: ${gap.title}`, head)) return { result: 'conflict', detail: '' }
         const merged = this.git(check, 'rev-parse', 'HEAD')
         // Re-run every accepted check too, so finishing one gap can't quietly break another.
         const commands = new Set([gap.check_cmd, ...this.map.gaps(goal.id).filter(g => g.status === 'done').map(g => g.check_cmd)])
@@ -100,10 +169,8 @@ export class Workspace {
           const r = await runCheck(cmd, check)
           if (!r.ok) return this.failed(attemptId, `Check failed: ${cmd}\n${r.output}`)
         }
-        const published = this.map.accept(attemptId, note, () => {
-          try { this.git(this.root, 'update-ref', result, merged, base); return true } catch { return false }
-        })
-        if (published) { this.cleanup(attemptId); return { result: 'accepted', commit: merged } }
+        if (this.map.accept(attemptId, note, () => this.ok(this.root, 'update-ref', result, merged, base)))
+          return { result: 'accepted', commit: merged }
       } finally {
         this.removeWorktree(check)
       }
@@ -111,15 +178,7 @@ export class Workspace {
   }
 
   private failed(attemptId: string, detail: string): SubmitResult {
-    const submissionsLeft = this.map.fail(attemptId, detail.slice(0, 4000))
-    if (!submissionsLeft) this.cleanup(attemptId)
-    return { result: 'failed', detail, submissionsLeft }
-  }
-
-  /** Save unfinished work on the attempt's branch, then drop the working copy. */
-  cleanup(attemptId: string) { this.save(attemptId); this.removeWorktree(this.worktree(attemptId)) }
-  private removeWorktree(dir: string) {
-    try { this.git(this.root, 'worktree', 'remove', '--force', dir) } catch { rmSync(dir, { recursive: true, force: true }) }
+    return { result: 'failed', detail, submissionsLeft: this.map.fail(attemptId, detail.slice(0, 4000)) }
   }
 }
 
