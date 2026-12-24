@@ -26,7 +26,10 @@ export interface Executor {
 /** session lets the same agent go on later, knowing what it already did. */
 export interface Turn { text: string; tokens: number; session?: string; plan?: PlanUse }
 /** How full the owner's plan is, in percent, and when it starts again, in milliseconds. */
-export interface PlanUse { used: number; resetsAt?: number }
+export interface PlanUse { used: number; resetsAt?: number
+  /** The same for each limit of the plan that is known. */
+  each?: Uses }
+export type Uses = { '5h'?: number; week?: number }
 
 /** The model and how hard it should think, when the owner chooses them. */
 export interface Tune { model?: string; effort?: string }
@@ -106,11 +109,16 @@ export function brief(c: Next, cli = CLI, installed = false): string {
  * in newer versions of Claude Code, and only there near the limit in older ones. Going on for extra money counts as full.
  */
 function claudePlan(limit: any): PlanUse | undefined {
-  const windows = Object.values(limit?.unifiedWindows ?? {}).filter((w: any) => typeof w?.utilization === 'number' && !(w.resetsAt * 1000 < Date.now())) as { utilization: number; resetsAt?: number }[]
-  if (typeof limit?.utilization === 'number') windows.push(limit)
-  if (limit?.isUsingOverage) windows.push({ utilization: 1, resetsAt: limit.resetsAt })
+  const windows = Object.entries<any>(limit?.unifiedWindows ?? {}).filter(([, w]) => typeof w?.utilization === 'number')
+    // One that has started again since is empty.
+    .map(([name, w]) => ({ name, resetsAt: w.resetsAt, utilization: w.resetsAt * 1000 < Date.now() ? 0 : w.utilization as number }))
+  if (typeof limit?.utilization === 'number') windows.push({ ...limit, name: String(limit.rateLimitType ?? '') })
+  if (limit?.isUsingOverage) for (const name of ['five_hour', 'seven_day']) windows.push({ name, utilization: 1, resetsAt: limit.resetsAt })
+  const percent = (n: number) => Math.round(n * 1000) / 10, each: Uses = {}
+  // Some models have a weekly limit of their own. The fullest counts.
+  for (const w of windows) { const k = w.name === 'five_hour' ? '5h' : /^seven_day/.test(w.name) ? 'week' : null; if (k) each[k] = Math.max(each[k] ?? 0, percent(w.utilization)) }
   const [fullest] = windows.sort((a, b) => b.utilization - a.utilization)
-  return fullest && { used: Math.round(fullest.utilization * 1000) / 10, resetsAt: fullest.resetsAt && fullest.resetsAt * 1000 }
+  return fullest && { used: percent(fullest.utilization), resetsAt: fullest.resetsAt && fullest.resetsAt * 1000, each }
 }
 
 /**
@@ -206,7 +214,9 @@ export function codexPlan(session: string, home = process.env.CODEX_HOME || join
           let limits: any
           try { limits = JSON.parse(line).payload?.rate_limits } catch { continue }
           const [fullest] = [limits?.primary, limits?.secondary].filter(w => typeof w?.used_percent === 'number').sort((a, b) => b.used_percent - a.used_percent)
-          if (fullest) return { used: fullest.used_percent, resetsAt: fullest.resets_at && fullest.resets_at * 1000 }
+          const each: Uses = {}
+          for (const w of [limits?.primary, limits?.secondary]) { const k = w?.window_minutes === 300 ? '5h' : w?.window_minutes === 10_080 ? 'week' : null; if (k && typeof w.used_percent === 'number') each[k] = w.used_percent }
+          if (fullest) return { used: fullest.used_percent, resetsAt: fullest.resets_at && fullest.resets_at * 1000, each }
         }
       } finally { closeSync(fd) }
     }
@@ -371,12 +381,13 @@ export interface RunOptions {
   waitForOwner?: boolean
   /** Ends every agent at once, keeps their unfinished files and frees their claims. */
   stop?: AbortSignal
-  /** End every agent as soon as this much of a plan is used, in percent, also in the middle of their work. */
-  stopAt?: number
+  /** End every agent as soon as this much of any limit of a plan is used, or of the ones named, in percent, also in the middle of their work. */
+  stopAt?: number | Uses
   planWaitMs?: number; idleMs?: number; maxErrors?: number; limitWaitMs?: number; log?: (line: string) => void
 }
 
 const MAX_ROUNDS = 10
+const LIMIT_NAMES = { '5h': '5-hour', week: 'weekly' }
 /** An agent out of allowance let go of its gap, because another vendor's agent can go on with it. */
 class HandedOver extends Error {}
 
@@ -386,24 +397,33 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
   const { blocked } = await ws.map.goal(goalId)
   for (const e of fleet) for (const word of blocked)
     if (e.route.toLowerCase().includes(word)) throw new MapError('blocked', `${e.name} uses "${word}", which you blocked. Nothing was started.`)
-  const { stopAt } = opt, halt = new AbortController(), stop = AbortSignal.any([halt.signal, ...(opt.stop ? [opt.stop] : [])])
+  const { stopAt } = opt, line = typeof stopAt === 'object' ? Object.entries(stopAt).map(([k, n]) => `${LIMIT_NAMES[k as keyof Uses]} ${n}%`).join(', ') : `${stopAt}%`, halt = new AbortController(), stop = AbortSignal.any([halt.signal, ...(opt.stop ? [opt.stop] : [])])
   if (stopAt !== undefined) for (const e of fleet)
-    if (!e.tellsPlan) throw new MapError('unknown_use', `${e.name} doesn't say how much of its plan is used, so agents could not stop at ${stopAt}%. Nothing was started.`)
+    if (!e.tellsPlan) throw new MapError('unknown_use', `${e.name} doesn't say how much of its plan is used, so agents could not stop at ${line}. Nothing was started.`)
   let halted = ''
   const endAll = (why: string) => { if (halted || stopped()) return; halted = why; errors.push(why); log(why); halt.abort() }
   /** Without a word about the plan for this long, the owner's line can't be kept. */
   const watchPlan = (name: string) => {
     if (stopAt === undefined) return { heard: undefined, done: (_?: PlanUse) => {} }
-    const unknown = () => endAll(`Stopped: ${name} did not say how much of the plan is used, so your line of ${stopAt}% could not be kept.`)
+    const unknown = () => endAll(`Stopped: ${name} did not say how much of the plan is used, so your line (${line}) could not be kept.`)
     let known = false
     const timer = setTimeout(unknown, opt.planWaitMs ?? 3 * 60_000)
     const heard = (p: PlanUse) => {
+      const uses = typeof stopAt === 'number' ? [['', p.used, stopAt] as const]
+        : (Object.keys(stopAt) as (keyof Uses)[]).map(k => [LIMIT_NAMES[k], p.each?.[k], stopAt[k]!] as const)
+      for (const [which, used, most] of uses) if (used !== undefined && used >= most) return endAll(`Stopped at your line: ${Math.round(used)}% of the ${which && `${which} limit of the `}${name} plan is used, and you allowed ${most}%.`)
+      if (uses.some(([, used]) => used === undefined)) return
       known = true; clearTimeout(timer)
-      if (p.used >= stopAt) endAll(`Stopped at your line: ${Math.round(p.used)}% of the ${name} plan is used, and you allowed ${stopAt}%.`)
+      fine(name)
     }
-    return { heard, done: (p?: PlanUse) => { clearTimeout(timer); if (p) heard(p); else if (!known) unknown() } }
+    return { heard, done: (p?: PlanUse) => { clearTimeout(timer); if (p) heard(p); if (!known) unknown() } }
   }
   const stopped = () => stop.aborted
+  // With a line, one agent of each vendor goes first. The others start when it is known that there is room.
+  const room = new Map<string, { sure: Promise<void>; say: () => void }>()
+  if (stopAt !== undefined) for (const e of fleet) if (!room.has(e.name)) { let say = () => {}; room.set(e.name, { sure: new Promise(ok => { say = ok }), say }) }
+  const fine = (name: string) => room.get(name)!.say()
+  stop.addEventListener('abort', () => { for (const r of room.values()) r.say() })
   const sleep = (ms: number) => ms <= 0 || stopped() ? Promise.resolve() : new Promise<void>(done => {
     const wake = () => { clearTimeout(timer); stop.removeEventListener('abort', wake); done() }
     const timer = setTimeout(wake, ms)
@@ -439,7 +459,7 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
         return r
       } catch (e) {
         // The limit itself is past any line.
-        watch.done(e instanceof UsageLimitError ? { used: 100 } : undefined)
+        watch.done(e instanceof UsageLimitError ? { used: 100, each: { '5h': 100, week: 100 } } : undefined)
         if (!(e instanceof UsageLimitError) || stopped()) throw e
         await ws.map.addTokens(goalId, e.tokens)
         interrupted = !!e.session
@@ -503,8 +523,9 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
 
   const unavailable = new Set<string>(), proven = new Set<string>()
   let told = false, sweepFailed = 0
-  const worker = async (agent: string, executor: Executor) => {
+  const worker = async (agent: string, executor: Executor, first: boolean) => {
     let failedInARow = 0
+    if (!first) await room.get(executor.name)?.sure
     while (!stopped() && !unavailable.has(executor.name) && failedInARow < (opt.maxErrors ?? 3)) {
       const c = await look(agent, executor.name)
       if (c === 'over') return
@@ -568,7 +589,9 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
       await sleep(opt.idleMs ?? 1000)
     }
   })()
-  await Promise.all(fleet.map((executor, i) => worker(`${opt.name ?? 'agent'}-${i + 1}`, executor)
+  await Promise.all(fleet.map((executor, i) => worker(`${opt.name ?? 'agent'}-${i + 1}`, executor, fleet.findIndex(e => e.name === executor.name) === i)
+    // Without its first agent the others must not wait forever.
+    .finally(() => room.get(executor.name)?.say())
     .finally(() => present.set(executor.name, present.get(executor.name)! - 1))))
   working = false
   await sweeping

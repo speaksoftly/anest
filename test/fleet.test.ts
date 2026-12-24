@@ -155,19 +155,19 @@ test('agents leave the last part of a plan to the owner, who can change how much
 test('how full the plan is comes from the event of Claude Code and the session record of Codex', async () => {
   const { dir, command, say } = fakeCli()
   say({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', utilization: 0.92, resetsAt: 2000 } }, { type: 'result', is_error: false, session_id: 's1', result: '' })
-  assert.deepEqual((await new ClaudeCodeExecutor(command).run('x', dir)).plan, { used: 92, resetsAt: 2_000_000 })
+  assert.deepEqual((await new ClaudeCodeExecutor(command).run('x', dir)).plan, { used: 92, resetsAt: 2_000_000, each: {} })
   // Newer versions tell each window apart, and only that.
   const later = Math.round(Date.now() / 1000) + 9000, info = { status: 'allowed', rateLimitType: 'five_hour', resetsAt: later, isUsingOverage: false }
   const event = (five: number, week: number, o = {}) => ({ type: 'rate_limit_event', rate_limit_info: { ...info, ...o, unifiedWindows: { five_hour: { utilization: five, resetsAt: later }, seven_day: { utilization: week, resetsAt: later + 1 }, old: { utilization: 1, resetsAt: 5 } } } })
   const heard: number[] = [], end = { type: 'result', is_error: false, session_id: 's1', result: '' }
   say(event(0.1, 0.3), event(0.11, 0.345), end)
-  assert.deepEqual((await new ClaudeCodeExecutor(command).run('x', dir, undefined, undefined, p => heard.push(p.used))).plan, { used: 34.5, resetsAt: (later + 1) * 1000 })
+  assert.deepEqual((await new ClaudeCodeExecutor(command).run('x', dir, undefined, undefined, p => heard.push(p.used))).plan, { used: 34.5, resetsAt: (later + 1) * 1000, each: { '5h': 11, week: 34.5 } })
   assert.deepEqual(heard, [30, 34.5])
   say(event(0.1, 0.3, { isUsingOverage: true }), end); assert.equal((await new ClaudeCodeExecutor(command).run('x', dir)).plan!.used, 100)
   const day = join(dir, 'sessions', '2026', '12', '24'); mkdirSync(day, { recursive: true })
-  const line = (a: number, b: number) => JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary: { used_percent: a, resets_at: 1 }, secondary: { used_percent: b, resets_at: 2 } } } })
+  const line = (a: number, b: number) => JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary: { used_percent: a, resets_at: 1, window_minutes: 300 }, secondary: { used_percent: b, resets_at: 2, window_minutes: 10080 } } } })
   writeFileSync(join(day, 'rollout-2026-12-24T01-02-03-t1.jsonl'), `${line(1, 2)}\n${line(20, 93)}\n{"type":"other"}\n`)
-  assert.deepEqual(codexPlan('t1', dir), { used: 93, resetsAt: 2000 }); assert.equal(codexPlan('t2', dir), undefined)
+  assert.deepEqual(codexPlan('t1', dir), { used: 93, resetsAt: 2000, each: { '5h': 20, week: 93 } }); assert.equal(codexPlan('t2', dir), undefined)
 })
 test('Codex output is read for result, usage and limits', async () => {
   const { dir, command, say } = fakeCli(), started = { type: 'thread.started', thread_id: 't1' }
@@ -202,10 +202,30 @@ test('at the line the owner drew every agent ends at once, also when the use can
     return { ...r, ended, claims: ws.map.summary(goal).working }
   }
   const at = await run({ say: 50.4 })
-  assert.deepEqual([at.done, at.ended, at.claims, at.errors.length], [0, 2, 0, 1]); assert.match(at.halted!, /50% of the claude plan is used, and you allowed 50%/)
+  // The second agent never started: the first one has to find room first.
+  assert.deepEqual([at.done, at.ended, at.claims, at.errors.length], [0, 1, 0, 1]); assert.match(at.halted!, /50% of the claude plan is used, and you allowed 50%/)
   assert.match((await run({ planWaitMs: 50 })).halted!, /did not say/)
   assert.match((await run({ ends: true })).halted!, /did not say/)
   assert.match((await run({ ends: true, plan: 60 })).halted!, /60%/)
   const below = await run({ ends: true, plan: 49.9 }); assert.equal(below.done, 3); assert.equal(below.halted, undefined)
   await assert.rejects(run({ tells: false }), /Nothing was started/)
+})
+
+test('each limit of a plan can have a line of its own, and one agent looks for room before the others start', async () => {
+  const run = async (each: object, stopAt: object) => {
+    const { ws, goal } = setup(['a', 'b', 'c'].map(key => ({ key, check: 'true' })))
+    let at = 0, together = 0, before = 0, told = false
+    const r = await runFleet(ws, goal, fleet(3, { name: 'claude', route: '', tellsPlan: true, async run(_p, _d, _r, _s, onPlan) {
+      if (!told) before++
+      together = Math.max(together, ++at)
+      await new Promise(ok => setTimeout(ok, 100)); told = true; onPlan!({ used: 54, each }); await new Promise(ok => setTimeout(ok, 700)); at--
+      return { text: '', tokens: 0, plan: { used: 54, each } }
+    } }), { idleMs: 5, stopAt })
+    return { ...r, together, before }
+  }
+  const fine = await run({ '5h': 14, week: 54 }, { '5h': 50, week: 65 })
+  assert.deepEqual([fine.done, fine.halted, fine.before, fine.together], [3, undefined, 1, 3])
+  const full = await run({ '5h': 50, week: 54 }, { '5h': 50, week: 65 })
+  assert.match(full.halted!, /50% of the 5-hour limit of the claude plan is used, and you allowed 50%/); assert.equal(full.together, 1)
+  assert.match((await run({ '5h': 14 }, { '5h': 50, week: 65 })).halted!, /did not say.*5-hour 50%, weekly 65%/)
 })
