@@ -16,8 +16,10 @@ export interface Executor {
    * with a UsageLimitError when it only has to wait. resume continues an interrupted session, and
    * stop ends the agent and everything it started.
    */
-  run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<{ text: string; tokens: number }>
+  run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<Turn>
 }
+/** session lets the same agent go on later, knowing what it already did. */
+export interface Turn { text: string; tokens: number; session?: string }
 
 /** The model and how hard it should think, when the owner chooses them. */
 export interface Tune { model?: string; effort?: string }
@@ -101,7 +103,7 @@ export class ClaudeCodeExecutor implements Executor {
   private tune: Tune
   constructor(command = 'claude', tune: Tune = {}) { this.command = command; this.tune = tune }
   get route() { return `${this.command} ${this.tune.model ?? ''} ${process.env.ANTHROPIC_BASE_URL ?? ''} ${process.env.ANTHROPIC_MODEL ?? ''}` }
-  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal) {
+  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<Turn> {
     let result: any, resetsAt: number | undefined
     const err = await runJson(this.command, ['-p', '--output-format', 'stream-json', '--verbose',
       '--permission-mode', 'auto', '--permission-prompts', 'none',
@@ -114,7 +116,7 @@ export class ClaudeCodeExecutor implements Executor {
     const u = result.usage ?? {}
     const tokens = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0)
     const text = String(result.result ?? '')
-    if (!result.is_error) return { text, tokens }
+    if (!result.is_error) return { text, tokens, session: result.session_id }
     if (result.api_error_status === 429 || /hit your .*limit|usage limit reached/i.test(text))
       throw new UsageLimitError(text, { resetsAt, session: result.session_id, tokens })
     throw new Error(text || 'Claude Code failed')
@@ -128,7 +130,7 @@ export class CodexExecutor implements Executor {
   private tune: Tune
   constructor(command = 'codex', tune: Tune = {}) { this.command = command; this.tune = tune }
   get route() { return `${this.command} ${this.tune.model ?? ''} ${process.env.OPENAI_BASE_URL ?? ''}` }
-  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal) {
+  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<Turn> {
     let text = '', tokens = 0, session: string | undefined, failure = '', finished = false
     const err = await runJson(this.command, ['exec', '--json', '--approve-for-me',
       // The agent records memory in the map, which is outside its own directory and may be on another computer.
@@ -144,7 +146,7 @@ export class CodexExecutor implements Executor {
       }
       if (m.type === 'turn.failed' || m.type === 'error') failure = String(m.error?.message ?? m.message ?? 'Codex failed')
     })
-    if (finished) return { text, tokens }
+    if (finished) return { text, tokens, session }
     if (/usage limit|rate limit|429/i.test(failure)) throw new UsageLimitError(failure, { session, tokens })
     throw new Error(failure || err || 'Codex returned no result')
   }
@@ -162,7 +164,7 @@ export class OpenCodeExecutor implements Executor {
   private effort?: string
   constructor(model: string, command = 'opencode', effort?: string) { this.name = this.model = model; this.command = command; this.effort = effort }
   get route() { return `${this.command} ${this.model}` }
-  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal) {
+  async run(prompt: string, dir: string, resume?: string, stop?: AbortSignal): Promise<Turn> {
     let text = '', tokens = 0, session: string | undefined, failure = ''
     const err = await runJson(this.command, ['run', '--format', 'json', '--model', this.model, ...(this.effort ? ['--variant', this.effort] : []), ...(resume ? ['--session', resume] : [])], prompt, dir, stop, m => {
       session = m.sessionID ?? session
@@ -172,7 +174,7 @@ export class OpenCodeExecutor implements Executor {
     })
     if (/usage limit|rate limit|too many requests|429|quota/i.test(failure)) throw new UsageLimitError(failure, { session, tokens })
     if (failure || !session) throw new Error(failure || err || 'OpenCode returned no result')
-    return { text, tokens }
+    return { text, tokens, session }
   }
 }
 
@@ -191,6 +193,8 @@ export class CommandExecutor implements Executor {
     return { text: r.out.trim().slice(-4000), tokens: 0 }
   }
 }
+
+const SILENT_MS = Number(process.env.ANEST_SILENT_MINUTES || 45) * 60_000
 
 /** Orca takes a program started in its terminal for the terminal's own agent. A whole fleet in there must not look like one. */
 function agentEnv() { return Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^ORCA_/i.test(k))) }
@@ -214,7 +218,11 @@ function runText(command: string, args: string[], input: string, cwd: string, st
     const end = () => killTree(child.pid!)
     if (stop?.aborted) end()
     stop?.addEventListener('abort', end, { once: true })
-    let out = '', err = ''
+    let out = '', err = '', silent = false, watch: NodeJS.Timeout
+    // An agent that hangs would keep its gap forever.
+    const alive = () => { clearTimeout(watch); watch = setTimeout(() => { silent = true; end() }, SILENT_MS) }
+    alive()
+    child.stdout.on('data', alive); child.stderr.on('data', alive)
     child.stdout.setEncoding('utf8').on('data', (d: string) => {
       out += d
       if (!onLine) { out = out.slice(-20_000); return }
@@ -223,8 +231,12 @@ function runText(command: string, args: string[], input: string, cwd: string, st
       lines.forEach(onLine)
     })
     child.stderr.on('data', d => err = (err + d).slice(-2000))
-    child.on('error', bad)
-    child.on('close', code => { stop?.removeEventListener('abort', end); onLine?.(out); ok({ code, out, err }) })
+    child.on('error', e => { clearTimeout(watch); bad(e) })
+    child.on('close', code => {
+      clearTimeout(watch)
+      if (silent) return bad(new Error(`No sign of life for ${SILENT_MS / 60_000} minutes`))
+      stop?.removeEventListener('abort', end); onLine?.(out); ok({ code, out, err })
+    })
     child.stdin.on('error', () => {})
     child.stdin.end(input)
   })
@@ -279,18 +291,19 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
   })
 
   /** Run the agent. When the plan limit is reached, keep the claim and its files, wait, and go on. */
-  const work = async (executor: Executor, prompt: string, dir: string) => {
-    let session: string | undefined
+  const work = async (executor: Executor, prompt: string, dir: string, session?: string) => {
+    let interrupted = false
     for (;;) {
       // Another agent may have hit the limit already; don't spend a request finding that out again.
       const wait = (await ws.map.pausedUntil(goalId, executor.name)) - Date.now()
       if (wait > 0) await sleep(Math.min(wait, 2 ** 31 - 1))
       if (stopped()) throw new Error('Stopped')
       try {
-        return await executor.run(session ? 'You were interrupted by a usage limit. Continue where you stopped.' : prompt, dir, session, opt.stop)
+        return await executor.run(interrupted && session ? 'You were interrupted by a usage limit. Continue where you stopped.' : prompt, dir, session, opt.stop)
       } catch (e) {
         if (!(e instanceof UsageLimitError) || stopped()) throw e
         await ws.map.addTokens(goalId, e.tokens)
+        interrupted = !!e.session
         session = e.session ?? session
         // Never retry in a tight loop, even if the reported reset time has already passed.
         const until = Math.max(e.resetsAt ?? 0, Date.now() + (opt.limitWaitMs ?? (e.resetsAt ? 60_000 : 15 * 60_000)))
@@ -300,7 +313,7 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
     }
   }
 
-  let told = false
+  let told = false, sweepFailed = 0
   const worker = async (agent: string, executor: Executor) => {
     let failedInARow = 0
     while (!stopped() && failedInARow < (opt.maxErrors ?? 3)) {
@@ -312,7 +325,7 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
         // Only work in progress can open up new gaps, so with none there is nothing to wait for.
         const paused = (await ws.map.pausedUntil(goalId, executor.name)) > 0
         const waitsForOwner = !!opt.waitForOwner && s.human > 0
-        if (outOfBudget || (!s.working && !s.owed && !(paused && s.ready) && !waitsForOwner)) return
+        if (outOfBudget || (!s.working && !(s.owed && sweepFailed < 3) && !(paused && s.ready) && !waitsForOwner)) return
         if (!s.working && !s.owed && waitsForOwner && !told) { told = true; log('Waiting for your answer. Agents go on as soon as you give it.') }
         await sleep(opt.idleMs ?? 1000)
         continue
@@ -325,17 +338,25 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
         // Done here rather than by the agent, which would spend its owner's tokens watching it.
         const installed = !!c.setup && (await runCheck(c.setup, c.dir, 10 * 60_000)).ok
         if (stopped()) throw new Error('Stopped')
-        let prompt = brief(c, CLI, installed)
+        const task = brief(c, CLI, installed)
+        let news = '', session: string | undefined
         for (let round = 0; ; round++) {
           if (round >= MAX_ROUNDS) throw new Error('Too many tries without getting through')
-          const r = await work(executor, prompt, c.dir)
+          // The same agent goes on where it was, which costs far less than reading everything again.
+          const again = session && await work(executor, news, c.dir, session).catch(e => {
+            if (stopped()) throw e
+            log(`${agent} could not continue its session and starts over: ${e.message}`)
+            return null
+          })
+          const r = again || await work(executor, news ? `${task}\n\n${news}` : task, c.dir)
+          session = r.session
           await ws.map.addTokens(goalId, r.tokens)
           if (stopped()) throw new Error('Stopped')
           failedInARow = 0
           const s = await ws.submit(id, r.text.slice(0, 1000))
           log(`${agent} ${c.gap.key}: ${s.result}`)
           if (s.result === 'accepted' || (s.result === 'failed' && !s.submissionsLeft)) break
-          prompt = `${brief(c, CLI, installed)}\n\nYour last submission did not go through:\n${s.detail}`
+          news = `Your last submission did not go through:\n${s.detail}\n\nFix this in the same directory. It is checked again when you stop.`
         }
       } catch (e: any) {
         if (stopped()) {
@@ -354,8 +375,8 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
   // The checks left for later run beside the agents, so nobody waits for them until the end.
   const sweeping = (async () => {
     while (ws.sweep && working && !stopped()) {
-      try { if (await ws.sweep(goalId)) { log('Ran every finished check on the shared result'); continue } }
-      catch (e: any) { log(`Could not run the full round of checks: ${e.message}`) }
+      try { if (await ws.sweep(goalId)) { sweepFailed = 0; log('Ran every finished check on the shared result'); continue } }
+      catch (e: any) { log(`Could not run the full round of checks: ${e.message}`); if (++sweepFailed === 3) errors.push(`The full round of checks: ${e.message}`) }
       await sleep(opt.idleMs ?? 1000)
     }
   })()

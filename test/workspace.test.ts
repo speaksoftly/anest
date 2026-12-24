@@ -100,8 +100,8 @@ test('an agent that cannot run frees its gap and stops instead of looping', asyn
 })
 test('Claude Code output is read for result, usage and errors', async () => {
   const { dir, command, say } = fakeCli()
-  say({ type: 'result', is_error: false, result: 'done', usage: { input_tokens: 2, output_tokens: 3 } })
-  assert.deepEqual(await new ClaudeCodeExecutor(command).run('hi', dir), { text: 'done', tokens: 5 })
+  say({ type: 'result', is_error: false, session_id: 's1', result: 'done', usage: { input_tokens: 2, output_tokens: 3 } })
+  assert.deepEqual(await new ClaudeCodeExecutor(command).run('hi', dir), { text: 'done', tokens: 5, session: 's1' })
   say({ type: 'result', is_error: true, result: 'not signed in' })
   await assert.rejects(new ClaudeCodeExecutor(command).run('hi', dir), /not signed in/)
 })
@@ -223,7 +223,7 @@ test('Codex output is read for result, usage and limits', async () => {
   const { dir, command, say } = fakeCli(), started = { type: 'thread.started', thread_id: 't1' }
   say(started, { type: 'item.completed', item: { type: 'agent_message', text: 'done' } },
     { type: 'turn.completed', usage: { input_tokens: 10, cached_input_tokens: 4, output_tokens: 3 } })
-  assert.deepEqual(await new CodexExecutor(command).run('x', dir), { text: 'done', tokens: 9 })
+  assert.deepEqual(await new CodexExecutor(command).run('x', dir), { text: 'done', tokens: 9, session: 't1' })
   say(started, { type: 'turn.failed', error: { message: 'You have hit your usage limit' } })
   await assert.rejects(new CodexExecutor(command).run('x', dir), (e: any) => e instanceof UsageLimitError && e.session === 't1')
 })
@@ -250,7 +250,7 @@ test('a blocked vendor is refused before anything is claimed', async () => {
 test('OpenCode output is read for result, usage and limits, always with a named model', async () => {
   const { dir, command, say, args } = fakeCli(), sessionID = 's1'
   say({ type: 'text', sessionID, part: { text: 'done' } }, { type: 'step_finish', sessionID, part: { tokens: { input: 5, output: 2, reasoning: 1 } } })
-  assert.deepEqual(await new OpenCodeExecutor('v/m', command).run('x', dir), { text: 'done', tokens: 8 })
+  assert.deepEqual(await new OpenCodeExecutor('v/m', command).run('x', dir), { text: 'done', tokens: 8, session: 's1' })
   assert.match(args(), /--model v\/m/)
   say({ type: 'error', sessionID, error: { name: 'APIError', data: { message: 'Rate limit exceeded' } } })
   await assert.rejects(new OpenCodeExecutor('v/m', command).run('x', dir), (e: any) => e instanceof UsageLimitError && e.session === 's1')
@@ -437,4 +437,22 @@ test('dependencies that Git does not know are installed for agents and checks, o
   assert.equal(r.done, 3); assert.deepEqual(seen, ['true', 'true', 'true'])
   const n = readFileSync(join(root, '.anest/wt/installs'), 'utf8').trim().split('\n').length
   assert.ok(n <= 3 + 2, `installed ${n} times for 3 agents and their checks`)
+})
+test('after a failed check the same session goes on, and one that is gone starts over', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'grep -q 3 a' }])
+  const asked: string[] = []
+  const e: Executor = { name: 'e', route: '', async run(p, dir, resume) {
+    asked.push(`${resume ?? 'new'}:${/You claimed this gap/.test(p) ? 'task' : ''}${/did not go through/.test(p) ? 'news' : ''}`)
+    if (resume === 's2') throw new Error('No such session')
+    writeFileSync(join(dir, 'a'), String(asked.length - (asked.length > 3 ? 1 : 0)))
+    return { text: '', tokens: 1, session: `s${asked.length}` }
+  } }
+  const r = await runFleet(ws, goal, [e], { idleMs: 5 })
+  assert.deepEqual(asked, ['new:task', 's1:news', 's2:news', 'new:tasknews']); assert.equal(r.done, 1); assert.deepEqual(r.errors, [])
+})
+test('an agent that hangs is ended', async () => {
+  const cli = fakeCli('setInterval(() => {}, 1000)')
+  const code = `import { ClaudeCodeExecutor } from ${JSON.stringify(new URL('../src/runner.ts', import.meta.url).href)}
+await new ClaudeCodeExecutor(${JSON.stringify(cli.command)}).run('x', ${JSON.stringify(cli.dir)}).catch(e => console.log(e.message))`
+  assert.match(execFileSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, ANEST_SILENT_MINUTES: '0.01' } }), /No sign of life/)
 })
