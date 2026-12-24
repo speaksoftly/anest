@@ -1,11 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import { MapError } from './map.ts'
 import { Workspace, findRoot } from './workspace.ts'
 import { JoinedWorkspace, invitation, isJoined, join } from './remote.ts'
-import { hostGit, hostHttp } from './hub.ts'
+import { clearMail, hostGit, hostHttp } from './hub.ts'
 import { serve } from './server.ts'
 import { CLI, brief, parseFleet, runFleet, type Executor } from './runner.ts'
 import { trial } from './trial.ts'
@@ -59,7 +59,10 @@ async function main() {
   if (cmd === 'panel') return servePanel(process.stdin, process.stdout)
   if (cmd === 'join') return print(`Joined. The project is in ${await join(need(0, 'invitation address'), need(1, 'new folder'))}`)
   const root = findRoot(process.cwd())
-  if (isJoined(root)) return worker(new JoinedWorkspace(root))
+  if (isJoined(root)) {
+    const ws = new JoinedWorkspace(root)
+    return worker(ws).finally(() => showRefused(ws))
+  }
   const ws = new Workspace(root)
   const map = ws.map
   switch (cmd) {
@@ -101,7 +104,9 @@ async function main() {
         const h = await hostHttp(ws, Number(a[0] ?? 4871), a[1])
         return print(`Joined computers can reach this map at ${h.address}\nInvite one with: anest invite <name> ${h.address}\nPress Ctrl+C to stop.`)
       }
-      hostGit(ws, sharedRepo(root, a[1]), { log: print })
+      const repo = sharedRepo(root, a[1]), h = hostGit(ws, repo, { log: print })
+      writeFileSync(resolve(root, '.anest', 'mailbox'), repo, { mode: 0o600 })
+      for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(s, () => h.close().finally(() => process.exit()))
       return print('Answering joined computers through the shared repository.\nInvite one with: anest invite <name> git\nKeep this running. Press Ctrl+C to stop.')
     }
     case 'invite': {
@@ -111,7 +116,15 @@ async function main() {
     }
     case 'block': map.block(need(0, 'vendor')); return print(`Agents that use "${a[0]}" will not be started.`)
     case 'unblock': map.unblock(need(0, 'vendor')); return print('Unblocked')
-    case 'revoke': map.revoke(need(0, 'computer name')); return print('That computer can no longer use this map.')
+    case 'revoke': {
+      map.revoke(need(0, 'computer name'))
+      print('That computer can no longer use this map.')
+      // Only a map that was shared through Git has messages there.
+      if (!existsSync(resolve(root, '.anest', 'mailbox'))) return
+      try { await clearMail(root, readFileSync(resolve(root, '.anest', 'mailbox'), 'utf8'), a[0]) }
+      catch { print('Its messages could not be removed from the shared repository now. "anest host git" removes them at its next start.') }
+      return
+    }
     case 'answer': map.answer(need(0, 'question id'), a.slice(1).join(' ') || need(1, 'answer')); return print('Answered')
     case 'assign': map.assign(need(0, 'goal'), need(1, 'gap key'), need(2, 'agent')); return print('Assigned')
     default: return worker(ws)
@@ -137,6 +150,13 @@ async function stoppable<T>(work: (stop: AbortController) => Promise<T>): Promis
   const stop = new AbortController()
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(s, () => stop.abort())
   return work(stop)
+}
+
+/** Notes are sent without waiting for the host, so a refusal only shows up at a later command. */
+function showRefused(ws: JoinedWorkspace) {
+  // An agent hears about its own notes. Whoever claims or runs next hears about what is left.
+  const own = ['next', 'run'].includes(cmd) ? undefined : a[0]
+  for (const r of ws.refused(own)) { print(`NOT RECORDED, the host refused an earlier note: ${r.why}\n  Its text: ${r.text}`); process.exitCode = 1 }
 }
 
 /** Commands that work the same on the host and on a joined computer. */

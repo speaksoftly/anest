@@ -1,6 +1,6 @@
 // A computer that joined another one's map. The host decides every claim, runs every check and
 // keeps the memory. This side only holds working copies and carries files back and forth.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { request as http } from 'node:http'
 import { request as https } from 'node:https'
@@ -16,6 +16,44 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 interface Link { host: string; computer: string; secret: string }
 export interface Patience { waitMs?: number; pollMs?: number }
 
+/** A note the host did not record, with its text, so it can be written again. */
+export interface Refused { claim: string; text: string; why: string }
+interface Note { method: string; args: unknown[]; why?: string }
+
+/**
+ * Notes sent without waiting, one file each until the host confirmed them, and replies that were read
+ * but are still in the repository. Files, because every command an agent runs is a process of its own.
+ */
+class Sent {
+  private dir: string
+  constructor(root: string) { this.dir = path(root, '.anest', 'mail') }
+  private names(end: string) { try { return readdirSync(this.dir).filter(f => f.endsWith(end)).map(f => f.slice(0, -end.length)).sort() } catch { return [] } }
+  private write(name: string, data: string) { mkdirSync(this.dir, { recursive: true }); writeFileSync(path(this.dir, name), data) }
+  private drop(name: string) { rmSync(path(this.dir, name), { force: true }) }
+  private note(id: string): Note | null { try { return JSON.parse(readFileSync(path(this.dir, `${id}.note`), 'utf8')) } catch { return null } }
+
+  add(id: string, n: Note) { this.write(`${id}.note`, JSON.stringify(n)) }
+  cancel(id: string) { this.drop(`${id}.note`) }
+  /** Notes the host has not confirmed. Without an objection for this long, it recorded them. */
+  open() {
+    for (const id of this.names('.note')) if (Date.now() - Number(id.slice(0, 13)) > 24 * 3600_000 && !this.note(id)?.why) this.cancel(id)
+    return this.names('.note').filter(id => !this.note(id)?.why).slice(-20)
+  }
+  heard(id: string, why?: string) { const n = this.note(id); if (!n) return; if (why === undefined) this.cancel(id); else this.add(id, { ...n, why }) }
+  /** Refused notes, each reported once. */
+  refused(claim?: string): Refused[] {
+    return this.names('.note').flatMap(id => {
+      const n = this.note(id)
+      if (n?.why === undefined || (claim && n.args[0] !== claim)) return []
+      this.cancel(id)
+      return [{ claim: String(n.args[0]), text: String(n.args[1]), why: n.why }]
+    })
+  }
+  read(reply: string) { this.write(`${reply.split('/')[2]}.read`, reply) }
+  toRemove() { return this.names('.read').flatMap(id => { try { return [readFileSync(path(this.dir, `${id}.read`), 'utf8')] } catch { return [] } }) }
+  removed(replies: string[]) { for (const r of replies) this.drop(`${r.split('/')[2]}.read`) }
+}
+
 /** Sends requests to the host, and keeps trying while either side is offline. */
 class Host {
   private link: Link
@@ -23,8 +61,10 @@ class Host {
   private box?: Mailbox
   private waitMs: number
   private pollMs: number
+  sent: Sent
   constructor(root: string, link: Link, p: Patience = {}) {
     this.link = link
+    this.sent = new Sent(root)
     this.key = hashSecret(link.secret)
     this.waitMs = p.waitMs ?? 11 * 3600_000 // the host forgets requests older than 12 hours
     this.pollMs = p.pollMs ?? (link.host.startsWith('git+') ? 500 : 2000)
@@ -66,40 +106,66 @@ class Host {
     })
   }
 
-  /** Send without waiting for the reply. What was sent is safe in the repository, and is carried out in order. */
+  /** Put a request in the mailbox, and take out replies that were read earlier. The host clears what is left. */
+  private async post(ask: string, message: Buffer) {
+    const read = this.sent.toRemove()
+    try { await this.box!.put({ [ask]: message }, read) }
+    // Somebody else may have removed one of them. That must not hold up the request.
+    catch (e) { if (!read.length) throw e; await this.box!.put({ [ask]: message }) }
+    this.sent.removed(read)
+  }
+
+  /**
+   * Send without waiting for the reply. What was sent is safe in the repository, and is carried out in
+   * order. If the host refuses it, the next request finds out.
+   */
   async tell(method: string, args: unknown[]): Promise<void> {
     if (!this.box) return void await this.call(method, args)
     const id = newRequestId(), data = frame({ method, args }), giveUp = Date.now() + this.waitMs
+    this.sent.add(id, { method, args })
     for (;;) {
-      try { return await this.box.put({ [`ask/${this.link.computer}/${id}`]: frame({ mac: sign(this.key, id, this.link.computer, data) }, data) }) }
-      catch (e) { if (Date.now() >= giveUp) throw e }
+      try { return await this.post(`ask/${this.link.computer}/${id}`, frame({ mac: sign(this.key, id, this.link.computer, data) }, data)) }
+      catch (e) { if (Date.now() >= giveUp) { this.sent.cancel(id); throw e } }
       await sleep(this.pollMs)
     }
   }
 
-  private read: string[] = []
+  /** What became of notes sent earlier. */
+  private async hear(waiting: Map<string, string>, ids: string[]) {
+    for (const id of ids) {
+      const name = `reply/${this.link.computer}/${id}`, sha = waiting.get(name)
+      if (!sha) continue
+      const { head, body } = unframe(await this.box!.read(sha))
+      if (!signed(String(head.mac ?? ''), sign(this.key, 'reply', id, body))) continue
+      this.sent.heard(id, unframe(body).head.error)
+      this.sent.read(name)
+      await this.box!.forget([name])
+    }
+  }
+
   private async viaGit(id: string, mac: string, data: Buffer, giveUp: number) {
     const ask = `ask/${this.link.computer}/${id}`, answer = `reply/${this.link.computer}/${id}`
-    let sent = false, gone = 0, last: any
+    let sent = false, again = false, gone = 0, last: any
     for (;;) {
       try {
-        if (!sent) {
-          // Replies read earlier are cleared along the way. The host clears what is left.
-          const read = this.read
-          await this.box!.put({ [ask]: frame({ mac }, data) }, read)
-          this.read = this.read.filter(r => !read.includes(r)); sent = true
-        }
-        const waiting = await this.box!.list(`*/${this.link.computer}/${id}`)
+        if (!sent) { await this.post(ask, frame({ mac }, data)); sent = true }
+        const notes = this.sent.open()
+        const waiting = await this.box!.list(...[id, ...notes].map(n => `*/${this.link.computer}/${n}`))
+        await this.hear(waiting, notes)
         const sha = waiting.get(answer)
         if (sha) {
           const { head, body } = unframe(await this.box!.read(sha))
-          this.read = [...this.read, answer]
+          this.sent.read(answer)
           await this.box!.forget([ask, answer])
           return { mac: String(head.mac ?? ''), body }
         }
         // The request and its reply can both be out of sight for a moment while they are swapped.
         gone = waiting.has(ask) ? 0 : gone + 1
-        if (gone >= 5) throw new MapError('forbidden', 'The host does not accept this computer. It may have been revoked.')
+        if (gone >= 5) {
+          // The reply may have been cleared away before this computer came back for it. The host still knows it.
+          if (again) throw new MapError('forbidden', 'The host does not accept this computer. It may have been revoked.')
+          again = true; sent = false; gone = 0
+        }
       } catch (e) { if (e instanceof MapError) throw e; last = e }
       if (Date.now() >= giveUp) throw last ?? new Error('The host did not answer. Is "anest host" running there?')
       await sleep(this.pollMs)
@@ -122,7 +188,17 @@ export class JoinedWorkspace extends GitSide {
   }
 
   /** Record something without waiting for the host, so an agent isn't held up by the distance. */
-  tell(method: 'remember' | 'handoff', args: unknown[]) { return this.host.tell(method, args) }
+  async tell(method: 'remember' | 'handoff', args: unknown[]) {
+    if (!existsSync(this.claimFile(String(args[0])))) throw new MapError('ended', 'Not recorded: this claim has ended or is not from this folder. Claim a gap first, then record it again.')
+    await this.host.tell(method, args)
+  }
+  /** Notes the host refused since this was last asked, for one claim or for all of them. */
+  refused(claim?: string) { return this.host.sent.refused(claim) }
+
+  /** Exists while a claim is open here, and holds its goal. */
+  private claimFile(id: string) { return path(this.root, '.anest', 'claims', id.replace(/\W/g, '-')) }
+  /** The claim is over. */
+  private end(id: string) { rmSync(this.claimFile(id), { force: true }) }
 
   private results() {
     return this.git(this.root, 'for-each-ref', '--format=%(objectname)', 'refs/heads/anest/*/result').split('\n').filter(Boolean)
@@ -143,9 +219,11 @@ export class JoinedWorkspace extends GitSide {
     if (!claim) return null
     try {
       this.take(claim.branches, body)
-      this.git(this.root, 'config', `anest.${claim.attempt.id.replace('_', '-')}.goal`, goalId)
+      mkdirSync(path(this.root, '.anest', 'claims'), { recursive: true })
+      writeFileSync(this.claimFile(claim.attempt.id), goalId)
       return { ...claim, dir: this.open(claim.attempt.id, goalId) }
     } catch (e) {
+      this.end(claim.attempt.id)
       await this.map.release(claim.attempt.id)
       throw e
     }
@@ -157,12 +235,12 @@ export class JoinedWorkspace extends GitSide {
     this.commit(attemptId, note || 'Work')
     const r: SubmitResult = (await this.host.call('verify', [attemptId, note], this.packed(attemptId))).value
     if (r.result === 'conflict') {
-      const goal = this.git(this.root, 'config', `anest.${attemptId.replace('_', '-')}.goal`)
+      const goal = readFileSync(this.claimFile(attemptId), 'utf8')
       const { value, body } = await this.host.call('result', [goal, this.results()])
       this.take(value.branches, body)
       return this.mergeShared(attemptId, goal)
     }
-    if (r.result === 'accepted' || !r.submissionsLeft) this.removeWorktree(this.worktree(attemptId))
+    if (r.result === 'accepted' || !r.submissionsLeft) { this.end(attemptId); this.removeWorktree(this.worktree(attemptId)) }
     return r
   }
 
@@ -170,11 +248,13 @@ export class JoinedWorkspace extends GitSide {
   async giveUp(attemptId: string, note = '') {
     this.save(attemptId)
     await this.host.call('keep', [attemptId, note], this.packed(attemptId))
+    this.end(attemptId)
     this.removeWorktree(this.worktree(attemptId))
   }
 
   /** Send unfinished work to the host, so an agent on any computer can continue it. */
   async cleanup(attemptId: string) {
+    this.end(attemptId)
     if (!existsSync(this.worktree(attemptId))) return
     this.save(attemptId)
     try { await this.host.call('keep', [attemptId], this.packed(attemptId)) } catch { return /* Keep the only copy. */ }

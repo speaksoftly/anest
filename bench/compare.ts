@@ -8,14 +8,22 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { Workspace } from '../src/workspace.ts'
-import { parseFleet, runFleet, type Executor } from '../src/runner.ts'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { Executor } from '../src/runner.ts'
 import type { NewGap } from '../src/map.ts'
 
 const [agent, file = 'compare.jsonl', runs = '2', minutes = '20'] = process.argv.slice(2)
 if (!agent) { console.error('usage: node bench/compare.ts <agent> [results.jsonl] [runs] [minutes]'); process.exit(2) }
 const TASKS = fileURLToPath(new URL('./tasks/', import.meta.url)), WORKERS = 3
+// Agents are told where Anest is. They get a copy without this folder, so the hidden tests are not next to it.
+const app = mkdtempSync(join(tmpdir(), 'anest-app-'))
+cpSync(fileURLToPath(new URL('../src/', import.meta.url)), join(app, 'src'), { recursive: true })
+cpSync(fileURLToPath(new URL('../package.json', import.meta.url)), join(app, 'package.json'))
+process.on('exit', () => { try { rmSync(app, { recursive: true, force: true }) } catch {} })
+const load = (f: string) => import(pathToFileURL(join(app, 'src', f)).href)
+const { Workspace } = await load('workspace.ts') as typeof import('../src/workspace.ts')
+const { parseFleet, runFleet, UsageLimitError } = await load('runner.ts') as typeof import('../src/runner.ts')
+
 const ways = ['single', 'hierarchy', 'map'] as const
 type Way = typeof ways[number]
 interface Task { title: string; gaps: (NewGap & { spec: string })[] }
@@ -23,6 +31,8 @@ interface Result {
   agent: string; task: string; way: Way; run: number
   hidden: number; hiddenTotal: number; complete: boolean; seconds: number; tokens: number
   rejected: number; conflicts: number; questions: number; timedOut: boolean; planned: boolean; errors: string[]
+  /** Why this run says nothing about the way of working, when the vendor stood in its way. It is run again. */
+  void?: string
 }
 
 /** Stands in for a model: writes the reference answer for whatever files the prompt asks for. */
@@ -60,11 +70,12 @@ function readPlan(text: string, t: Task) {
 
 /** Runs the hidden tests on a fresh copy of the result, which no agent ever had access to. */
 function score(root: string, branch: string, task: string) {
-  const dir = join(root, '.score')
+  const dir = mkdtempSync(join(tmpdir(), 'anest-score-'))
   execFileSync('git', ['clone', '-q', '--branch', branch, root, dir], { stdio: 'ignore' })
   cpSync(join(TASKS, task, 'hidden.test.js'), join(dir, 'hidden.test.js'))
   const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 'hidden.test.js'], { cwd: dir, encoding: 'utf8', timeout: 120_000 })
   const count = (what: string) => Number(new RegExp(`^# ${what} (\\d+)`, 'm').exec(r.stdout ?? '')?.[1] ?? 0)
+  try { rmSync(dir, { recursive: true, force: true }) } catch {}
   return { hidden: count('pass'), hiddenTotal: count('tests') }
 }
 
@@ -77,6 +88,8 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
   const ws = new Workspace(root), stop = new AbortController(), e = executor(task)
   const start = Date.now(), timer = setTimeout(() => stop.abort(), Number(minutes) * 60_000)
   const lines: string[] = []
+  let limit = ''
+  const limited = (why: string) => { limit ||= `usage limit: ${why}`; stop.abort() }
   try {
     let gaps: NewGap[] = t.gaps, planned = true, tokens = 0
     const errors: string[] = []
@@ -87,16 +100,22 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
       try {
         const r = await e.run(managerPrompt(t), desk, undefined, stop.signal)
         tokens += r.tokens; ({ gaps, planned } = readPlan(r.text, t))
-      } catch (x: any) { errors.push(`manager: ${x.message}`); ({ gaps, planned } = readPlan('', t)) }
+      } catch (x: any) { if (x instanceof UsageLimitError) limited(x.message); errors.push(`manager: ${x.message}`); ({ gaps, planned } = readPlan('', t)) }
       finally { rmSync(desk, { recursive: true, force: true }) }
     }
     const goal = ws.addGoal({ title: t.title, protect: ['tests'], strategy: way === 'hierarchy' ? 'hierarchy' : 'map', gaps })
     const r = await runFleet(ws, goal, Array.from({ length: way === 'single' ? 1 : WORKERS }, () => executor(task)),
-      { stop: stop.signal, log: l => { lines.push(l); console.log(`    ${l}`) } })
+      { stop: stop.signal, log: l => { lines.push(l); if (/reached its usage limit/.test(l)) limited(l); console.log(`    ${l}`) } })
     const seconds = Math.round((Date.now() - start) / 1000), s = ws.map.summary(goal)
-    return { agent, task, way, run, ...score(root, ws.resultBranch(goal), task), complete: s.done === s.total, seconds,
+    const complete = s.done === s.total, all = [...errors, ...r.errors]
+    let points = score(root, ws.resultBranch(goal), task)
+    // One agent has a single big piece that is only merged when all of it works. What it had counts too.
+    const last = way === 'single' && !complete && ws.map.attempts(ws.map.gaps(goal)[0].id).at(-1)
+    if (last) { const p = score(root, ws.branch(last.id), task); if (p.hidden > points.hidden) points = p }
+    const broken = limit || (!complete && !stop.signal.aborted && !s.human && all.length ? `agents could not run: ${all.at(-1)}` : '')
+    return { agent, task, way, run, ...points, complete, seconds, ...(broken ? { void: broken } : {}),
       tokens: tokens + ws.map.goal(goal).tokens_used, rejected: lines.filter(l => / failed$/.test(l)).length,
-      conflicts: lines.filter(l => / conflict$/.test(l)).length, questions: s.human, timedOut: stop.signal.aborted, planned, errors: [...errors, ...r.errors] }
+      conflicts: lines.filter(l => / conflict$/.test(l)).length, questions: s.human, timedOut: stop.signal.aborted && !limit, planned, errors: all }
   } finally {
     clearTimeout(timer); ws.map.close()
     try { rmSync(root, { recursive: true, force: true, maxRetries: 5 }) } catch { /* Windows may still hold a file. It is a temporary folder. */ }
@@ -105,22 +124,29 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
 
 mkdirSync(dirname(resolve(file)), { recursive: true })
 const results: Result[] = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(r => r.agent === agent) : []
+const LIMIT_WAIT = 20 * 60_000
+let voids = 0
 const tasks = readdirSync(TASKS).sort()
 for (let run = 1; run <= Number(runs); run++) for (const [i, task] of tasks.entries())
   // The order changes from task to task, so a slow hour at the vendor doesn't always hit the same way of working.
   for (let k = 0; k < ways.length; k++) {
     const way = ways[(k + i + run) % ways.length]
-    if (results.some(r => r.task === task && r.way === way && r.run === run)) continue
+    if (results.some(r => r.task === task && r.way === way && r.run === run && !r.void)) continue
     console.log(`${task}, ${way}, run ${run}`)
     const r = await one(task, way, run)
     results.push(r); appendFileSync(file, `${JSON.stringify(r)}\n`)
-    console.log(`  hidden tests ${r.hidden}/${r.hiddenTotal}, ${r.seconds}s, ${r.tokens} tokens${r.timedOut ? ', out of time' : ''}`)
+    console.log(`  hidden tests ${r.hidden}/${r.hiddenTotal}, ${r.seconds}s, ${r.tokens} tokens${r.timedOut ? ', out of time' : ''}${r.void ? `, does not count: ${r.void}` : ''}`)
+    if (!r.void) { voids = 0; continue }
+    if (++voids === 3) { console.error('The vendor stood in the way three times in a row. Start the same command again later.'); process.exit(1) }
+    if (r.void.startsWith('usage limit')) { console.log(`  waiting ${LIMIT_WAIT / 60_000} minutes`); await new Promise(ok => setTimeout(ok, LIMIT_WAIT)) }
+    k--
   }
 
 const sum = (rs: Result[], f: (r: Result) => number) => rs.reduce((n, r) => n + f(r), 0)
 const row = (name: string, rs: Result[]) => rs.length ? `| ${name} | ${(100 * sum(rs, r => r.hiddenTotal ? r.hidden / r.hiddenTotal : 0) / rs.length).toFixed(0)}% | ${rs.filter(r => r.complete).length}/${rs.length} | ${
   Math.round(sum(rs, r => r.seconds) / rs.length)} | ${Math.round(sum(rs, r => r.tokens) / rs.length)} | ${sum(rs, r => r.rejected)} | ${sum(rs, r => r.conflicts)} | ${sum(rs, r => r.questions)} |` : ''
+const counted = results.filter(r => !r.void)
 const table = ['| | hidden tests | finished | seconds | tokens | failed checks | conflicts | questions |', '|---|---|---|---|---|---|---|---|',
-  ...ways.map(w => row(w, results.filter(r => r.way === w))), ...tasks.flatMap(t => ways.map(w => row(`${t}, ${w}`, results.filter(r => r.task === t && r.way === w))))].filter(Boolean).join('\n')
+  ...ways.map(w => row(w, counted.filter(r => r.way === w))), ...tasks.flatMap(t => ways.map(w => row(`${t}, ${w}`, counted.filter(r => r.task === t && r.way === w))))].filter(Boolean).join('\n')
 console.log(`\n${table}`)
-writeFileSync(file.replace(/(\.jsonl)?$/, '.md'), `${table}\n`)
+writeFileSync(file.replace(/(\.jsonl)?$/, '.md'), `${table}\n\n${results.length - counted.length} runs did not count because the vendor stood in the way.\n`)

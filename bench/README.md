@@ -9,6 +9,10 @@ Fixed before the first real run:
 - The same model, time limit and number of tries. The manager's own tokens count.
 - The score is the share of hidden tests that pass on the result. They test only behaviour that is written down, the
   reference answers in `solution/` pass all of them, and they are never in an agent's folder.
+- A run that hits a usage limit, or whose agents can't run at all, says nothing about the way of working. It is kept in
+  the results, marked, and done again.
+- One agent has a single piece of work, merged when all of it passes. If its time runs out, its unfinished files are
+  scored. The share of finished runs is published next to the score.
 - The goal map stays the default only if its hidden-test score is at least as good as both others, within 5 points,
   and it is faster than the better of them. Otherwise the design changes.
 - All results are published, also when the goal map loses. Two runs per combination are few: a small difference means nothing.

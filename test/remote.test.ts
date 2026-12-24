@@ -118,3 +118,36 @@ test('notes are sent without waiting, arrive before a later submission, and the 
   assert.equal(git(bare, 'for-each-ref'), ''); await server.close()
   assert.equal(git(far.root, 'for-each-ref', 'refs/anest-in'), '')
 })
+test('a note for a claim that has ended is reported and never lost quietly', async () => {
+  const { ws, goal, server, far } = await twoComputers('git', [{ key: 'a', check: 'true' }])
+  try {
+    const c = (await far.next(goal, 'x'))!
+    ws.map.release(c.attempt.id) // Ended on the host, such as after a lease ran out. This side can't know yet.
+    await far.tell('remember', [c.attempt.id, 'precious'])
+    await far.map.goal(goal)
+    const [r, ...more] = far.refused()
+    assert.deepEqual([r.claim, r.text, more.length], [c.attempt.id, 'precious', 0]); assert.ok(r.why)
+    assert.deepEqual(far.refused(), [], 'reported once')
+    const d = (await far.next(goal, 'x'))!
+    await far.giveUp(d.attempt.id)
+    await assert.rejects(far.tell('remember', [d.attempt.id, 'late']), /Not recorded/)
+  } finally { await server.close() }
+})
+test('nothing of a stopped host or a revoked computer stays in the mailbox, and a waiting computer still gets its reply', async () => {
+  const { ws, goal, server, far, joinAs, bare, reopen } = await twoComputers('git', [{ key: 'a', check: 'true' }])
+  const mail = () => git(bare, 'for-each-ref')
+  const c = (await far.next(goal, 'x'))!
+  await far.tell('remember', [c.attempt.id, 'one'])
+  await server.close()
+  assert.doesNotMatch(mail(), /reply/)
+  // The host answers and clears up while the other computer is away.
+  const waiting = far.map.recall(goal, '')
+  const other = await reopen()
+  assert.equal((await waiting)[0].text, 'one')
+  const gone = await joinAs('gone')
+  await gone.map.goal(goal)
+  assert.match(mail(), /reply\/gone/)
+  ws.map.revoke('gone')
+  await other.close()
+  assert.equal(mail(), '')
+})

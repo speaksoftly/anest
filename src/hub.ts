@@ -135,16 +135,19 @@ export async function hostHttp(ws: Workspace, port = 0, address = '127.0.0.1') {
   }
 }
 
+/** The same message is always the same commit, so sending it again after a dropped connection is not a conflict. */
+const STAMP = { GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z' }
+
 /** Passes messages as small commits under refs/anest/, which don't show up as branches. */
 export class Mailbox {
   private root: string
   private remote: string
   constructor(root: string, remote: string) { this.root = root; this.remote = remote }
 
-  private git(args: string[], input?: Buffer): Promise<Buffer> {
+  private git(args: string[], input?: Buffer, env: Record<string, string> = {}): Promise<Buffer> {
     return new Promise((ok, bad) => {
       const child = execFile('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: this.root, encoding: 'buffer', maxBuffer: MAX_PACK * 2,
-        windowsHide: true, timeout: 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
+        windowsHide: true, timeout: 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...env } },
         (e, out, err) => e ? bad(new Error(err.toString().trim() || e.message)) : ok(out))
       child.stdin!.on('error', () => {})
       child.stdin!.end(input)
@@ -152,13 +155,12 @@ export class Mailbox {
   }
   /**
    * Messages that match, by name, with the local object each one points to. Asking and fetching is one
-   * step, because every trip to the repository takes a second or more. One * is allowed.
+   * step, because every trip to the repository takes a second or more. One * is allowed in a pattern.
    */
-  async list(pattern: string): Promise<Map<string, string>> {
-    await this.git(['fetch', '-q', '--no-tags', '--no-write-fetch-head', '--prune', this.remote, `+refs/anest/${pattern}:refs/anest-in/${pattern}`])
-    const [head] = pattern.split('*')
-    const out = (await this.git(['for-each-ref', '--format=%(objectname) %(refname)', `refs/anest-in/${head.slice(0, head.lastIndexOf('/') + 1)}`])).toString()
-    const match = new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace('*', '.*')}$`)
+  async list(...patterns: string[]): Promise<Map<string, string>> {
+    await this.git(['fetch', '-q', '--no-tags', '--no-write-fetch-head', '--prune', this.remote, ...patterns.map(p => `+refs/anest/${p}:refs/anest-in/${p}`)])
+    const out = (await this.git(['for-each-ref', '--format=%(objectname) %(refname)', 'refs/anest-in'])).toString()
+    const match = new RegExp(`^(${patterns.map(p => p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace('*', '.*')).join('|')})$`)
     return new Map(out.split('\n').filter(Boolean).map(l => { const [sha, ref] = l.split(' '); return [ref.slice('refs/anest-in/'.length), sha] as const })
       .filter(([name]) => match.test(name)).sort(([x], [y]) => x < y ? -1 : 1))
   }
@@ -168,7 +170,7 @@ export class Mailbox {
     for (const [name, data] of Object.entries(messages)) {
       const blob = (await this.git(['hash-object', '-w', '--stdin'], data)).toString().trim()
       const tree = (await this.git(['mktree'], Buffer.from(`100644 blob ${blob}\tmessage\n`))).toString().trim()
-      const commit = (await this.git(['-c', 'user.name=Anest', '-c', 'user.email=anest@localhost', '-c', 'commit.gpgsign=false', 'commit-tree', tree, '-m', 'Anest message'])).toString().trim()
+      const commit = (await this.git(['-c', 'user.name=Anest', '-c', 'user.email=anest@localhost', '-c', 'commit.gpgsign=false', 'commit-tree', tree, '-m', 'Anest message'], undefined, STAMP)).toString().trim()
       specs.push(`${commit}:refs/anest/${name}`)
     }
     await this.git(['push', '-q', this.remote, ...specs])
@@ -186,7 +188,7 @@ const UNREAD_MS = 10 * 60_000
 /** Answer requests that arrive in a shared Git repository. Outages are waited out. */
 export function hostGit(ws: Workspace, remote: string, o: { pollMs?: number; unreadMs?: number; log?: (l: string) => void } = {}) {
   const box = new Mailbox(ws.root, remote), desk = new Desk(ws)
-  const busy = new Set<string>(), turn = new Map<string, Promise<unknown>>()
+  const busy = new Set<string>(), answered = new Map<string, number>(), turn = new Map<string, Promise<unknown>>()
   let stopped = false, down = false, last = 0
   const answer = async (name: string, sha: string) => {
     try {
@@ -200,25 +202,51 @@ export function hostGit(ws: Workspace, remote: string, o: { pollMs?: number; unr
       const reply = await work
       // A request that isn't genuine is only removed.
       await box.put(reply ? { [`reply/${computer}/${id}`]: frame({ mac: reply.mac }, reply.body) } : {}, [name])
+      answered.set(name, Date.now())
     } catch (e: any) { o.log?.(`Will try again: ${e.message}`) }
     finally { busy.delete(name) }
   }
-  const sweep = async () => {
-    const old = [...(await box.list('reply/*')).keys()].filter(n => Date.now() - Number(n.split('/')[2].slice(0, 13)) > (o.unreadMs ?? UNREAD_MS))
-    if (old.length) await box.put({}, old)
+  /**
+   * Messages are the project's own text, so none stay longer than they are of use. A refusal is kept
+   * for the sender, who has to hear about it. A sender that still waits for a removed reply asks again.
+   */
+  const sweep = async (unreadMs: number) => {
+    const old: string[] = []
+    for (const [name, sha] of await box.list('reply/*')) {
+      const [, computer, id] = name.split('/'), age = Date.now() - Number(id.slice(0, 13))
+      if (!ws.map.computerKey(computer)) { old.push(name); continue }
+      if (age <= unreadMs) continue
+      let refused = false
+      try { refused = unframe(unframe(await box.read(sha)).body).head.error !== undefined } catch {}
+      if (!refused || age > KEEP_MS) old.push(name)
+    }
+    if (old.length) { await box.put({}, old); await box.forget(old) }
   }
   const loop = (async () => {
-    let swept = Date.now()
+    let swept = 0
     while (!stopped) {
       try {
-        for (const [name, sha] of await box.list('ask/*')) if (!busy.has(name)) { busy.add(name); last = Date.now(); void answer(name, sha) }
+        const asked = Date.now()
+        // The list can be older than an answer that was sent in the meantime.
+        for (const [name, at] of answered) if (asked - at > 60_000) answered.delete(name)
+        for (const [name, sha] of await box.list('ask/*')) if (!busy.has(name) && !(answered.get(name)! >= asked)) { busy.add(name); last = Date.now(); void answer(name, sha) }
         if (down) o.log?.('Connected again')
         down = false
-        if (Date.now() - swept > (o.unreadMs ?? UNREAD_MS)) { swept = Date.now(); await sweep() }
+        if (Date.now() - swept > (o.unreadMs ?? UNREAD_MS)) { await sweep(o.unreadMs ?? UNREAD_MS); swept = Date.now() }
       } catch (e: any) { if (!down) o.log?.(`Can't reach the shared repository, trying again: ${e.message}`); down = true }
       // Look often while the other computer is at work, and seldom when it is quiet.
       await new Promise(r => setTimeout(r, down ? 10_000 : o.pollMs ?? (Date.now() - last < 120_000 ? 500 : 3000)))
     }
   })()
-  return { close: async () => { stopped = true; await loop } }
+  return { close: async () => {
+    stopped = true; await loop
+    while (busy.size) await new Promise(r => setTimeout(r, 20))
+    try { await sweep(0) } catch (e: any) { o.log?.(`Some messages are still in the shared repository. They are removed at the next start: ${e.message}`) }
+  } }
+}
+
+/** Remove everything one computer still has in the mailbox. */
+export async function clearMail(root: string, remote: string, computer: string) {
+  const box = new Mailbox(root, remote), left = [...(await box.list(`ask/${computer}/*`, `reply/${computer}/*`)).keys()]
+  if (left.length) { await box.put({}, left); await box.forget(left) }
 }
