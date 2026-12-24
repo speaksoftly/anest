@@ -74,6 +74,7 @@ export function brief(c: Next, cli = CLI, installed = false): string {
     `Take on whatever role the gap needs. Work only inside ${c.dir}.`,
     standing(c.always ?? ''),
     `It is done when this passes there: ${c.gap.check_cmd}`,
+    'Nobody types into your commands. One that waits for input, such as a cat > FILE without its text, only loses minutes.',
     c.setup ? `${installed ? 'The project\'s dependencies are installed.' : 'The project\'s dependencies may be missing in this directory.'} They come from: ${c.setup}` : '',
     process.platform === 'win32' ? 'This is Windows. If your shell is PowerShell, run one command at a time and don\'t use &&, head or ls -la, and put code that needs quotes in a script file instead of on the command line, because PowerShell drops them. Write files as UTF-8, in PowerShell with Set-Content -Encoding utf8. Texts with quotes or with letters beyond English always go through --file. Checks themselves run in a POSIX shell.' : '',
     c.goal.protect.length ? `Never change: ${c.goal.protect.join(', ')}` : '',
