@@ -49,7 +49,7 @@ const TOOLS: Record<string, { description: string; properties?: object; required
   },
   claim_gap: { description: 'Take the most pressing gap of a goal. Returns the task and a folder of your own to work in.', properties: { goal: str('The goal id') }, required: ['goal'] },
   submit: { description: 'Check the work in your folder and merge it if it passes. If it is still checking, call it again with the same claim.', properties: { claim, note: str('What you did') }, required: ['claim'] },
-  decide: { description: 'Settle a choice every agent must share. If somebody settled it first, you get their answer: use it.', properties: { claim, name: str('What is being decided'), value: str('Your choice') }, required: ['claim', 'name', 'value'] },
+  decide: { description: 'Settle a choice every agent must share. If somebody settled it first, you get their answer: use it. To change one that your work makes wrong, give its value now as instead_of.', properties: { claim, name: str('What is being decided'), instead_of: str('Only to change a choice: the value it has now, word for word'), value: str('Your choice') }, required: ['claim', 'name', 'value'] },
   split: { description: 'Replace a gap that is too big with smaller ones, then claim again.', properties: { claim, gaps: GAPS }, required: ['claim', 'gaps'] },
   ask_owner: { description: 'Ask the owner something only they can decide, or before anything that cannot be undone. This ends your claim.', properties: { claim, question: str('The question') }, required: ['claim', 'question'] },
   release: { description: 'Give up a gap. Your files and handoff stay for the next agent.', properties: { claim, note: str('Why') }, required: ['claim'] },
@@ -185,7 +185,7 @@ export class McpSession {
           return `Not accepted. ${r.submissionsLeft ? `Fix it and submit again (${r.submissionsLeft} left).` : 'This claim is over.'}\n${r.detail}`
         } catch (e) { this.checking.delete(id); throw e }
       }
-      case 'decide': { const d = await map.decide(a.claim, String(a.name), String(a.value)); return d.mine ? 'Settled.' : `Already settled. Use: ${d.value}` }
+      case 'decide': { const d = await map.decide(a.claim, String(a.name), String(a.value), a.instead_of === undefined ? undefined : String(a.instead_of)); return d.mine ? 'Settled.' : `Already settled. Use: ${d.value}` }
       case 'split': await map.split(a.claim, a.gaps); this.drop(a.claim); await ws.cleanup(a.claim); return 'Split. Claim the next gap.'
       case 'ask_owner': await map.ask(a.claim, String(a.question)); this.drop(a.claim); await ws.cleanup(a.claim); return 'Asked. The owner will see it.'
       default: await ws.giveUp(a.claim, String(a.note ?? '')); this.drop(a.claim); return 'Released.'

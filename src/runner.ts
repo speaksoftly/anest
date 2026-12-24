@@ -95,6 +95,8 @@ export function brief(c: Next, cli = CLI, installed = false): string {
       `  ${cli} recall ${c.goal.id} "<words>"`,
       '- Settle a shared choice. If somebody settled it first, use theirs:',
       `  ${cli} decide ${id} NAME "<value>"`,
+      '- Change such a choice when your work makes it wrong. Give the value it has now, word for word:',
+      `  ${cli} decide ${id} NAME "<new value>" --instead-of "<value now>"`,
       '- Split the gap when it is too big. The file holds [{"key","title","spec","check","needs":[]}]:',
       `  ${cli} split ${id} FILE.json`,
       '- Ask the owner, only for something they alone can decide or that can\'t be undone:',
@@ -404,11 +406,12 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
   const endAll = (why: string) => { if (halted || stopped()) return; halted = why; errors.push(why); log(why); halt.abort() }
   /** Without a word about the plan for this long, the owner's line can't be kept. */
   const watchPlan = (name: string) => {
-    if (stopAt === undefined) return { heard: undefined, done: (_?: PlanUse) => {} }
+    if (stopAt === undefined) return { heard: (p: PlanUse) => noteUse(name, p), done: (p?: PlanUse) => { if (p) noteUse(name, p) } }
     const unknown = () => endAll(`Stopped: ${name} did not say how much of the plan is used, so your line (${line}) could not be kept.`)
     let known = false
     const timer = setTimeout(unknown, opt.planWaitMs ?? 3 * 60_000)
     const heard = (p: PlanUse) => {
+      noteUse(name, p)
       const uses = typeof stopAt === 'number' ? [['', p.used, stopAt] as const]
         : (Object.keys(stopAt) as (keyof Uses)[]).map(k => [LIMIT_NAMES[k], p.each?.[k], stopAt[k]!] as const)
       for (const [which, used, most] of uses) if (used !== undefined && used >= most) return endAll(`Stopped at your line: ${Math.round(used)}% of the ${which && `${which} limit of the `}${name} plan is used, and you allowed ${most}%.`)
@@ -419,6 +422,12 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
     return { heard, done: (p?: PlanUse) => { clearTimeout(timer); if (p) heard(p); if (!known) unknown() } }
   }
   const stopped = () => stop.aborted
+  /** What each vendor's plan was at the start and is now, for the log. */
+  const use = new Map<string, { first: string; now: string }>()
+  const noteUse = (name: string, p: PlanUse) => {
+    const each = Object.entries(p.each ?? {}).map(([k, n]) => `${LIMIT_NAMES[k as keyof Uses]} ${Math.round(n)}%`).join(', ') || `${Math.round(p.used)}%`, u = use.get(name)
+    if (u) u.now = each; else { use.set(name, { first: each, now: each }); log(`${name} plan used so far: ${each}`) }
+  }
   // With a line, one agent of each vendor goes first. The others start when it is known that there is room.
   const room = new Map<string, { sure: Promise<void>; say: () => void }>()
   if (stopAt !== undefined) for (const e of fleet) if (!room.has(e.name)) { let say = () => {}; room.set(e.name, { sure: new Promise(ok => { say = ok }), say }) }
@@ -459,7 +468,7 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
         return r
       } catch (e) {
         // The limit itself is past any line.
-        watch.done(e instanceof UsageLimitError ? { used: 100, each: { '5h': 100, week: 100 } } : undefined)
+        watch.done(stopAt !== undefined && e instanceof UsageLimitError ? { used: 100, each: { '5h': 100, week: 100 } } : undefined)
         if (!(e instanceof UsageLimitError) || stopped()) throw e
         await ws.map.addTokens(goalId, e.tokens)
         interrupted = !!e.session
@@ -595,5 +604,6 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
     .finally(() => present.set(executor.name, present.get(executor.name)! - 1))))
   working = false
   await sweeping
+  for (const [name, u] of use) log(`${name} plan used: ${u.first} at the start, ${u.now} now`)
   return { ...(await ws.map.summary(goalId)), errors, ...(halted && { halted }) }
 }

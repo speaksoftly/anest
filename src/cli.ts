@@ -340,7 +340,13 @@ async function worker(ws: Workspace | JoinedWorkspace) {
       return print('Recorded')
     }
     case 'recall': return print(showMemory(await map.recall(a[0] ?? '', a.slice(1).join(' '))) || 'Nothing recorded about that.')
-    case 'decide': return print(await map.decide(need(0, 'claim'), need(1, 'name'), need(2, 'value')))
+    case 'decide': {
+      const claim = need(0, 'claim'), instead = take('--instead-of'), file = take('--file'), [, name, value = file && readText(file).trim(), ...more] = a
+      // A wrong value would mislead every agent, so nothing that looks like a mistake is settled.
+      if (!name || !value || more.length || (file && a[2]) || [name, value].some(x => x.startsWith('--')))
+        throw new MapError('usage', `Nothing was settled. Use: ${CLI} decide ${claim} NAME "<value>", or --file FILE in place of the value. Quotes that your shell cuts up need the file.`)
+      return print(await map.decide(claim, name, value, instead))
+    }
     case 'split': await map.split(need(0, 'claim'), JSON.parse(readText(need(1, 'gaps file')))); await ws.cleanup(a[0]); return print('Split. Claim the next gap.')
     case 'ask': await map.ask(need(0, 'claim'), noteText('question')); await ws.cleanup(a[0]); return print('Asked. Claim the next gap.')
     case 'release': await ws.giveUp(need(0, 'claim'), a.slice(1).join(' ')); return print('Released')

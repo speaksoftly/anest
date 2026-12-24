@@ -90,11 +90,15 @@ test('a note can come from a file, and one that a shell cut into pieces is refus
   mkdirSync(join(c.dir, '.anest')); writeFileSync(join(c.dir, '.anest', 'note.txt'), 'say "hi"\nand more\n')
   cli('fact', c.attempt.id, '--file', '.anest/note.txt', '--all')
   assert.throws(() => cli('fact', c.attempt.id, 'say ', 'hi', ''), /pieces/)
+  // The same for a shared choice, where a flag taken for the value would mislead everybody.
+  for (const wrong of [['nav', '--fil', 'x'], ['nav', 'two', 'words'], ['nav'], ['--file', '.anest/note.txt'], ['nav', 'both', '--file', '.anest/note.txt']]) assert.throws(() => cli('decide', c.attempt.id, ...wrong), /Nothing was settled/)
+  cli('decide', c.attempt.id, 'nav', '--file', '.anest/note.txt'); cli('decide', c.attempt.id, 'color', 'red'); cli('decide', c.attempt.id, 'color', 'blue', '--instead-of', 'red')
+  assert.deepEqual(ws.map.decided(goal).map(d => d.text), ['color: blue (changed, was: red)', 'nav: say "hi"\nand more'])
   // What Windows PowerShell writes: UTF-16, and a local encoding that can't be told from others.
   const note = join(c.dir, '.anest', 'note.txt')
   writeFileSync(note, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('记忆', 'utf16le')])); cli('deadend', c.attempt.id, '--file', note)
   writeFileSync(note, Buffer.from([0xbc, 0xc7, 0xd2, 0xe4])); assert.throws(() => cli('fact', c.attempt.id, '--file', note), /not UTF-8/)
-  assert.deepEqual(ws.map.recall(goal, '').map(m => m.text), ['记忆', 'say "hi"\nand more'])
+  assert.deepEqual(ws.map.recall(goal, '').filter(m => m.kind !== 'decision').map(m => m.text), ['记忆', 'say "hi"\nand more'])
   assert.equal(git(c.dir, 'status', '--porcelain'), '')
 })
 test('another vendor continues from the files and notes an interrupted agent left', async () => {
@@ -212,6 +216,7 @@ test('at the line the owner drew every agent ends at once, also when the use can
 })
 
 test('each limit of a plan can have a line of its own, and one agent looks for room before the others start', async () => {
+  const log: string[] = []
   const run = async (each: object, stopAt: object) => {
     const { ws, goal } = setup(['a', 'b', 'c'].map(key => ({ key, check: 'true' })))
     let at = 0, together = 0, before = 0, told = false
@@ -220,11 +225,12 @@ test('each limit of a plan can have a line of its own, and one agent looks for r
       together = Math.max(together, ++at)
       await new Promise(ok => setTimeout(ok, 100)); told = true; onPlan!({ used: 54, each }); await new Promise(ok => setTimeout(ok, 700)); at--
       return { text: '', tokens: 0, plan: { used: 54, each } }
-    } }), { idleMs: 5, stopAt })
+    } }), { idleMs: 5, stopAt, log: l => log.push(l) })
     return { ...r, together, before }
   }
   const fine = await run({ '5h': 14, week: 54 }, { '5h': 50, week: 65 })
   assert.deepEqual([fine.done, fine.halted, fine.before, fine.together], [3, undefined, 1, 3])
+  assert.deepEqual(log.filter(l => /plan used/.test(l)), ['claude plan used so far: 5-hour 14%, weekly 54%', 'claude plan used: 5-hour 14%, weekly 54% at the start, 5-hour 14%, weekly 54% now'])
   const full = await run({ '5h': 50, week: 54 }, { '5h': 50, week: 65 })
   assert.match(full.halted!, /50% of the 5-hour limit of the claude plan is used, and you allowed 50%/); assert.equal(full.together, 1)
   assert.match((await run({ '5h': 14 }, { '5h': 50, week: 65 })).halted!, /did not say.*5-hour 50%, weekly 65%/)

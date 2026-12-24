@@ -625,17 +625,26 @@ export class GoalMap {
     })
   }
 
-  /** Settle a shared question once. The first answer stands and later callers get that answer. */
-  decide(attemptId: string, key: string, value: string): { value: string; mine: boolean } {
+  /**
+   * Settle a shared question. The first answer stands and later callers get that answer. To change it an agent
+   * has to name the answer it replaces, so nobody overrules one they haven't seen.
+   */
+  decide(attemptId: string, key: string, value: string, insteadOf?: string): { value: string; mine: boolean } {
     return this.tx(() => {
       const { attempt, gap } = this.live(attemptId)
-      const r = this.run('INSERT OR IGNORE INTO decisions VALUES(?,?,?,?)', gap.goal_id, key, value, attemptId)
-      if (Number(r.changes)) {
-        this.write(attempt, gap, 'decision', `${key}: ${value}`, 'all')
-      }
-      const d = this.get('SELECT * FROM decisions WHERE goal_id=? AND key=?', gap.goal_id, key)
-      return { value: d.value, mine: d.by_attempt === attemptId }
+      return this.settled(gap.goal_id, key, value, attemptId, insteadOf, text => this.write(attempt, gap, 'decision', text, 'all'))
     })
+  }
+  private settled(goalId: string, key: string, value: string, attemptId: string, insteadOf: string | undefined, write: (text: string) => number) {
+    if (!key.trim() || !value.trim()) throw new MapError('empty', 'Nothing was settled: give a name and a value')
+    if (Number(this.run('INSERT OR IGNORE INTO decisions VALUES(?,?,?,?)', goalId, key, value, attemptId).changes)) write(`${key}: ${value}`)
+    else if (insteadOf !== undefined && Number(this.run('UPDATE decisions SET value=?, by_attempt=? WHERE goal_id=? AND key=? AND value=? AND value<>?', value, attemptId, goalId, key, insteadOf, value).changes)) {
+      const id = write(`${key}: ${value} (changed, was: ${insteadOf})`)
+      this.run(`UPDATE memory SET replaced_by=? WHERE goal_id=? AND kind='decision' AND id<>? AND replaced_by IS NULL AND (text=? OR substr(text,1,?)=?)`,
+        id, goalId, id, `${key}: ${insteadOf}`, `${key}: ${insteadOf} (changed, was: `.length, `${key}: ${insteadOf} (changed, was: `)
+    }
+    const d = this.get('SELECT * FROM decisions WHERE goal_id=? AND key=?', goalId, key)
+    return { value: d.value as string, mine: d.by_attempt === attemptId }
   }
 
   // ---- a goal on several maps, see areas.ts ---------------------------------------------------
