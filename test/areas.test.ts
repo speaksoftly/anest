@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
-import { git, setup, fleet } from './project.ts'
+import { git, setup, fleet, twoComputers, type Way } from './project.ts'
 import { divide } from '../src/areas.ts'
 import { runFleet, type Executor } from '../src/runner.ts'
 import { Workspace } from '../src/workspace.ts'
@@ -112,4 +112,14 @@ test('killed at any moment, a goal on several maps still ends complete, with not
   const s = ws.map.summary(goal)
   assert.ok(kills > 3, `only ${kills} killed`); assert.equal(s.done, s.total, JSON.stringify(s)); assert.equal(s.owed, 0)
   for (const { key: k } of gaps) assert.equal(git(root, 'show', `${ws.resultBranch(goal)}:${k}`), k)
+})
+for (const way of ['http', 'git'] as Way[]) test(`a computer that joined over ${way} works on a goal on several maps, too`, async () => {
+  const gaps = Array.from({ length: 10 }, (_, i) => make(`k${i}`, i > 1 ? [`k${i - 2}`, `k${i - 1}`] : []))
+  const { root, ws, goal, far, server } = await twoComputers(way, gaps, { maps: 2 })
+  let there = 0
+  const [near, other] = await Promise.all([runFleet(ws, goal, fleet(1, maker), { idleMs: 5, name: 'near' }), runFleet(far, goal, fleet(2, { ...maker, run: (p, d, ...x) => { there++; return maker.run(p, d, ...x) } }), { idleMs: 5, name: 'far' })])
+  assert.deepEqual([...near.errors, ...other.errors], [])
+  const s = ws.map.summary(goal); assert.equal(s.done, 10); assert.equal(s.owed, 0)
+  assert.ok(there); for (const { key: k } of gaps) assert.equal(git(root, 'show', `${ws.resultBranch(goal)}:${k}`), k)
+  await server.close()
 })

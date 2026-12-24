@@ -23,8 +23,8 @@ export function setup(gaps: any[], extra = {}) {
 export const fleet = (n: number, e: Executor) => Array.from({ length: n }, () => e)
 
 export type Way = 'http' | 'git'
-export async function twoComputers(way: Way, gaps: any[]) {
-  const host = setup(gaps)
+export async function twoComputers(way: Way, gaps: any[], extra = {}) {
+  const host = setup(gaps, extra)
   const bare = mkdtempSync(join(tmpdir(), 'shared-'))
   git(bare, 'init', '-q', '--bare')
   const open = async (port = 0) => way === 'http' ? hostHttp(host.ws, port) : hostGit(host.ws, bare, { pollMs: 30, unreadMs: 2000 })
