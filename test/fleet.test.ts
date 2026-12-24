@@ -101,15 +101,14 @@ test('another vendor continues from the files and notes an interrupted agent lef
   assert.equal((await runFleet(ws, goal, [second], { idleMs: 5 })).done, 1)
   assert.equal(show('a'), 'one two')
 })
-test('one vendor running out does not stop the others', async () => {
+test('one vendor running out leaves its gap to the others, who do not wait', async () => {
   const { ws, goal } = setup(['a', 'b', 'c'].map(key => ({ key, check: 'true' })))
   let limited = 0
   const out: Executor = { name: 'claude', route: '', async run() { if (!limited++) throw new UsageLimitError('limit'); return { text: '', tokens: 0 } } }
   const fine: Executor = { name: 'codex', route: '', async run() { return { text: '', tokens: 0 } } }
   const order: string[] = []
-  // Git is several times slower on Windows. What counts is that codex finishes while claude still waits.
-  const r = await runFleet(ws, goal, [out, fine], { idleMs: 5, limitWaitMs: process.platform === 'win32' ? 15_000 : 3000, log: l => { const m = /(agent-\d) .*accepted/.exec(l); if (m) order.push(m[1]) } })
-  assert.equal(r.done, 3); assert.deepEqual(order, ['agent-2', 'agent-2', 'agent-1'])
+  const r = await runFleet(ws, goal, [out, fine], { idleMs: 5, limitWaitMs: 60_000, log: l => { const m = /(agent-\d) .*accepted/.exec(l); if (m) order.push(m[1]) } })
+  assert.equal(r.done, 3); assert.deepEqual(order, ['agent-2', 'agent-2', 'agent-2'])
 })
 test('Codex output is read for result, usage and limits', async () => {
   const { dir, command, say } = fakeCli(), started = { type: 'thread.started', thread_id: 't1' }

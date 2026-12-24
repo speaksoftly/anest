@@ -295,6 +295,8 @@ export interface RunOptions {
 }
 
 const MAX_ROUNDS = 10
+/** An agent out of allowance let go of its gap, because another vendor's agent can go on with it. */
+class HandedOver extends Error {}
 
 export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt: RunOptions = {}) {
   const log = opt.log ?? (() => {})
@@ -310,14 +312,28 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
     opt.stop?.addEventListener('abort', wake, { once: true })
   })
 
-  /** Run the agent. When the plan limit is reached, keep the claim and its files, wait, and go on. */
+  // Agents that have not given up, by vendor.
+  const present = new Map<string, number>()
+  for (const e of fleet) present.set(e.name, (present.get(e.name) ?? 0) + 1)
+  const othersCanGoOn = async (name: string) => {
+    for (const [other, n] of present) if (other !== name && n > 0 && !(await ws.map.pausedUntil(goalId, other))) return true
+    return false
+  }
+  /**
+   * Run the agent. At a usage limit its files go to an agent of another vendor. When there is none, it
+   * keeps the claim, waits, and goes on, and still lets go as soon as another vendor is back.
+   */
   const work = async (executor: Executor, prompt: string, dir: string, session?: string) => {
     let interrupted = false
     for (;;) {
       // Another agent may have hit the limit already; don't spend a request finding that out again.
       const wait = (await ws.map.pausedUntil(goalId, executor.name)) - Date.now()
-      if (wait > 0) await sleep(Math.min(wait, 2 ** 31 - 1))
       if (stopped()) throw new Error('Stopped')
+      if (wait > 0) {
+        if (await othersCanGoOn(executor.name)) throw new HandedOver()
+        await sleep(Math.min(wait, 60_000))
+        continue
+      }
       try {
         return await executor.run(interrupted && session ? 'You were interrupted by a usage limit. Continue where you stopped.' : prompt, dir, session, opt.stop)
       } catch (e) {
@@ -365,7 +381,7 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
           if (round >= MAX_ROUNDS) throw new Error('Too many tries without getting through')
           // The same agent goes on where it was, which costs far less than reading everything again.
           const again = session && await work(executor, news, c.dir, session).catch(e => {
-            if (stopped()) throw e
+            if (stopped() || e instanceof HandedOver) throw e
             log(`${agent} could not continue its session and starts over: ${e.message}`)
             return null
           })
@@ -383,6 +399,9 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
         if (stopped()) {
           // The owner is waiting. If the host can't be reached, the claim simply runs out.
           await Promise.race([ws.giveUp(id).catch(() => {}), new Promise(r => setTimeout(r, 20_000).unref())])
+        } else if (e instanceof HandedOver) {
+          log(`${agent} leaves ${c.gap.key} to another model`)
+          try { await ws.giveUp(id) } catch { await ws.cleanup(id) }
         } else if (!(e instanceof MapError)) {
           failedInARow++
           errors.push(`${agent}: ${e.message}`)
@@ -401,7 +420,8 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
       await sleep(opt.idleMs ?? 1000)
     }
   })()
-  await Promise.all(fleet.map((executor, i) => worker(`${opt.name ?? 'agent'}-${i + 1}`, executor)))
+  await Promise.all(fleet.map((executor, i) => worker(`${opt.name ?? 'agent'}-${i + 1}`, executor)
+    .finally(() => present.set(executor.name, present.get(executor.name)! - 1))))
   working = false
   await sweeping
   return { ...(await ws.map.summary(goalId)), errors }

@@ -184,3 +184,19 @@ test('a fleet that stops because its budget is spent says so', async () => {
   ws.map.setBudget(goal, 0)
   assert.equal((await runFleet(ws, goal, [e], { idleMs: 5 })).done, 2)
 })
+test('at a usage limit another vendor goes on with the files, and alone the agent waits', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'test -f half && test -f rest' }]), log: string[] = []
+  let begun = () => {}
+  const started = new Promise<void>(ok => { begun = ok })
+  const out: Executor = { name: 'claude', route: '', async run(_p, dir) { writeFileSync(join(dir, 'half'), '1'); begun(); throw new UsageLimitError('limit', { session: 's' }) } }
+  const other: Executor = { name: 'codex', route: '', async run(prompt, dir) {
+    assert.match(prompt, /claude.* worked on this gap before you/)
+    execSync(`git checkout ${/on branch (\S+)\./.exec(prompt)![1]} -- half`, { cwd: dir }); writeFileSync(join(dir, 'rest'), '1')
+    return { text: '', tokens: 0 }
+  } }
+  // The first to claim is the one that runs out.
+  const next = ws.next.bind(ws); let first = true
+  ws.next = (async (g: string, agent: string, role?: string, model?: string) => { if (model === 'codex' && first) { await started; first = false } return next(g, agent, role, model) }) as any
+  const r = await runFleet(ws, goal, [out, other], { idleMs: 5, limitWaitMs: 60_000, log: l => log.push(l) })
+  assert.equal(r.done, 1); assert.deepEqual(r.errors, []); assert.ok(log.some(l => /leaves a to another model/.test(l)))
+})
