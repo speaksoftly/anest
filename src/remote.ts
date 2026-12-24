@@ -179,7 +179,7 @@ type Remote<T> = { [K in keyof T]: T[K] extends (...a: infer A) => infer R ? (..
 export class JoinedWorkspace extends GitSide {
   private host: Host
   /** The host's map. Each call is one request. */
-  map: Remote<Pick<GoalMap, 'goal' | 'summary' | 'pausedUntil' | 'pause' | 'addTokens' | 'renew' | 'release' | 'remember'
+  map: Remote<Pick<GoalMap, 'goal' | 'summary' | 'pausedUntil' | 'pause' | 'addTokens' | 'renew' | 'release' | 'notTried' | 'remember'
     | 'handoff' | 'decide' | 'split' | 'ask' | 'recall' | 'note'>>
 
   constructor(root: string, patience?: Patience) {

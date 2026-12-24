@@ -48,7 +48,7 @@ export interface Board {
     pausedUntil(goalId: string, model: string): Later<number>
     pause(goalId: string, model: string, until: number, why: string): Later<void>
     addTokens(goalId: string, n: number): Later<void>
-    renew(attemptId: string): Later<void>
+    renew(attemptId: string): Later<void>; notTried(attemptId: string, started: boolean): Later<void>
   }
 }
 
@@ -159,7 +159,10 @@ export class CodexExecutor implements Executor {
   }
 }
 
-class MissingAgent extends Error { constructor(command: string) { super(`"${command}" can't be started. Install it and sign in, or check that it is on your PATH.`) } }
+/** Trying again won't help until the owner does something. */
+class Unavailable extends Error {}
+const SIGNED_OUT = /authentication error|not (logged|signed) in|run \/login|invalid api key|401 unauthorized|ProviderAuthError/i
+class MissingAgent extends Unavailable { constructor(command: string) { super(`"${command}" can't be started. Install it and sign in, or check that it is on your PATH.`) } }
 const LIMIT = /usage limit|rate limit|too many requests|429|quota/i
 
 /**
@@ -358,10 +361,11 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
     }
   }
 
+  const unavailable = new Set<string>(), proven = new Set<string>()
   let told = false, sweepFailed = 0
   const worker = async (agent: string, executor: Executor) => {
     let failedInARow = 0
-    while (!stopped() && failedInARow < (opt.maxErrors ?? 3)) {
+    while (!stopped() && !unavailable.has(executor.name) && failedInARow < (opt.maxErrors ?? 3)) {
       const c = await ws.next(goalId, agent, '', executor.name)
       if (!c) {
         const s = await ws.map.summary(goalId)
@@ -398,7 +402,7 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
           session = r.session
           await ws.map.addTokens(goalId, r.tokens)
           if (stopped()) throw new Error('Stopped')
-          failedInARow = 0
+          failedInARow = 0; proven.add(executor.name)
           const s = await ws.submit(id, r.text.slice(0, 1000))
           log(`${agent} ${c.gap.key}: ${s.result}`)
           if (s.result === 'accepted' || (s.result === 'failed' && !s.submissionsLeft)) break
@@ -410,7 +414,12 @@ export async function runFleet(ws: Board, goalId: string, fleet: Executor[], opt
           await Promise.race([ws.giveUp(id).catch(() => {}), new Promise(r => setTimeout(r, 20_000).unref())])
         } else if (e instanceof HandedOver) {
           log(`${agent} leaves ${c.gap.key} to another model`)
-          try { await ws.giveUp(id) } catch { await ws.cleanup(id) }
+          try { await ws.map.notTried(id, true); await ws.giveUp(id) } catch { await ws.cleanup(id) }
+        } else if (e instanceof Unavailable || (!proven.has(executor.name) && SIGNED_OUT.test(e.message))) {
+          const why = e instanceof Unavailable ? e.message : `${executor.name} is not signed in. Open it once, sign in, and start the agents again. It said: ${e.message}`
+          if (!unavailable.has(executor.name)) { errors.push(why); log(why) }
+          unavailable.add(executor.name)
+          try { await ws.map.notTried(id, false); await ws.giveUp(id) } catch { await ws.cleanup(id) }
         } else if (!(e instanceof MapError)) {
           failedInARow++
           errors.push(`${agent}: ${e.message}`)

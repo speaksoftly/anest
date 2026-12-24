@@ -18,9 +18,19 @@ test('a fleet finishes dependent gaps, retrying with the failure in hand', async
   assert.equal(out.done, 2)
   assert.equal(ws.map.goal(goal).tokens_used, 30)
 })
-test('an agent that cannot run frees its gap and stops instead of looping', async () => {
+test('an agent that is missing or signed out stops at once, and the gap is not blamed', async () => {
   const { ws, goal } = setup([{ key: 'a', check: 'true' }])
-  const out = await runFleet(ws, goal, [new ClaudeCodeExecutor('/nonexistent/claude')], { idleMs: 5 })
+  const { command, say } = fakeCli()
+  say({ type: 'result', is_error: true, result: 'Invalid API key · Please run /login' })
+  for (const [agent, why] of [['/nonexistent/claude', /can't be started/], [command, /not signed in/]] as const) {
+    const out = await runFleet(ws, goal, fleet(2, new ClaudeCodeExecutor(agent)), { idleMs: 5 })
+    assert.equal(out.done, 0); assert.equal(out.ready, 1); assert.equal(out.errors.length, 1); assert.match(out.errors[0], why)
+  }
+  assert.equal(ws.map.gaps(goal)[0].tries, 0); assert.deepEqual(ws.map.results(), [])
+})
+test('an agent that keeps failing frees its gap and stops instead of looping', async () => {
+  const { ws, goal } = setup([{ key: 'a', check: 'true' }])
+  const out = await runFleet(ws, goal, fleet(1, { name: 'fake', route: '', async run() { throw new Error('broken') } }), { idleMs: 5 })
   assert.equal(out.done, 0); assert.equal(out.ready, 1); assert.equal(out.errors.length, 3)
 })
 test('Claude Code output is read for result, usage and errors', async () => {

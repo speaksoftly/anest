@@ -215,6 +215,7 @@ function showRefused(ws: JoinedWorkspace) {
 function report(r: Awaited<ReturnType<typeof runFleet>>) {
   print(`\n${r.done} of ${r.total} pieces done.${r.done === r.total && !r.owed ? ' The goal is complete.' : ''}${r.human ? ` ${r.human} need your answer.` : ''}`)
   for (const e of new Set(r.errors)) print(`Problem: ${e}`)
+  if (r.done < r.total && r.errors.length) process.exitCode = 1
   if (r.done < r.total && !r.human) print('Start the agents again to go on. Unfinished files are kept.')
 }
 /** Names the terminal, which a shell may have named after itself. */

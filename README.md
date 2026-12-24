@@ -56,7 +56,7 @@ To work on one map from two computers, run `anest host git`. The shared memory a
 repository, so it must be private. For a public project, make a separate private one: `anest host git <address>`.
 
 On Windows, use Git for Windows and run `bin\anest.cmd` instead of `bin/anest`.
-The core and real agents have run on Windows. The Orca panel has only been tried on Linux.
+The core, real agents and the Orca panel have run on Windows. In Orca on Windows, only stand-in agents have been tried so far.
 
 ## Develop
 

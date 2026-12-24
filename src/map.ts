@@ -450,6 +450,15 @@ export class GoalMap {
     }
   }
 
+  /** The agent was cut off by something that says nothing about the gap. started: it had worked on it. */
+  notTried(attemptId: string, started: boolean) {
+    this.tx(() => {
+      const { gap } = this.live(attemptId)
+      this.run('UPDATE gaps SET tries=max(tries-1,0) WHERE id=?', gap.id)
+      if (!started) this.run(`UPDATE attempts SET model='' WHERE id=?`, attemptId)
+    })
+  }
+
   release(attemptId: string, note = '') { this.tx(() => { this.live(attemptId); this.end(attemptId, 'released', note) }) }
 
   // ---- results --------------------------------------------------------------------------

@@ -42,7 +42,7 @@ export const unframe = (data: Buffer): { head: any; body: Buffer } => {
 const sweepLater = (ws: Workspace, gapId: string) => void ws.sweep(ws.map.gap(gapId).goal_id).catch(() => {})
 
 /** What a joined computer may call directly. Goals, answers and invitations stay with the host. */
-const ALLOWED = new Set(['goal', 'summary', 'pausedUntil', 'pause', 'addTokens', 'renew', 'release',
+const ALLOWED = new Set(['goal', 'summary', 'pausedUntil', 'pause', 'addTokens', 'renew', 'release', 'notTried',
   'remember', 'handoff', 'decide', 'split', 'ask', 'recall', 'note'])
 
 async function handle(ws: Workspace, computer: string, request: Buffer): Promise<Buffer> {
@@ -89,7 +89,7 @@ async function handle(ws: Workspace, computer: string, request: Buffer): Promise
   }
   if (method === 'note') args[0] = `${computer}/${args[0]}`
   if (!ALLOWED.has(method)) throw new MapError('unknown_method', `A joined computer can't do "${method}"`)
-  if (['renew', 'release', 'remember', 'handoff', 'decide', 'split', 'ask'].includes(method)) own(args[0])
+  if (['renew', 'release', 'notTried', 'remember', 'handoff', 'decide', 'split', 'ask'].includes(method)) own(args[0])
   return frame({ value: (map as any)[method](...args) ?? null })
 }
 

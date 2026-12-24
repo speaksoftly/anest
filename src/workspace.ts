@@ -11,8 +11,12 @@ import { runCheck } from './process.ts'
 export const CHECK_TIMEOUT_MS = 10 * 60_000
 
 export function findRoot(cwd: string): string {
-  const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' }).trim()
-  return dirname(common)
+  try { return dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()) }
+  catch (e: any) {
+    if (e.code === 'ENOENT') throw new MapError('no_git', 'Git was not found. Install it, or check that it is on your PATH.')
+    if (/not a git repository/i.test(e.stderr ?? '')) throw new MapError('no_project', 'This folder is not a Git project. Go to your project, or make one here: git init, then a first commit.')
+    throw new MapError('git', String(e.stderr || e.message).trim())
+  }
 }
 
 /** A file that defines what done means, such as a test. Agents start with it and can't change it. */
