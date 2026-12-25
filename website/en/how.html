@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050506">
+<title>How it works · Anest</title>
+<meta name="description" content="See how agents claim gaps on a goal map, merge only what passes its check, work on hard problems together, and share one memory.">
+<link rel="canonical" href="https://speaksoftly.github.io/anest/en/how.html">
+<link rel="alternate" hreflang="zh-CN" href="https://speaksoftly.github.io/anest/how.html">
+<link rel="alternate" hreflang="en" href="https://speaksoftly.github.io/anest/en/how.html">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://speaksoftly.github.io/anest/en/how.html">
+<meta property="og:title" content="How it works · Anest">
+<meta property="og:description" content="See how agents claim gaps on a goal map, merge only what passes its check, work on hard problems together, and share one memory.">
+<meta property="og:image" content="https://speaksoftly.github.io/anest/en/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../how.css">
+<noscript><style>.demo .log, .demo .actions { display: none; }</style></noscript>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Main"><a class="brand" href="index.html">Anest</a><ul><li><a href="how.html" aria-current="page">How it works</a></li><li><a href="start.html">Get started</a></li><li><a href="../how.html" lang="zh-CN" hreflang="zh-CN" aria-label="中文">中文</a></li></ul></nav></header>
+
+<main id="main">
+  <section class="intro">
+    <h1><span class="phrase">No manager.</span> <span class="phrase">Just a map.</span></h1>
+    <p class="lead">One agent finishes a small goal. A big goal is split into pieces on a “goal map”. A piece nobody has finished yet is a gap. Agents claim gaps themselves, and only work that passes its check is merged.</p>
+  </section>
+
+  <section aria-label="Goal map demo">
+    <div class="demo">
+      <div id="map"><noscript><p>This demo needs JavaScript. The text below explains the same thing.</p></noscript></div>
+      <p class="log" data-map="status" aria-live="polite"></p>
+      <div class="actions">
+        <button class="button" type="button" data-map="start">Start</button>
+        <button class="button quiet" type="button" data-map="step">One step</button>
+        <button class="button quiet" type="button" data-map="reset">Reset</button>
+      </div>
+    </div>
+    <p class="small muted">This is an illustration. A, B and C are not real agents, and the script decides what passes.</p>
+  </section>
+
+  <section aria-labelledby="claim">
+    <h2 id="claim"><span class="phrase">One gap,</span> <span class="phrase">from waiting to merged</span></h2>
+    <p>Agents have no fixed roles. Whoever is free claims the next gap that can be worked on.</p>
+    <ul class="states">
+      <li><div class="gap" data-state="waiting">Totals<small>waiting</small></div><p>It needs the entry list, so it waits until the list is merged.</p></li>
+      <li><div class="gap" data-state="ready">Totals<small>open</small></div><p>The list is merged. Any free agent can claim this gap.</p></li>
+      <li><div class="gap" data-state="working">Totals<small>B is on it</small></div><p>B has claimed it, so the others work on other gaps.</p></li>
+      <li><div class="gap" data-state="done">Totals<small>merged</small></div><p>The check passes, the work is merged, and the next gaps open.</p></li>
+    </ul>
+    <p>If the check fails, nothing is merged. The gap goes back on the map for the next claim.</p>
+  </section>
+
+  <section class="split hard" aria-labelledby="hard">
+    <div>
+      <h2 id="hard"><span class="phrase">Two failures?</span> <span class="phrase">Try several ways at once.</span></h2>
+      <p>A gap that fails twice counts as hard. Up to three agents then work on it at the same time, each with a different approach.</p>
+      <p>The first to pass the check is used.</p>
+    </div>
+    <svg class="map" viewBox="0 0 480 340" role="img" aria-label="After “Export” fails twice, three agents try different approaches at once. B passes first and wins.">
+      <path class="edge" d="M162 170C240 170 230 50 308 50"/>
+      <path class="edge" d="M162 170C240 170 230 290 308 290"/>
+      <path class="edge on" d="M162 170H308"/>
+      <g class="node" data-state="failed"><rect x="2" y="134" width="160" height="72" rx="2"/><text x="18" y="165">Export</text><text class="sub" x="18" y="190">failed twice</text></g>
+      <g class="node" data-state="working"><rect x="308" y="14" width="170" height="72" rx="2"/><text x="324" y="45">A’s way</text><text class="sub" x="324" y="70">still trying</text></g>
+      <g class="node" data-state="done"><rect x="308" y="134" width="170" height="72" rx="2"/><text x="324" y="165">B’s way</text><text class="sub" x="324" y="190">passed first</text></g>
+      <g class="node" data-state="working"><rect x="308" y="254" width="170" height="72" rx="2"/><text x="324" y="285">C’s way</text><text class="sub" x="324" y="310">still trying</text></g>
+    </svg>
+  </section>
+
+  <section class="band" aria-labelledby="memory">
+    <h2 id="memory"><span class="phrase">Whoever takes over</span> <span class="phrase">reads the same memory</span></h2>
+    <p>Claude Code, Codex and OpenCode come from different vendors. In Anest they share four kinds of notes.</p>
+    <dl class="memory">
+      <div><dt>Facts</dt><dd>Findings that others can use.</dd><dd class="example">Example: amounts are stored in cents.</dd></div>
+      <div><dt>Dead ends</dt><dd>What was tried, didn’t work, and why.</dd><dd class="example">Example: exporting every entry at once hangs, so do it in batches.</dd></div>
+      <div><dt>Decisions</dt><dd>Choices everyone follows.</dd><dd class="example">Example: dates are always written 2026-01-31.</dd></div>
+      <div><dt>Handovers</dt><dd>Where the work stands and what comes next.</dd><dd class="example">Example: the form is done, amounts still need checking.</dd></div>
+    </dl>
+    <p>When one plan runs out, the half-finished work and these notes go to another vendor’s agent, which carries on. You move no conversations.</p>
+    <p>With real models, Codex, DeepSeek and Tencent Hunyuan have taken over from each other. Claude and another vendor taking over from each other has not been tested yet.</p>
+  </section>
+
+  <section aria-labelledby="when">
+    <h2 id="when"><span class="phrase">Several agents,</span> <span class="phrase">only for big work</span></h2>
+    <p>For a goal that takes under a minute or so, one agent is faster and cheaper, so the plan gives it to one. Work is split only when it is big and can go side by side.</p>
+    <p>We tried a task with ten pieces, six runs each way. One agent took 273 seconds on average. Five agents took 182 seconds and about three times the tokens. Every run was fully correct. This is one task only, and <a href="https://github.com/speaksoftly/anest/blob/main/bench/README.md">every experiment</a> is public.</p>
+  </section>
+
+  <section aria-labelledby="you">
+    <h2 id="you">You make the calls</h2>
+    <p>At the start, write one sentence about what you want. Along the way, things only you can decide appear as questions in the panel and as system notifications. At the end, open the result, and write down what to change if you’re not happy with it.</p>
+    <div class="actions"><a class="button" href="start.html">Get started</a></div>
+  </section>
+</main>
+
+<footer><div class="footer-inner"><p>Anest is an Orca plugin by an independent developer. It is not made by the makers of Orca.</p><p><a href="https://github.com/speaksoftly/anest">Source code (MIT licence)</a></p></div></footer>
+
+<script defer src="../map-light.js"></script>
+<script defer src="../map.js"></script>
+</body>
+</html>

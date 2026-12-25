@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050506">
+<title>Get started · Anest</title>
+<meta name="description" content="What Anest needs, the command that installs it, how to write your first goal, and how to open the result and ask for changes.">
+<link rel="canonical" href="https://speaksoftly.github.io/anest/en/start.html">
+<link rel="alternate" hreflang="zh-CN" href="https://speaksoftly.github.io/anest/start.html">
+<link rel="alternate" hreflang="en" href="https://speaksoftly.github.io/anest/en/start.html">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://speaksoftly.github.io/anest/en/start.html">
+<meta property="og:title" content="Get started · Anest">
+<meta property="og:description" content="What Anest needs, the command that installs it, how to write your first goal, and how to open the result and ask for changes.">
+<meta property="og:image" content="https://speaksoftly.github.io/anest/en/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../start.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Main"><a class="brand" href="index.html">Anest</a><ul><li><a href="how.html">How it works</a></li><li><a href="start.html" aria-current="page">Get started</a></li><li><a href="../start.html" lang="zh-CN" hreflang="zh-CN" aria-label="中文">中文</a></li></ul></nav></header>
+
+<main id="main">
+  <section class="intro">
+    <h1><span class="phrase">Install Anest,</span> <span class="phrase">write one sentence</span></h1>
+    <p class="lead">One command installs it. Then you write a goal, agents split it, build it and check it, and you look at the result.</p>
+  </section>
+
+  <section class="part" aria-labelledby="need">
+    <div class="aside">
+      <h2 id="need">What you need</h2>
+      <p>Anest is a plugin for Orca, so install Orca first.</p>
+    </div>
+    <dl class="terms">
+      <div><dt>Orca</dt><dd>1.4.276 or newer, <a href="https://orca.dev/download">download Orca</a></dd></div>
+      <div><dt>Node.js</dt><dd>22.18 or newer, <a href="https://nodejs.org/">download Node.js</a></dd></div>
+      <div><dt>Git</dt><dd>any recent version, <a href="https://git-scm.com/downloads">download Git</a></dd></div>
+      <div><dt>An agent</dt><dd>Claude Code, Codex, OpenCode, or any agent that runs on the command line. It uses your own account and plan.</dd></div>
+    </dl>
+  </section>
+
+  <section class="part" aria-labelledby="steps">
+    <div class="aside">
+      <h2 id="steps"><span class="phrase">From install</span> <span class="phrase">to result</span></h2>
+      <p>The example is a web page for household accounts. The steps are the same for whatever you want to build.</p>
+    </div>
+    <ol class="steps">
+      <li>
+        <h3>Install the plugin</h3>
+        <p>Open a terminal and run:</p>
+        <div class="command">
+          <pre><code>orca plugin install speaksoftly/anest</code></pre>
+          <button type="button" hidden>Copy</button>
+        </div>
+        <p class="copied" role="status"></p>
+      </li>
+      <li>
+        <h3>Write one sentence</h3>
+        <p>In the Anest panel, write what you want.</p>
+        <figure class="say">
+          <figcaption>For example</figcaption>
+          <p>Make a web page for household accounts.</p>
+        </figure>
+      </li>
+      <li>
+        <h3>Look at the pieces</h3>
+        <p>Agents write the plan. Big work is split into pieces, and every piece comes with tests.</p>
+      </li>
+      <li>
+        <h3>Press “Start”</h3>
+        <p>Agents claim pieces themselves, and only work that passes its check is merged. Things only you can decide appear as questions in the panel and as system notifications.</p>
+      </li>
+      <li>
+        <h3>Open the result</h3>
+        <p>When it’s done, open the result and try it yourself.</p>
+      </li>
+      <li>
+        <h3>Not happy? Write what to change</h3>
+        <p>Use plain words, just like the first time.</p>
+        <figure class="say">
+          <figcaption>For example</figcaption>
+          <p>Move the month switch to the top of the page.</p>
+        </figure>
+      </li>
+    </ol>
+  </section>
+
+  <section class="part band" aria-labelledby="trouble">
+    <div class="aside">
+      <h2 id="trouble">Questions</h2>
+    </div>
+    <div class="answers">
+      <h3>It won’t install</h3>
+      <p>Check the versions: Orca 1.4.276 or newer, Node.js 22.18 or newer, and Git installed.</p>
+
+      <h3>One piece keeps failing</h3>
+      <p>After two failures, up to three agents try different approaches at once. The first to pass the check wins.</p>
+
+      <h3>One plan has run out</h3>
+      <p>The half-finished work and the notes go to another vendor’s agent, which carries on. You move no conversations.</p>
+
+      <h3>Is my account safe?</h3>
+      <p>Agents use your own accounts. Anest never touches your sign-in details.</p>
+
+      <h3>Does it cost anything?</h3>
+      <p>Anest is a free public beta. Agents use your own plan.</p>
+
+      <div class="actions"><a class="button quiet" href="how.html">See how it works</a></div>
+    </div>
+  </section>
+</main>
+
+<footer><div class="footer-inner"><p>Anest is an Orca plugin by an independent developer. It is not made by the makers of Orca.</p><p><a href="https://github.com/speaksoftly/anest">Source code (MIT licence)</a></p></div></footer>
+
+<script defer src="../copy.js"></script>
+</body>
+</html>

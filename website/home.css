@@ -1,0 +1,50 @@
+main { width: 100%; padding-block: 0; }
+.scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: center;
+  gap: 0 clamp(1rem, 4vw, 4rem);
+  width: min(100% - 2 * var(--gutter), var(--page));
+  min-height: 118vh;
+  margin-inline: auto;
+  padding-block: 0;
+}
+.scene > * { min-width: 0; margin: 0; }
+.scene p { color: var(--muted); font-size: var(--text-l); }
+.scene .small { font-size: var(--text-s); }
+.stage { position: relative; height: min(82vh, 46rem); }
+.flip > .stage { order: -1; }
+
+.first { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: calc(100vh - 5rem); }
+.first h1 { font-size: clamp(3.25rem, 7vw, 6.5rem); white-space: nowrap; }
+.first .stage { height: min(86vh, 52rem); }
+
+.kinds { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem 1.75rem; }
+.kinds > div { display: contents; }
+.kinds dt { font: 400 1.25rem/1.4 var(--display); }
+.kinds dd { margin: 0; color: var(--muted); }
+
+/* 柱子由光点画出来，数字放在柱脚 */
+.bars { display: flex; justify-content: center; gap: 0; position: absolute; left: 0; right: 0; bottom: 0; text-align: center; }
+.bars div { width: 11rem; }
+.bars dt { color: var(--muted); font-size: var(--text-s); }
+.bars dd { margin: 0; font: 400 clamp(2.75rem, 1.9rem + 2.6vw, 4.5rem)/1.05 var(--display); }
+.bars dd small { margin-left: .2em; font-size: 1rem; letter-spacing: 0; }
+.bars .many dd { color: var(--accent); }
+
+.last { grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; text-align: center; min-height: 110vh; }
+.last .stage { width: 100%; height: 50vh; }
+.last .command { width: min(100%, 30rem); text-align: left; }
+.last .actions { justify-content: center; }
+
+@media (max-width: 60rem) {
+  .scene { grid-template-columns: minmax(0, 1fr); align-content: center; gap: var(--s2) 0; min-height: 112vh; }
+  .scene > .stage, .flip > .stage { order: -1; height: min(50vh, 32rem); }
+  .first { grid-template-columns: minmax(0, 1fr); min-height: calc(100vh - 4.5rem); padding-bottom: 3.5rem; }
+  .first > .stage { height: 44vh; }
+}
+@media (max-width: 24rem) { .bars div { width: 8.5rem; } }
+
+/* 英文标题更长，字小一点；窄屏上允许换行 */
+:lang(en) .first h1 { font-size: clamp(3rem, 5.9vw, 5.1rem); }
+@media (max-width: 60rem) { :lang(en) .first h1 { white-space: normal; } }

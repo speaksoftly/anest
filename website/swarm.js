@@ -9,7 +9,7 @@
   function start() {
     const COUNT = matchMedia('(max-width: 48rem)').matches ? 7000 : 14000
     const still = matchMedia('(prefers-reduced-motion: reduce)')
-    for (const el of document.querySelectorAll('[data-count]')) el.textContent = COUNT.toLocaleString('zh-CN')
+    for (const el of document.querySelectorAll('[data-count]')) el.textContent = COUNT.toLocaleString('en')
 
     // 固定的随机数，每次打开都是同一个样子。
     let s = 20261229
@@ -181,7 +181,7 @@
     // 会一直动的画面要能停下来。
     const button = document.querySelector('.motion')
     if (button) {
-      const show = () => { button.textContent = paused ? '播放动画' : '暂停动画' }
+      const show = () => { button.textContent = document.documentElement.lang === 'en' ? (paused ? 'Play motion' : 'Pause motion') : (paused ? '播放动画' : '暂停动画') }
       button.hidden = false; show()
       button.addEventListener('click', () => { paused = !paused; show(); last = performance.now(); ask() })
     }

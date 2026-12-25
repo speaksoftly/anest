@@ -7,6 +7,8 @@
 <title>Anest：带领一群会自己协作的智能体</title>
 <meta name="description" content="Anest 是 Orca 的插件。你写一句话，智能体写好计划和测试，活大时拆成几块各自认领，检查通过才合并。公开测试版，免费。">
 <link rel="canonical" href="https://speaksoftly.github.io/anest/">
+<link rel="alternate" hreflang="zh-CN" href="https://speaksoftly.github.io/anest/">
+<link rel="alternate" hreflang="en" href="https://speaksoftly.github.io/anest/en/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://speaksoftly.github.io/anest/">
 <meta property="og:title" content="Anest：带领一群会自己协作的智能体">
@@ -15,59 +17,12 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
-<style>
-  main { width: 100%; padding-block: 0; }
-  .scene {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-    align-items: center;
-    gap: 0 clamp(1rem, 4vw, 4rem);
-    width: min(100% - 2 * var(--gutter), var(--page));
-    min-height: 118vh;
-    margin-inline: auto;
-    padding-block: 0;
-  }
-  .scene > * { min-width: 0; margin: 0; }
-  .scene p { color: var(--muted); font-size: var(--text-l); }
-  .scene .small { font-size: var(--text-s); }
-  .stage { position: relative; height: min(82vh, 46rem); }
-  .flip > .stage { order: -1; }
-
-  .first { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: calc(100vh - 5rem); }
-  .first h1 { font-size: clamp(2.5rem, 5.4vw, 5.25rem); white-space: nowrap; }
-  .first .stage { height: min(86vh, 52rem); }
-
-  .kinds { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem 1.75rem; }
-  .kinds > div { display: contents; }
-  .kinds dt { font-weight: 500; }
-  .kinds dd { margin: 0; color: var(--muted); }
-
-  /* 柱子由光点画出来，数字放在柱脚 */
-  .bars { display: flex; justify-content: center; gap: 0; position: absolute; left: 0; right: 0; bottom: 0; text-align: center; }
-  .bars div { width: 11rem; }
-  .bars dt { color: var(--muted); font-size: var(--text-s); }
-  .bars dd { margin: 0; font-size: clamp(2rem, 1.4rem + 2vw, 3.25rem); font-weight: 200; line-height: 1.15; letter-spacing: -.03em; }
-  .bars dd small { margin-left: .2em; font-size: 1rem; letter-spacing: 0; }
-  .bars .many dd { color: var(--accent); }
-
-  .last { grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; text-align: center; min-height: 110vh; }
-  .last .stage { width: 100%; height: 50vh; }
-  .last .command { width: min(100%, 30rem); text-align: left; }
-  .last .actions { justify-content: center; }
-
-  @media (max-width: 60rem) {
-    .scene { grid-template-columns: minmax(0, 1fr); align-content: center; gap: var(--s2) 0; min-height: 112vh; }
-    .scene > .stage, .flip > .stage { order: -1; height: min(50vh, 32rem); }
-    .first { grid-template-columns: minmax(0, 1fr); min-height: calc(100vh - 4.5rem); padding-bottom: 3.5rem; }
-    .first > .stage { height: 44vh; }
-  }
-  @media (max-width: 24rem) { .bars div { width: 8.5rem; } }
-</style>
+<link rel="stylesheet" href="home.css">
 </head>
 <body>
 <canvas class="swarm" aria-hidden="true"></canvas>
 <a class="skip" href="#main">跳到正文</a>
-<header><nav aria-label="主导航"><a class="brand" href="index.html">Anest</a><ul><li><a href="index.html" aria-current="page">首页</a></li><li><a href="how.html">工作方式</a></li><li><a href="start.html">开始使用</a></li></ul></nav></header>
+<header><nav aria-label="主导航"><a class="brand" href="index.html">Anest</a><ul><li><a href="index.html" aria-current="page">首页</a></li><li><a href="how.html">工作方式</a></li><li><a href="start.html">开始使用</a></li><li><a href="en/index.html" lang="en" hreflang="en" aria-label="English">EN</a></li></ul></nav></header>
 
 <main id="main">
   <section class="scene first" data-form="nest">

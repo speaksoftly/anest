@@ -2,6 +2,9 @@
 
 /* ---------- 变量 ---------- */
 @font-face { font-family: Geist; src: url(geist.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+/* 中文字体只含网页用到的字。改了文字以后，重新运行 tools/website-fonts.sh。 */
+@font-face { font-family: "Anest Display"; src: url(display.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "Anest Text"; src: url(text.woff2) format("woff2"); font-weight: 300 600; font-display: swap; }
 :root {
   color-scheme: dark;
 
@@ -20,15 +23,16 @@
   --code-ink: #f1f2f4;
   --warn: #ffb0a3;        /* 只用于“没通过” */
 
-  --sans: Geist, "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --display: "Anest Display", Geist, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --sans: Geist, "Anest Text", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
 
   --text-s: .875rem;
   --text: 1.0625rem;
   --text-l: clamp(1.0625rem, 1rem + .35vw, 1.25rem);
-  --h3: 1.1875rem;
-  --h2: clamp(1.875rem, 1.3rem + 2.4vw, 3.25rem);
-  --h1: clamp(2.5rem, 1.4rem + 4.8vw, 5.25rem);
+  --h3: 1.5rem;
+  --h2: clamp(2.375rem, 1.6rem + 3.2vw, 4.25rem);
+  --h1: clamp(3rem, 1.6rem + 6vw, 6.5rem);
 
   --s1: .5rem;
   --s2: 1rem;
@@ -65,13 +69,14 @@ body {
 
 h1, h2, h3 {
   margin: 0;
-  font-weight: 300;
+  font-family: var(--display);
+  font-weight: 400;
   line-height: 1.3;
   text-wrap: balance;
 }
-h1 { font-size: var(--h1); font-weight: 200; line-height: 1.12; letter-spacing: -.03em; }
-h2 { font-size: var(--h2); font-weight: 200; line-height: 1.2; letter-spacing: -.02em; }
-h3 { font-size: var(--h3); font-weight: 500; }
+h1 { font-size: var(--h1); line-height: 1.04; }
+h2 { font-size: var(--h2); line-height: 1.1; }
+h3 { font-size: var(--h3); }
 
 /* 标题里的一个词组：<span class="phrase">，换行时不拆开 */
 .phrase { display: inline-block; }
@@ -181,7 +186,7 @@ nav {
   gap: var(--s2);
   padding-block: var(--s2);
 }
-nav ul { display: flex; gap: clamp(1rem, 3vw, 2.25rem); padding: 0; list-style: none; }
+nav ul { display: flex; gap: clamp(.75rem, 3vw, 2.25rem); padding: 0; list-style: none; }
 nav li + li, nav * + ul { margin-top: 0; }
 nav a {
   display: block;
@@ -193,7 +198,7 @@ nav a {
 }
 nav a:hover { color: var(--ink); }
 nav a[aria-current="page"] { color: var(--ink); box-shadow: inset 0 -2px var(--accent); }
-nav .brand { color: var(--ink); font-size: 1.25rem; font-weight: 500; letter-spacing: -.02em; }
+nav .brand { color: var(--ink); font: 400 1.75rem/1 var(--display); }
 
 main { flex: 1; padding-block: var(--s4) var(--s5); }
 main > section { padding-block: calc(var(--s5) / 2); }
@@ -250,7 +255,7 @@ footer a { color: inherit; }
   border-radius: 3rem;
   background: var(--ink);
   color: var(--bg);
-  font: 500 1rem/1.4 var(--sans);
+  font: 400 1.1875rem/1.4 var(--display);
   text-decoration: none;
   cursor: pointer;
   transition: background-color .2s, border-color .2s, color .2s;
@@ -369,18 +374,24 @@ footer a { color: inherit; }
 @keyframes march { to { stroke-dashoffset: -26; } }
 
 /* HTML：同样的状态，做成方块 */
-.gap {
-  padding: .75rem 1rem;
-  border: 1.5px solid var(--s-line, var(--line-strong));
-  border-radius: 8px;
-  background: var(--s-fill, var(--surface));
-  color: var(--s-ink, var(--ink));
-  line-height: 1.5;
-  transition: background-color .25s, border-color .25s, color .25s;
-}
+.gap { display: block; color: var(--ink); line-height: 1.5; }
 .gap > * { margin: 0; }
-.gap small { display: block; }
-.gap[data-state="waiting"] { border-style: dashed; }
+.gap small { display: block; color: var(--muted); }
+.gap::before {
+  content: "";
+  display: block;
+  width: 5.5rem;
+  height: 5.5rem;
+  margin-bottom: 1rem;
+  --dots: radial-gradient(circle, var(--dot) 1px, transparent 1.5px) 0 0 / 5.5px 5.5px;
+  --dot: var(--ink);
+  border: 1px dotted var(--line-strong);
+}
+.gap[data-state="waiting"] { color: var(--muted); }
+.gap[data-state="ready"]::before { border-color: var(--ink); box-shadow: 0 0 24px rgb(255 255 255 / .12); }
+.gap[data-state="working"]::before { border-color: var(--accent); background: linear-gradient(var(--bg) 45%, transparent 45%), var(--dots); --dot: var(--accent); }
+.gap[data-state="working"] small { color: var(--accent); }
+.gap[data-state="done"]::before { border-color: transparent; background: var(--dots); }
 
 /* 演示的文字记录，配合 aria-live */
 .log {
@@ -388,6 +399,22 @@ footer a { color: inherit; }
   padding: var(--s2) 0;
   border-top: 1px solid var(--line);
   color: var(--muted);
+}
+
+:lang(zh) :is(h1, h2) { line-height: 1.2; } /* 中文逗号会伸到下一行，留出位置 */
+
+/* ---------- 标题登场：从左到右划开，先是强调色，再变白 ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  h1 .phrase { animation: strike .9s cubic-bezier(.2, .7, .2, 1) backwards; }
+  h1 .phrase ~ .phrase { animation-delay: .18s; }
+  @supports (animation-timeline: view()) {
+    h2 { animation: strike linear both; animation-timeline: view(); animation-range: entry 0% cover 18%; }
+  }
+}
+@keyframes strike {
+  from { clip-path: inset(-15% 100% -15% -5%); color: var(--accent); }
+  70% { color: var(--accent); }
+  to { clip-path: inset(-15% -5% -15% -5%); }
 }
 
 /* ---------- 光点，行为在 swarm.js ---------- */
@@ -398,9 +425,10 @@ footer a { color: inherit; }
   bottom: 1rem;
   z-index: 2;
   min-height: 2.75rem;
-  padding: 0 .25rem;
+  padding: 0 .75rem;
   border: 0;
-  background: none;
+  border-radius: 2rem;
+  background: rgb(5 5 6 / .8);
   color: var(--muted);
   font: 400 .8125rem/1 var(--sans);
   cursor: pointer;

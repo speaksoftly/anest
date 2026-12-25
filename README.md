@@ -2,7 +2,7 @@
 
 ![The Anest panel in Orca, with an example project](assets/panel.png)
 
-One person leading a self-organising fleet of agents. Public beta. [Website (Chinese)](https://speaksoftly.github.io/anest/)
+One person leading a self-organising fleet of agents. Public beta. [Website](https://speaksoftly.github.io/anest/en/)
 
 Agents have no fixed roles and no manager. They share a **goal map**: what is wanted, what is known,
 what is still missing, and the check that proves each missing piece is done. Agents claim gaps, work in
@@ -97,4 +97,4 @@ orca plugin check .       # draws every state of the panel
 
 ## License
 
-[MIT](LICENSE). The website's font, Geist, is under the [OFL](website/geist-LICENSE.txt). Anest is an independent project and not made by the makers of Orca.
+[MIT](LICENSE). The website's fonts are under the OFL: [Geist](website/geist-LICENSE.txt), [Smiley Sans](website/smiley-LICENSE.txt) and [Noto Sans SC](website/noto-LICENSE.txt), the last two cut down and renamed. Anest is an independent project and not made by the makers of Orca.

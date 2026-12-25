@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050506">
+<title>Anest: lead agents that organise themselves</title>
+<meta name="description" content="Anest is a plugin for Orca. You write one sentence. Agents write the plan and the tests, split big work into pieces, claim them, and merge only what passes. Public beta, free.">
+<link rel="canonical" href="https://speaksoftly.github.io/anest/en/">
+<link rel="alternate" hreflang="zh-CN" href="https://speaksoftly.github.io/anest/">
+<link rel="alternate" hreflang="en" href="https://speaksoftly.github.io/anest/en/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://speaksoftly.github.io/anest/en/">
+<meta property="og:title" content="Anest: lead agents that organise themselves">
+<meta property="og:description" content="Anest is a plugin for Orca. You write one sentence. Agents write the plan and the tests, split big work into pieces, claim them, and merge only what passes. Public beta, free.">
+<meta property="og:image" content="https://speaksoftly.github.io/anest/en/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../home.css">
+</head>
+<body>
+<canvas class="swarm" aria-hidden="true"></canvas>
+<a class="skip" href="#main">Skip to content</a>
+<header><nav aria-label="Main"><a class="brand" href="index.html" aria-current="page">Anest</a><ul><li><a href="how.html">How it works</a></li><li><a href="start.html">Get started</a></li><li><a href="../index.html" lang="zh-CN" hreflang="zh-CN" aria-label="中文">中文</a></li></ul></nav></header>
+
+<main id="main">
+  <section class="scene first" data-form="nest">
+    <div>
+      <h1><span class="phrase">One person.</span><br><span class="phrase">A swarm of agents.</span></h1>
+      <p>Write one sentence. They split the work, claim it, check it and merge it.</p>
+      <div class="actions"><a class="button" href="start.html">Get started</a><a class="button quiet" href="how.html">See how it works</a></div>
+      <p class="small">Anest is a plugin for <a href="https://orca.dev/download">Orca</a>. Public beta, free.</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene flip" data-form="dot">
+    <div>
+      <h2>It starts with one sentence</h2>
+      <p>Say what should exist when the work is done, such as “a web page for household accounts”. Agents write the plan and the tests first.</p>
+      <p>Small work goes to one agent, start to finish. Nothing is split for the sake of it.</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene" data-form="map">
+    <div>
+      <h2><span class="phrase">Big work</span> <span class="phrase">unfolds into a map</span></h2>
+      <p>Each piece says what to build, how it is checked, and what has to be finished first.</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene flip" data-form="claim">
+    <div>
+      <h2><span class="phrase">No manager.</span> <span class="phrase">Agents claim the work.</span></h2>
+      <p>Whoever is free takes the next piece. If one stops halfway, another can carry on.</p>
+      <p>After two failures, up to three agents try different approaches at once. The first to pass wins.</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene" data-form="cube">
+    <div>
+      <h2><span class="phrase">Pass the check,</span> <span class="phrase">then become one</span></h2>
+      <p>Work that fails stays out of the result. Your own branches are never changed.</p>
+      <p>You are only asked about things that only you can decide.</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene flip" data-form="layers">
+    <div>
+      <h2><span class="phrase">Change the model.</span> <span class="phrase">Keep the memory.</span></h2>
+      <p>Claude Code, Codex and OpenCode read and write the same memory. When one plan runs out, another vendor’s agent carries on, and you move no conversations.</p>
+      <p class="small">With real models, Codex, DeepSeek and Tencent Hunyuan have taken over from each other. Claude and another vendor taking over from each other has not been tested yet.</p>
+      <dl class="kinds">
+        <div><dt>Facts</dt><dd>findings others can use</dd></div>
+        <div><dt>Dead ends</dt><dd>what was tried and didn’t work</dd></div>
+        <div><dt>Decisions</dt><dd>choices everyone follows</dd></div>
+        <div><dt>Handovers</dt><dd>where it stands and what comes next</dd></div>
+      </dl>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene" data-form="bars">
+    <div>
+      <h2><span class="phrase">Big work in</span> <span class="phrase">a third less time</span></h2>
+      <p>One task with ten pieces, six runs each way, every run fully correct. Five agents were faster and used about three times the tokens.</p>
+      <p class="small">All agents were Claude Code (Sonnet). This is one task only. <a href="https://github.com/speaksoftly/anest/blob/main/bench/README.md">Every experiment</a> is public, including the ones Anest didn’t win. Scheduling was also tested with 10,000 simulated agents, without real models.</p>
+    </div>
+    <div class="stage">
+      <dl class="bars"><div><dt>One agent</dt><dd>273<small>s</small></dd></div><div class="many"><dt>Five agents</dt><dd>182<small>s</small></dd></div></dl>
+    </div>
+  </section>
+
+  <section class="scene last" data-form="core">
+    <div class="stage" aria-hidden="true"></div>
+    <div>
+      <h2>Your sentence</h2>
+      <div class="command">
+        <pre><code>orca plugin install speaksoftly/anest</code></pre>
+        <button type="button" hidden>Copy</button>
+      </div>
+      <p class="copied" role="status"></p>
+      <div class="actions"><a class="button" href="start.html">Installation steps</a></div>
+      <p class="small">It uses your own accounts and plans. Anest never touches your sign-in details.</p>
+    </div>
+  </section>
+</main>
+
+<button class="motion" type="button" hidden>Pause motion</button>
+<footer><div class="footer-inner"><p>Anest is an Orca plugin by an independent developer. It is not made by the makers of Orca. The <span data-count>many</span> points of light on this page are an illustration, not real agents.</p><p><a href="https://github.com/speaksoftly/anest">Source code (MIT licence)</a></p></div></footer>
+
+<script defer src="../copy.js"></script>
+<script defer src="../swarm.js"></script>
+</body>
+</html>

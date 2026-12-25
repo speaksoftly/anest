@@ -68,4 +68,4 @@ Windows 上请安装 Git for Windows，并改用 `bin\anest.cmd`。
 
 ## 许可
 
-[MIT](LICENSE)。官网字体 Geist 使用 [OFL 许可证](website/geist-LICENSE.txt)。Anest 是独立项目，不是 Orca 官方出品。
+[MIT](LICENSE)。官网字体都使用 OFL 许可证：[Geist](website/geist-LICENSE.txt)、[得意黑](website/smiley-LICENSE.txt)、[Noto Sans SC](website/noto-LICENSE.txt)，后两种只保留了用到的字并改了名。Anest 是独立项目，不是 Orca 官方出品。
