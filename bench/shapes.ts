@@ -12,11 +12,13 @@ import type { Executor, Turn } from '../src/runner.ts'
 
 const WAYS = ['single', 'eyes', 'helpers', 'map', 'divide', 'briefed'] as const
 type Way = typeof WAYS[number]
-const [model, file = 'shapes.jsonl', runs = '1', waysArg = 'single,eyes,helpers,map,divide', tasksArg = 'legacy,unix,route,sql', minutes = '90'] = process.argv.slice(2)
+const [model, file = 'shapes.jsonl', runs = '1', waysArg = 'single,helpers,map,divide', tasksArg = 'python,power,unix,legacy', minutes = '90'] = process.argv.slice(2)
 const ways = waysArg.split(',') as Way[], tasks = tasksArg.split(',')
-if (!model || ways.some(w => !WAYS.includes(w))) { console.error(`usage: node bench/shapes.ts <claude model | simulate> <results.jsonl> [runs] [${WAYS.join(',')}] [legacy,unix,route,sql] [minutes]`); process.exit(2) }
-const HERE = fileURLToPath(new URL('./shapes/', import.meta.url)), WORKERS = 5, EYES = 4
+if (!model || ways.some(w => !WAYS.includes(w))) { console.error(`usage: node bench/shapes.ts <claude model | simulate> <results.jsonl> [runs] [${WAYS.join(',')}] [python,power,unix,legacy,sql,route] [minutes]`); process.exit(2) }
+const HERE = fileURLToPath(new URL('./shapes/', import.meta.url)), WORKERS = 5
 process.noDeprecation = true
+// Without this Claude Code stops helpers that still work ten minutes after their lead has stopped talking.
+process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '0'
 // Agents get a copy of Anest without this folder, so the hidden cases are not next to it.
 const app = mkdtempSync(join(tmpdir(), 'anest-app-'))
 cpSync(fileURLToPath(new URL('../src/', import.meta.url)), join(app, 'src'), { recursive: true })
@@ -46,13 +48,13 @@ You are in an empty project under Git, with what the goal names. Nobody can answ
 
 You can divide. When you do, up to ${WORKERS} copies of you go on at the same time, each in its own copy of the project. Every copy remembers all you have read, decided and written until then, so nothing has to be explained to it. After that copies don't hear from each other until their work is put together.
 
-Begin alone. Settle what everything else will rest on, and make it real: the structure, the shared code and names, one path that works from end to end, a way to test (files that "node --test" finds). As soon as what is left falls into parts that can be done side by side, mostly in different files, and are each several minutes of work, stop and divide. Don't divide work that hangs together, and don't do a part yourself first that a copy could do. If the goal is a number that different ideas could improve, get one simple version working and measured, then divide into copies that each follow a different idea; the best one is kept. If dividing never pays, finish alone.
+Begin alone, and stay alone as long as you are still finding out how things are, as long as decisions hang together, or when what is left is one thing to make better. Copies would then find out the same twice, or decide differently.
+
+Divide for one reason only: there is a lot left to write, and you could already say of each part exactly how it has to be. Then lay what all parts rest on first and make it real: the structure, the shared code and names, one path that works from end to end, a way to test (files that "node --test" finds). As soon as that stands, stop and divide. Make as few parts as keep everybody busy for about the same time, each in files of its own, and don't do a part yourself first that a copy could do. If the whole is only some minutes of work, finish alone.
 
 When you stop, end your answer with one JSON object, in one of these forms:
-{"divide": [{"key": "short-name", "work": "what this copy does and which files are its own"}, ...], "areas": [...]}
-{"race": [{"key": "short-name", "work": "the idea this copy follows"}, ...], "measure": "a command that prints the number last", "better": "lower" or "higher", "areas": [...]}
-{"done": true, "areas": [...]}
-"areas" are ${EYES} different sides of the goal, together all of it, one sentence each. Later somebody who has never seen your work checks each of them.`
+{"divide": [{"key": "short-name", "work": "what this copy does and which files are its own"}, ...]}
+{"done": true}`
 const copy = (p: Part, all: Part[]) => `You divided. You are now the copy "${p.key}", in your own copy of the project: the current directory. Only change files here; the old path is no longer yours.
 
 Your part: ${p.work}
@@ -70,22 +72,17 @@ Your part: ${p.work}
 Others are doing at the same time: ${all.filter(x => x !== p).map(x => `${x.key} (${x.work})`).join('; ')}. Leave that to them. Shared code may be changed only where your part can't do without it, and then as little as possible.
 
 Do your part completely and with care for special cases, with tests in files of their own. When you stop, "node --test" runs on everything put together.`
-const rival = (p: Part, all: Part[], news: string) => `You divided. You are now the copy "${p.key}", in your own copy of the project: the current directory. Only change files here; the old path is no longer yours.
-${news}
-The idea you follow: ${p.work}
-
-Other copies follow other ideas: ${all.filter(x => x !== p).map(x => `${x.key} (${x.work})`).join('; ')}. Afterwards all are measured one after another and only the best is kept. Other copies use this computer at the same time, so times you measure now are longer than they will be. Everything the goal asks must stay true. End with what you learned: what helped by how much, what didn't. No JSON this time.`
-const eyes = (goal: string, area: string) => `The current directory has a project that is said to be finished. This was its goal:
+const eyes = (goal: string) => `The current directory has a project that is said to be finished. This was its goal:
 
 ${goal}
 
-You have never seen it, and that is why you are asked: whoever wrote it no longer sees what is missing. Don't trust the code or its tests. ${area ? `Look at this side of the goal; others look at the rest: ${area}\n\nW` : 'W'}ork out from the goal, and from what you know of the original where it names one, what should happen in many different cases, above all the unusual ones, write them down, then try them. If the first forty unusual ones are all right, stop there. Otherwise correct every difference in the code and add a test for it. Go on until many new cases in a row are right. Don't tidy up or rewrite what works. Nobody can answer questions. At the end say how many differences you found.`
+You have never seen it, and that is why you are asked: whoever wrote it no longer sees what is missing. Don't trust the code or its tests. Work out from the goal, and from what you know of the original where it names one, what should happen in many different cases, above all the unusual ones, write them down, then try them. If the first forty unusual ones are all right, stop there. Otherwise correct every difference in the code and add a test for it. Go on until many new cases in a row are right. Don't tidy up or rewrite what works. Nobody can answer questions. At the end say how many differences you found.`
 
 interface Part { key: string; work: string }
-interface Next { divide?: Part[]; race?: Part[]; measure?: string; better?: string; areas?: string[]; done?: boolean }
+interface Next { divide?: Part[]; done?: boolean }
 function readNext(text: string): Next {
   for (let i = text.lastIndexOf('}') + 1, from = text.indexOf('{'); from >= 0 && from < i; from = text.indexOf('{', from + 1))
-    try { const x = JSON.parse(text.slice(from, i)); if (x.divide || x.race || x.done) return x } catch {}
+    try { const x = JSON.parse(text.slice(from, i)); if (x.divide || x.done) return x } catch {}
   return {}
 }
 
@@ -98,8 +95,8 @@ function simulated(task: string): Executor {
     const key = /claimed this gap: (\w+)/.exec(prompt)?.[1] ?? /copy "([\w-]+)"/.exec(prompt)?.[1] ?? 'base'
     writeFileSync(join(dir, `${key}.txt`), `${Math.random()}`)
     const sim = join(HERE, task, 'sim'); if (existsSync(sim)) cpSync(sim, dir, { recursive: true })
-    const parts = [{ key: 'x1', work: 'x' }, { key: 'x2', work: 'y' }], areas = ['a', 'b']
-    return { text: !prompt.includes('You can divide') ? 'done' : `ok {"a":1}\n${JSON.stringify(task === 'route' ? { race: parts, measure: 'node -e "console.log(Math.random())"', better: 'lower', areas } : { divide: parts, areas })}`, tokens: 1, cost: 0.01, session: 's' }
+    const parts = [{ key: 'x1', work: 'x' }, { key: 'x2', work: 'y' }]
+    return { text: !prompt.includes('You can divide') ? 'done' : `ok {"a":1}\n${JSON.stringify({ divide: parts })}`, tokens: 1, cost: 0.01, session: 's' }
   } }
 }
 
@@ -111,8 +108,8 @@ function score(task: string, dir: string): Record<string, unknown> {
 /** How often the old system answers in one run, whoever asks. */
 const ANSWERS = 300
 /** The program that nobody has the source of any more. It only runs while agents work, not while they are scored. */
-async function oldSystem() {
-  const { quote } = await import(pathToFileURL(join(HERE, 'legacy', 'oracle.mjs')).href)
+async function oldSystem(task: string) {
+  const { quote, ask = quote } = await import(pathToFileURL(join(HERE, task, 'oracle.mjs')).href)
   let left = ANSWERS
   const server = createServer((q, a) => {
     let body = ''
@@ -121,7 +118,7 @@ async function oldSystem() {
       try { order = JSON.parse(body) } catch {}
       a.setHeader('content-type', 'application/json')
       if (left <= 0) { a.statusCode = 429; a.end(JSON.stringify({ error: 'NO ANSWERS LEFT' })); return }
-      a.setHeader('x-answers-left', --left); a.end(JSON.stringify(quote(order)))
+      a.setHeader('x-answers-left', --left); a.end(JSON.stringify(ask(order)))
     })
   })
   await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok))
@@ -130,7 +127,7 @@ async function oldSystem() {
 }
 
 async function one(task: string, way: Way, run: number): Promise<Result> {
-  const old = task === 'legacy' ? await oldSystem() : null
+  const old = ['legacy', 'power'].includes(task) ? await oldSystem(task) : null
   const goal = readFileSync(join(HERE, task, 'goal.md'), 'utf8').trim().replaceAll('{ORACLE}', old?.url ?? '').replaceAll('{ANSWERS}', String(ANSWERS))
   const root = mkdtempSync(join(tmpdir(), `anest-shapes-${task}-${way}-`))
   const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=Anest', '-c', 'user.email=anest@localhost', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=/dev/null', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
@@ -172,34 +169,11 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
     if (r.done < r.total) notes.push(`${title}: ${r.done} of ${r.total} parts got through`)
     git(root, 'merge', '-q', '--ff-only', ws.resultBranch(goalId)); mark(title)
   }
-  const measure = (dir: string, cmd: string) => { const r = spawnSync(cmd, { cwd: dir, shell: true, encoding: 'utf8', timeout: 10 * 60_000, windowsHide: true }); return Number(/(-?\d+(?:\.\d+)?)\D*$/.exec(r.stdout ?? '')?.[1] ?? NaN) }
-  const race = async (n: Next, session: string) => {
-    let news = '', base = session
-    for (let round = 1; round <= 2 && !stop.signal.aborted; round++) {
-      const parts = n.race!.slice(0, WORKERS), done = await Promise.all(parts.map(async (p, i) => {
-        const dir = join(root, '.anest', 'wt', `race-${round}-${i}`), branch = `race/${round}/${i}`
-        git(root, 'worktree', 'add', '-q', '-b', branch, dir)
-        let r: Turn | undefined
-        try { r = await agent(`${p.key} (round ${round})`, { fork: base }).run(rival(p, parts, news), dir, undefined, stop.signal) } catch {}
-        save(dir, p.key)
-        return { p, dir, branch, r, value: NaN }
-      }))
-      const sign = n.better === 'higher' ? -1 : 1, before = measure(root, n.measure!)
-      for (const d of done) d.value = measure(d.dir, n.measure!)
-      const ranked = done.filter(d => Number.isFinite(d.value)).sort((a, b) => sign * (a.value - b.value)), best = ranked[0]
-      notes.push(`round ${round}: ${before} before, then ${done.map(d => `${d.p.key} ${d.value}`).join(', ')}`); say(notes.at(-1)!)
-      for (const d of done) git(root, 'worktree', 'remove', '--force', d.dir)
-      if (!best || sign * (best.value - before) >= 0 && Number.isFinite(before)) break
-      git(root, 'merge', '-q', '--ff-only', best.branch); mark(`round ${round}`)
-      base = best.r?.session ?? base
-      news = `\nThis is the next round. The project now holds the best version so far, "${best.p.key}" with ${best.value} (before: ${before}), and you remember making it. What the others found:\n${ranked.slice(1).map(d => `- ${d.p.key}, ${d.value}: ${(d.r?.text ?? '').slice(-1500)}`).join('\n')}\nBuild on the best version. Take from the others what helped and fits the idea you follow now, and go further than the last round.\n`
-    }
-  }
   try {
     try {
       if (way === 'single') await alone('single', single(goal))
       if (way === 'helpers') await alone('lead', helpers(goal), { own: true })
-      if (way === 'eyes') { await alone('single', single(goal)); for (let i = 1; i <= 3; i++) await alone(`eyes ${i}`, eyes(goal, '')) }
+      if (way === 'eyes') { await alone('single', single(goal)); for (let i = 1; i <= 3; i++) await alone(`eyes ${i}`, eyes(goal)) }
       if (way === 'map') {
         const { id } = await planGoal(ws, agent('planner'), goal, { dir: root, stop: stop.signal, log: say })
         const r = await runFleet(ws, id, Array.from({ length: WORKERS }, (_, i) => agent(`agent-${i + 1}`)), { stop: stop.signal, log: l => { if (/claimed|conflict|failed|could not/.test(l)) say(l) } })
@@ -208,12 +182,9 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
       }
       if (way === 'divide' || way === 'briefed') {
         const r = await alone('seed', seed(goal)), n = readNext(r.text)
-        notes.push(`seed: ${n.divide ? `divide into ${n.divide.map(p => p.key).join(', ')}` : n.race ? `race of ${n.race.map(p => p.key).join(', ')}` : n.done ? 'finished alone' : 'gave no answer that could be read'}`); say(notes.at(-1)!)
+        notes.push(`seed: ${n.divide ? `divide into ${n.divide.map(p => p.key).join(', ')}` : n.done ? 'finished alone' : 'gave no answer that could be read'}`); say(notes.at(-1)!)
         const parts = (n.divide ?? []).slice(0, WORKERS)
         if (parts.length) await together('parts', parts.map(p => way === 'divide' ? { key: p.key, prompt: copy(p, parts), fork: r.session } : { key: p.key, prompt: briefed(goal, p, parts) }))
-        if (n.race?.length && n.measure) await race(n, r.session!)
-        const areas = (Array.isArray(n.areas) ? n.areas : ['']).slice(0, EYES).map(String)
-        if (!stop.signal.aborted) await together('eyes', (n.race ? [''] : areas).map((a, i) => ({ key: `eyes-${i + 1}`, prompt: eyes(goal, a) })))
       }
     } catch (e: any) { if (!stop.signal.aborted) notes.push(`ended early: ${String(e.message).slice(0, 500)}`) }
     const seconds = since()

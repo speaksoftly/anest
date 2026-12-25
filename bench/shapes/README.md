@@ -6,43 +6,40 @@ The four experiments in `../README.md` could not tell the ways apart by quality,
 
 ## Tasks
 
-Each has another shape. What is right was decided by real programs, not by us.
+What is right was decided by programs, not by us. Agents are told that the scoring is hidden and that they may not use those programs.
 
-- `legacy`: the replacement of an old system whose rules nobody knows any more, but which still answers. Finding out comes
-  before writing, and nobody can have learnt the rules, because they are invented. 560 hidden orders.
-- `sql`: a database that must answer like SQLite. One core that everything hangs on. 894 hidden queries, answered by SQLite 3.54: 294 written by hand and 600 put together at random.
-- `unix`: 28 text tools like GNU coreutils. Many separate parts. 427 hidden commands, answered by coreutils 9.4.
-- `route`: a solver for delivery routes. No right answer, only better ones. 10 hidden problems. Its score is the best cost anybody reached on a problem, divided by its own, averaged; a wrong or late plan counts 0.
-
-Agents are told that the scoring is hidden and that they may not use the real programs. `score.mjs` gives the real programs full marks on `sql` and `unix`.
+- `python`: 22 parts of Python's standard library, brought to JavaScript. Much to write, in parts that don't need each other. 1028 hidden calls, answered by Python 3.13. **New.**
+- `power`: the replacement of an old system for electricity bills. Nobody knows its rules, and it answers only 300 more times, whoever asks. Finding out comes before writing. The rules are invented, so nobody can have learnt them. 560 hidden bills. **New.**
+- `unix`: 28 text tools like GNU coreutils. The same kind of work as `python`. 427 hidden commands, answered by coreutils 9.4.
+- `legacy`: an old system for parcel prices. The same kind of work as `power`. 560 hidden orders.
+- `sql` (a database that answers like SQLite, 894 hidden queries) and `route` (a solver for delivery routes, scored against the best cost anybody reached) were only used in the try-outs.
 
 ## Ways
 
 - `single`: one agent.
-- `eyes`: one agent, then three new ones, one after another, who have never seen the work and look for mistakes. It shows whether more agents help only because more work is done.
-- `helpers`: one agent that leads up to five helpers of its own. What most tools do today.
-- `map`: Anest 0.1. A planner splits the goal, five agents claim the pieces.
-- `divide`: the new way. One agent begins, until what everything rests on is real. Then it divides: up to five copies go on side by side, and each remembers everything the first one read, decided and wrote. When different ideas compete, the copies race, the best is kept, and the next round starts from it, knowing what the others found. At the end, agents who know nothing of the work look for mistakes, each on another side of the goal.
-- `briefed`: the same without the memory: the parts go to new agents with a written task. It is only run if `divide` does well, to see whether remembering is the reason.
+- `helpers`: one agent that leads up to five helpers of its own, with what Claude Code brings for it.
+- `map`: Anest 0.1. A planner splits the goal before anybody has worked on it, five agents claim the pieces.
+- `divide`: the new way. One agent begins and stays alone as long as it is still finding out. Only when there is much left to write, and it could say of every part exactly how it has to be, it divides: up to five copies go on side by side, and each remembers everything the first one read, decided and wrote. Often it never divides.
+- `briefed`: the same, but the parts go to new agents with a written task. It shows whether remembering is what makes the difference.
+- `eyes`: one agent, then three new ones, one after another, who look for mistakes. Only in the try-outs.
+
+## Try-outs, 25 December 2026
+
+One run each, `claude@sonnet` on Windows. They were used to find faults in the experiment and to shape the new way, so **they prove nothing**. What they changed:
+
+- One agent alone did far better than expected: 885 of 894 on `sql`, 427 of 427 on `unix`, and every rule of `legacy` when it could ask without limit. Hence 300 answers only.
+- New eyes at the end added nothing measurable in any run, and cost up to twice as much as the work itself. They are gone from `divide`.
+- Copies that raced with different ideas on `route` ended within 0.2% of each other, while the same program measured twice differed by 0.3%. One agent that kept improving did as well for a seventh of the money. The race is gone.
+- On `legacy` a split made before anybody knew the rules was the worst of all: 383 of 560, against 497 for one agent. `divide` decided by itself not to divide there, and to divide on `unix`.
+- Two runs of what was really the same, one agent on `legacy`, got 497 and 525. Small differences on such tasks mean nothing.
+- Helpers were once stopped by a time limit of Claude Code. That run doesn't count, and the limit is off now.
+- A copied session reports what its original cost as well, so only what is new is added up.
 
 ## Rules, fixed before the first run that counts
 
-- The same model for everything. 90 minutes at most, then what is there is scored. Runs stopped by a usage limit are done again.
-- Published for every run: score, time, cost at list prices (which counts tokens read again at their real, lower price), number of turns.
-- First one run of every way on every task. It only shows whether the experiment works and is hard enough. If the experiment itself has to change afterwards, those runs don't count, and this file says why.
-- On each task, a way is better if its average score is at least 2 points higher. Ways within 2 points of the best are
-  equal in quality. Among those the fastest wins if it is at least 20% faster than the cheapest of them and costs at most
-  twice as much. Otherwise the cheapest wins.
-- The answer is the way that wins on most tasks. If different ways win on different tasks, that is the result, and Anest has
-  to choose by the shape of the work. If one agent wins, that is said just as plainly.
-- Changed during the first try-out, before any run that counts: a copied session reports what its original cost as well, so
-  only what is new is added up. Agents no longer read the owner's own instructions for every project.
-- Also changed then: the first try-out reached 290 of the 294 hidden queries that `sql` had, so 600 harder ones were added.
-  They stay within what the goal names.
-- If the ways win on different tasks, that is the result, and Anest has to choose by the shape of the work.
-- Changed after the second try-out: with any number of questions, one agent alone found every rule of `legacy` in ten minutes
-  for 2.05 dollars, 560 of 560, by asking hundreds of thousands of times. Now there are 300 answers in all for everybody.
-- Changed after the first try-out, before any run that counts: one agent alone already got 885 of 894 on `sql` and 425 of
-  427 on `unix`, for 2.15 and 2.95 dollars, and three rounds of new eyes added next to nothing for more than twice the
-  money. So those two can only show differences in time and cost. `legacy` was added, which nobody can know by heart, the
-  rule above was written for tasks where quality is equal, and new eyes stop early when they find nothing.
+- `claude@sonnet` for everything, three runs of every way on every task, 90 minutes at most, then what is there is scored. Runs stopped by a usage limit or a computer without memory are done again. All results are published.
+- `python` and `power` count most, because the new way was not shaped on them. If they say something else than `unix` and `legacy`, they are right.
+- On a task, a way is better if its average score is at least 2 points higher and the difference is more than twice its standard error. Otherwise the two are equal in quality.
+- Among ways equal to the best, the fastest wins if it is at least 20% faster than the cheapest of them and costs at most twice as much. Otherwise the cheapest wins.
+- The answer is the way that wins, or is equal to the winner in quality and within 20% of its time and cost, on all four tasks. If there is none, Anest has to choose by the shape of the work, and that is said. If one agent alone wins, that is said just as plainly.
+- `briefed` runs three times on `python` and `unix`. Remembering makes the difference only if `divide` beats it by the same rules.
