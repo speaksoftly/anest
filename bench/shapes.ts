@@ -108,25 +108,30 @@ function score(task: string, dir: string): Record<string, unknown> {
   try { return JSON.parse(r.stdout.trim().split('\n').at(-1)!) } catch { return { error: (r.stderr || r.stdout || 'no answer').slice(-500) } }
 }
 
+/** How often the old system answers in one run, whoever asks. */
+const ANSWERS = 300
 /** The program that nobody has the source of any more. It only runs while agents work, not while they are scored. */
 async function oldSystem() {
   const { quote } = await import(pathToFileURL(join(HERE, 'legacy', 'oracle.mjs')).href)
+  let left = ANSWERS
   const server = createServer((q, a) => {
     let body = ''
     q.setEncoding('utf8').on('data', d => { body += d }).on('end', () => {
       let order: unknown
       try { order = JSON.parse(body) } catch {}
-      a.setHeader('content-type', 'application/json'); a.end(JSON.stringify(quote(order)))
+      a.setHeader('content-type', 'application/json')
+      if (left <= 0) { a.statusCode = 429; a.end(JSON.stringify({ error: 'NO ANSWERS LEFT' })); return }
+      a.setHeader('x-answers-left', --left); a.end(JSON.stringify(quote(order)))
     })
   })
   await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok))
   let open = true
-  return { url: `http://127.0.0.1:${(server.address() as { port: number }).port}/quote`, close: () => { if (open) { open = false; server.closeAllConnections(); server.close() } } }
+  return { asked: () => ANSWERS - left, url: `http://127.0.0.1:${(server.address() as { port: number }).port}/quote`, close: () => { if (open) { open = false; server.closeAllConnections(); server.close() } } }
 }
 
 async function one(task: string, way: Way, run: number): Promise<Result> {
   const old = task === 'legacy' ? await oldSystem() : null
-  const goal = readFileSync(join(HERE, task, 'goal.md'), 'utf8').trim().replaceAll('{ORACLE}', old?.url ?? '')
+  const goal = readFileSync(join(HERE, task, 'goal.md'), 'utf8').trim().replaceAll('{ORACLE}', old?.url ?? '').replaceAll('{ANSWERS}', String(ANSWERS))
   const root = mkdtempSync(join(tmpdir(), `anest-shapes-${task}-${way}-`))
   const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=Anest', '-c', 'user.email=anest@localhost', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=/dev/null', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   const save = (cwd: string, what: string) => { git(cwd, 'add', '-A', '--', '.', ':(exclude,glob)**/node_modules/**'); if (git(cwd, 'status', '--porcelain', '-uno')) git(cwd, 'commit', '-qm', what) }
@@ -212,6 +217,7 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
       }
     } catch (e: any) { if (!stop.signal.aborted) notes.push(`ended early: ${String(e.message).slice(0, 500)}`) }
     const seconds = since()
+    if (old) notes.push(`asked the old system ${old.asked()} times`)
     old?.close()
     save(root, 'End')
     // On a clean copy, so nothing that was left lying around helps.

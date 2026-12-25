@@ -40,6 +40,8 @@ Agents are told that the scoring is hidden and that they may not use the real pr
 - Also changed then: the first try-out reached 290 of the 294 hidden queries that `sql` had, so 600 harder ones were added.
   They stay within what the goal names.
 - If the ways win on different tasks, that is the result, and Anest has to choose by the shape of the work.
+- Changed after the second try-out: with any number of questions, one agent alone found every rule of `legacy` in ten minutes
+  for 2.05 dollars, 560 of 560, by asking hundreds of thousands of times. Now there are 300 answers in all for everybody.
 - Changed after the first try-out, before any run that counts: one agent alone already got 885 of 894 on `sql` and 425 of
   427 on `unix`, for 2.15 and 2.95 dollars, and three rounds of new eyes added next to nothing for more than twice the
   money. So those two can only show differences in time and cost. `legacy` was added, which nobody can know by heart, the
