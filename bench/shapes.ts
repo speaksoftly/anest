@@ -3,6 +3,7 @@
 // usage: node bench/shapes.ts <claude model | simulate> <results.jsonl> [runs] [ways] [tasks] [minutes]
 //        Finished runs are read back from the results file, so it can be stopped and started again.
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createServer } from 'node:http'
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -11,9 +12,9 @@ import type { Executor, Turn } from '../src/runner.ts'
 
 const WAYS = ['single', 'eyes', 'helpers', 'map', 'divide', 'briefed'] as const
 type Way = typeof WAYS[number]
-const [model, file = 'shapes.jsonl', runs = '1', waysArg = 'single,eyes,helpers,map,divide', tasksArg = 'sql,unix,route', minutes = '90'] = process.argv.slice(2)
+const [model, file = 'shapes.jsonl', runs = '1', waysArg = 'single,eyes,helpers,map,divide', tasksArg = 'legacy,unix,route,sql', minutes = '90'] = process.argv.slice(2)
 const ways = waysArg.split(',') as Way[], tasks = tasksArg.split(',')
-if (!model || ways.some(w => !WAYS.includes(w))) { console.error(`usage: node bench/shapes.ts <claude model | simulate> <results.jsonl> [runs] [${WAYS.join(',')}] [sql,unix,route] [minutes]`); process.exit(2) }
+if (!model || ways.some(w => !WAYS.includes(w))) { console.error(`usage: node bench/shapes.ts <claude model | simulate> <results.jsonl> [runs] [${WAYS.join(',')}] [legacy,unix,route,sql] [minutes]`); process.exit(2) }
 const HERE = fileURLToPath(new URL('./shapes/', import.meta.url)), WORKERS = 5, EYES = 4
 process.noDeprecation = true
 // Agents get a copy of Anest without this folder, so the hidden cases are not next to it.
@@ -78,7 +79,7 @@ const eyes = (goal: string, area: string) => `The current directory has a projec
 
 ${goal}
 
-You have never seen it, and that is why you are asked: whoever wrote it no longer sees what is missing. Don't trust the code or its tests. ${area ? `Look at this side of the goal; others look at the rest: ${area}\n\nW` : 'W'}ork out from the goal, and from what you know of the original where it names one, what should happen in many different cases, above all the unusual ones, write them down, then try them. Correct every difference in the code and add a test for it. Go on until many new cases in a row are right. Don't tidy up or rewrite what works. Nobody can answer questions. At the end say how many differences you found.`
+You have never seen it, and that is why you are asked: whoever wrote it no longer sees what is missing. Don't trust the code or its tests. ${area ? `Look at this side of the goal; others look at the rest: ${area}\n\nW` : 'W'}ork out from the goal, and from what you know of the original where it names one, what should happen in many different cases, above all the unusual ones, write them down, then try them. If the first forty unusual ones are all right, stop there. Otherwise correct every difference in the code and add a test for it. Go on until many new cases in a row are right. Don't tidy up or rewrite what works. Nobody can answer questions. At the end say how many differences you found.`
 
 interface Part { key: string; work: string }
 interface Next { divide?: Part[]; race?: Part[]; measure?: string; better?: string; areas?: string[]; done?: boolean }
@@ -107,8 +108,25 @@ function score(task: string, dir: string): Record<string, unknown> {
   try { return JSON.parse(r.stdout.trim().split('\n').at(-1)!) } catch { return { error: (r.stderr || r.stdout || 'no answer').slice(-500) } }
 }
 
+/** The program that nobody has the source of any more. It only runs while agents work, not while they are scored. */
+async function oldSystem() {
+  const { quote } = await import(pathToFileURL(join(HERE, 'legacy', 'oracle.mjs')).href)
+  const server = createServer((q, a) => {
+    let body = ''
+    q.setEncoding('utf8').on('data', d => { body += d }).on('end', () => {
+      let order: unknown
+      try { order = JSON.parse(body) } catch {}
+      a.setHeader('content-type', 'application/json'); a.end(JSON.stringify(quote(order)))
+    })
+  })
+  await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok))
+  let open = true
+  return { url: `http://127.0.0.1:${(server.address() as { port: number }).port}/quote`, close: () => { if (open) { open = false; server.closeAllConnections(); server.close() } } }
+}
+
 async function one(task: string, way: Way, run: number): Promise<Result> {
-  const goal = readFileSync(join(HERE, task, 'goal.md'), 'utf8').trim()
+  const old = task === 'legacy' ? await oldSystem() : null
+  const goal = readFileSync(join(HERE, task, 'goal.md'), 'utf8').trim().replaceAll('{ORACLE}', old?.url ?? '')
   const root = mkdtempSync(join(tmpdir(), `anest-shapes-${task}-${way}-`))
   const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=Anest', '-c', 'user.email=anest@localhost', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=/dev/null', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   const save = (cwd: string, what: string) => { git(cwd, 'add', '-A', '--', '.', ':(exclude,glob)**/node_modules/**'); if (git(cwd, 'status', '--porcelain', '-uno')) git(cwd, 'commit', '-qm', what) }
@@ -194,6 +212,7 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
       }
     } catch (e: any) { if (!stop.signal.aborted) notes.push(`ended early: ${String(e.message).slice(0, 500)}`) }
     const seconds = since()
+    old?.close()
     save(root, 'End')
     // On a clean copy, so nothing that was left lying around helps.
     const dir = mkdtempSync(join(tmpdir(), 'anest-score-'))
@@ -204,7 +223,7 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
     rmSync(keep, { recursive: true, force: true }); cpSync(dir, keep, { recursive: true, filter: f => !/[\\/]\.git$/.test(f) }); rmSync(dir, { recursive: true, force: true })
     const sum = (f: (s: Result['steps'][number]) => number) => steps.reduce((n, s) => n + f(s), 0)
     return { model, task, way, run, score: s, curve, seconds, cost: Number(sum(s => s.cost).toFixed(3)), tokens: sum(s => s.tokens), sessions: steps.length, steps, timedOut: stop.signal.aborted && !limit, notes, ...(limit ? { void: `usage limit: ${limit}` } : notes.some(n => FULL.test(n)) && { void: 'the computer ran out of memory' }) }
-  } finally { clearTimeout(timer); ws.map.close(); try { rmSync(root, { recursive: true, force: true, maxRetries: 5 }) } catch {} }
+  } finally { clearTimeout(timer); old?.close(); ws.map.close(); try { rmSync(root, { recursive: true, force: true, maxRetries: 5 }) } catch {} }
 }
 
 mkdirSync(dirname(resolve(file)), { recursive: true })
