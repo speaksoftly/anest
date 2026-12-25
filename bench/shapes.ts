@@ -113,18 +113,25 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
   const ws = new Workspace(root), stop = new AbortController(), start = Date.now(), since = () => Math.round((Date.now() - start) / 1000)
   const timer = setTimeout(() => stop.abort(), Number(minutes) * 60_000)
   const steps: Result['steps'] = [], notes: string[] = []
+  /** Sessions report all they ever cost, copies also what came before they were copied. Only what is new counts. */
+  const spent = new Map<string, number>()
   let limit = ''
   const say = (l: string) => console.log(`    ${since()}s ${l}`)
   /** An agent whose every turn is written down. Only the helpers' way may start agents of its own. */
   const agent = (name: string, o: { fork?: string; own?: boolean } = {}): Executor => {
-    const make = (fork: boolean) => model === 'simulate' ? simulated(task) : new ClaudeCodeExecutor(undefined, { model, fork, args: o.own ? [] : ['--disallowedTools', 'Agent,Task,Workflow'] })
+    const make = (fork: boolean) => model === 'simulate' ? simulated(task) : new ClaudeCodeExecutor(undefined, { model, fork, args: ['--setting-sources', 'project', ...(o.own ? [] : ['--disallowedTools', 'Agent,Task,Workflow'])] })
     const e = make(false), first = make(true)
     return { name: 'claude', route: e.route, async run(prompt, dir, resume, s) {
       const from = since(); say(`${name} starts`)
-      let r: Turn | undefined
-      try { r = resume ? await e.run(prompt, dir, resume, s) : o.fork ? await first.run(prompt, dir, o.fork, s) : await e.run(prompt, dir, undefined, s); return r }
+      let r: Turn | undefined, cost = 0
+      try {
+        r = resume ? await e.run(prompt, dir, resume, s) : o.fork ? await first.run(prompt, dir, o.fork, s) : await e.run(prompt, dir, undefined, s)
+        cost = (r.cost ?? 0) - (spent.get(resume ?? o.fork ?? '') ?? 0)
+        if (r.session) spent.set(r.session, r.cost ?? 0)
+        return r
+      }
       catch (x: any) { if (x instanceof UsageLimitError) { limit ||= x.message; stop.abort() } else if (!stop.signal.aborted) notes.push(`${name}: ${String(x.message).slice(0, 300)}`); throw x }
-      finally { steps.push({ name, from, to: since(), cost: r?.cost ?? 0, tokens: r?.tokens ?? 0 }); say(`${name} ends${r?.cost ? `, $${r.cost.toFixed(2)}` : ''}`) }
+      finally { steps.push({ name, from, to: since(), cost, tokens: r?.tokens ?? 0 }); say(`${name} ends${cost ? `, $${cost.toFixed(2)}` : ''}`) }
     } }
   }
   const alone = async (name: string, prompt: string, o: { own?: boolean } = {}) => { try { return await agent(name, o).run(prompt, root, undefined, stop.signal) } finally { save(root, name) } }

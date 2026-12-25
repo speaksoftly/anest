@@ -25,7 +25,7 @@ export interface Executor {
 }
 /** session lets the same agent go on later, knowing what it already did. */
 export interface Turn { text: string; tokens: number; session?: string; plan?: PlanUse
-  /** What it would have cost at list prices, in dollars, when the agent says so. Read-again tokens count at their lower price. */
+  /** What the whole session, with everything it was continued or copied from, would have cost at list prices, in dollars, when the agent says so. Read-again tokens count at their lower price. */
   cost?: number }
 /** How full the owner's plan is, in percent, and when it starts again, in milliseconds. */
 export interface PlanUse { used: number; resetsAt?: number

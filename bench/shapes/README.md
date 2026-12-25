@@ -29,4 +29,6 @@ Agents are told that the scoring is hidden and that they may not use the real pr
 - Published for every run: score, time, cost at list prices (which counts tokens read again at their real, lower price), number of turns.
 - First one run of every way on every task. It only shows whether the experiment works and is hard enough. If the experiment itself has to change afterwards, those runs don't count, and this file says why.
 - `divide` becomes the default of Anest only if its score, averaged over the three tasks, is at least 2 points above every other way, or if it is within 2 points of the best and takes at least 20% less time or costs at least 20% less than that one. Otherwise the way that wins by the same rule is the answer, also when that is one agent.
+- Changed during the first try-out, before any run that counts: a copied session reports what its original cost as well, so
+  only what is new is added up. Agents no longer read the owner's own instructions for every project.
 - If the ways win on different tasks, that is the result, and Anest has to choose by the shape of the work.
