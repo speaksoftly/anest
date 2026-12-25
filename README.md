@@ -2,7 +2,7 @@
 
 ![The Anest panel in Orca, with an example project](assets/panel.png)
 
-One person leading a self-organising fleet of agents. Public beta. [Website](https://speaksoftly.github.io/anest/en/)
+One person leading a self-organising fleet of agents. Public beta.
 
 Agents have no fixed roles and no manager. They share a **goal map**: what is wanted, what is known,
 what is still missing, and the check that proves each missing piece is done. Agents claim gaps, work in

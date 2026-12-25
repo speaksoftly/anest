@@ -7,7 +7,7 @@
   "version": "0.1.0",
   "license": "MIT",
   "repository": "https://github.com/speaksoftly/anest",
-  "homepage": "https://speaksoftly.github.io/anest/",
+  "homepage": "https://github.com/speaksoftly/anest",
   "icon": "assets/icon.png",
   "cover": { "path": "assets/cover.jpg", "alt": "A ring of white points of light around a glowing orange core, with the words: Anest. One person. A swarm of agents." },
   "screenshots": [{ "path": "assets/panel.png", "alt": "The Anest panel beside a terminal: four of eight pieces are done, two agents are working and one question waits for an answer", "caption": "An example project" }],

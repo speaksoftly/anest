@@ -434,6 +434,8 @@ footer a { color: inherit; }
   cursor: pointer;
 }
 .motion:hover { color: var(--ink); }
+/* 拉到最底时给按钮留出位置，不盖住页脚的链接 */
+.motion:not([hidden]) + footer { padding-bottom: 4.75rem; }
 
 /* ---------- 手机 ---------- */
 @media (max-width: 48rem) {
