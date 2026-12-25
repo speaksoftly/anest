@@ -1,0 +1,10 @@
+{
+  "title": "A command that turns raw customer feedback into a digest",
+  "protect": ["tests", "sample.txt"],
+  "gaps": [
+    { "key": "parse", "title": "Parse the feedback file", "spec": "src/parse.js exports parse(text). See tests/parse.test.js.", "check": "node --test tests/parse.test.js" },
+    { "key": "classify", "title": "Tell problems from praise", "spec": "src/classify.js exports classify(text). See tests/classify.test.js. Handle ordinary wording beyond the examples.", "check": "node --test tests/classify.test.js" },
+    { "key": "digest", "title": "Print the digest", "spec": "src/digest.js <file>, built on parse and classify. Leave out empty sections; 'other' goes last under '## Other (n)'. See tests/digest.test.js.", "check": "node --test tests/digest.test.js", "needs": ["parse", "classify"] },
+    { "key": "docs", "title": "Explain how to use it", "spec": "Add a Usage section to README.md with a real example command and its real output.", "check": "grep -q '## Usage' README.md && grep -q 'src/digest.js' README.md", "needs": ["digest"] }
+  ]
+}

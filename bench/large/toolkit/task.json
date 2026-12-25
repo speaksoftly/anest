@@ -1,0 +1,77 @@
+{
+  "title": "A toolkit of ten modules and a report command",
+  "gaps": [
+    {
+      "key": "csv",
+      "title": "Read and write CSV",
+      "spec": "src/csv.js exports parseCsv(text, {separator = ',', header = false} = {}) and toCsv(rows, {separator = ','} = {}). parseCsv returns an array of rows, each an array of strings. Rows end with LF or CRLF. A line break at the very end adds no row, an empty line elsewhere is a row with one empty field, and empty text gives []. A field whose first character is a double quote is quoted: it runs to the closing quote, may contain separators and line breaks (kept as they are), and \"\" in it stands for one quote. A quote later in an unquoted field is an ordinary character. A quote that is never closed throws Error('Unclosed quote at line <n>'), n being the line of the text, from 1, where that field starts. With header true the first row names the columns and the result is an array of objects; missing fields are '' and extra fields are left out. toCsv joins rows with LF, without a line break at the end. null and undefined are written as empty, everything else with String(). A field is quoted only when it contains the separator, a quote, CR or LF, or starts or ends with a space. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/csv.test.js"
+    },
+    {
+      "key": "glob",
+      "title": "Match paths against patterns",
+      "spec": "src/glob.js exports matches(pattern, path), true or false for the whole path, case-sensitive, with / between segments. * is any number of characters except /, ? is one character except /, [abc] [a-z] and [!abc] are one character except /. ** as a whole segment matches any number of whole segments, also none: a/**/b matches a/b and a/x/y/b. At the end it needs at least one: a/** matches a/b and a/b/c but not a. Next to other characters in a segment ** is the same as *. {x,y} are alternatives, which may be empty, nested, and contain / or any of the above. Braces without a comma are ordinary characters. A backslash makes the next character an ordinary one. A segment that starts with a dot is only matched when the pattern's segment starts with a written dot: *, ?, [ ] and ** never match it. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/glob.test.js"
+    },
+    {
+      "key": "semver",
+      "title": "Compare versions and ranges",
+      "spec": "src/semver.js exports parse(text), compare(a, b) and satisfies(version, range), following semver.org and npm's range rules. parse returns {major, minor, patch, pre}, pre being an array of the pre-release parts, all-digit parts as numbers. Build metadata is allowed and left out. Leading zeros in numbers, missing parts or anything else throw Error('Bad version \"<text>\"'). compare takes two version texts and returns -1, 0 or 1 by semver precedence. satisfies: || separates alternatives, spaces mean \"and\". Comparators are <, <=, >, >=, = or nothing, ^, ~, and hyphen ranges \"1.2 - 2.3\". Versions may be partial or use x, X or *: 1.2 means >=1.2.0 <1.3.0, >1.2 means >=1.3.0, <=1.2 means <1.3.0, ~1 means >=1.0.0 <2.0.0, ^0.2.3 means >=0.2.3 <0.3.0, ^0.0.3 means >=0.0.3 <0.0.4, ^0.0 means >=0.0.0 <0.1.0. An empty range is the same as *. A space may follow a comparator. A version with a pre-release only satisfies an alternative when one of its comparators has the same major.minor.patch and a pre-release too. Anything unreadable in a range throws an Error whose message starts with: Bad range ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/semver.test.js"
+    },
+    {
+      "key": "cron",
+      "title": "Next time of a cron expression",
+      "spec": "src/cron.js exports next(expression, from): the first Date strictly after the Date from, on a whole minute, that fits the expression. All in UTC. null when there is none in the next 10 years. Five fields separated by spaces: minute 0-59, hour 0-23, day of month 1-31, month 1-12, weekday 0-7 where 0 and 7 are both Sunday. A field is a list with commas of: *, a number, a range a-b, and any of these with a step /n. a/n means from a to the end of the field. Months can be jan-dec and weekdays sun-sat, in any case, also in ranges. When neither day of month nor weekday is exactly *, a day fits when either of them fits. Otherwise both must fit. A field that is out of range, has a range that runs backwards, a step that is not a whole number above 0, or anything else unreadable throws Error('Bad cron field \"<the whole field>\"'). A different number of fields throws Error('A cron expression has 5 fields'). ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/cron.test.js"
+    },
+    {
+      "key": "diff",
+      "title": "Compare and patch texts",
+      "spec": "src/diff.js exports diffLines(before, after), unified(before, after, {context = 3} = {}) and applyPatch(before, patch). Texts are split at LF only; empty text has no lines. diffLines returns an array of {op, line} with op ' ', '-' or '+', keeping as many lines as possible. Within each run of changes, all '-' come before all '+'. unified returns hunks joined with LF, without a line break at the end and without file names, or '' when nothing changed. A hunk is \"@@ -<start>,<count> +<start>,<count> @@\" followed by its lines, each with its op in front. Counts are always written. Starts count from 1; when a count is 0, that start is the number of the line before (0 at the top). context is the number of unchanged lines around changes; changes with at most 2 * context unchanged lines between them share a hunk. applyPatch applies what unified returns, for any context, and gives back the after text. An empty patch changes nothing. When a ' ' or '-' line is not what stands in before, it throws Error('Patch does not apply at line <n>'), n being the line of before, from 1. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/diff.test.js"
+    },
+    {
+      "key": "template",
+      "title": "Fill in templates",
+      "spec": "src/template.js exports render(text, data = {}). {{path}} puts in a value with & < > \" ' escaped as &amp; &lt; &gt; &quot; &#39;. {{{path}}} puts it in unescaped. null, undefined and missing values give nothing, anything else is written with String(). Spaces inside the braces are allowed. {{! a comment }} gives nothing and may span lines. All other text, line breaks included, stays exactly as it is. {{#if path}}...{{else}}...{{/if}}: the first part when the value is truthy; an empty array counts as false. {{#each path}}...{{else}}...{{/each}}: the first part for each item, the second when it is empty or not an array. {{else}} is optional and blocks may nest. A path is names with dots, such as a.b.0. In each, this is the item (this.name also works) and @index its position from 0. The first name of a path is looked up in the item of the innermost each, then in the ones around it, then in data. Only own properties count, so {{constructor}} gives nothing. A block that is never closed throws Error('Unclosed {{#if}}') or Error('Unclosed {{#each}}'), naming the innermost open one. A closing tag that doesn't fit the innermost open block throws Error('Unexpected {{/if}}') or Error('Unexpected {{/each}}'), and an {{else}} outside a block or a second one in a block throws Error('Unexpected {{else}}'). ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/template.test.js"
+    },
+    {
+      "key": "schema",
+      "title": "Validate data against a schema",
+      "spec": "src/schema.js exports validate(schema, value), an array of {path, message}, empty when the value is valid, in any order. path is '' for the value itself, otherwise such as user.tags[0].name. Supported, with their exact messages: type, one of string number integer boolean object array null or an array of these (\"must be string\", \"must be string or null\"; 1.0 is an integer; null and arrays are not objects); enum (\"must be one of <the values as JSON, joined with ', '>\"); minimum and maximum (\"must be at least 1\", \"must be at most 9\"); minLength and maxLength in Unicode characters, not UTF-16 units (\"must have at least 1 characters\", \"must have at most 9 characters\"); pattern, anywhere in the text (\"must match <pattern>\"); minItems (\"must have at least 1 items\"); uniqueItems (\"must not repeat items\"); items, one schema for all; properties; required (\"is required\", with the path of the missing property); additionalProperties: false (\"is not allowed\", with the path of the extra property); anyOf, a list of schemas (one error, \"must match one of the alternatives\"); $ref to \"#/definitions/<name>\" of the root schema, also recursive (an unknown one throws Error('Unknown reference \"<ref>\"')). enum and uniqueItems compare objects and arrays by content, whatever the order of keys. When type fails, nothing else is checked for that value. Otherwise all errors are reported. Rules for other types are ignored: minimum says nothing about a string. Only own properties count. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/schema.test.js"
+    },
+    {
+      "key": "query",
+      "title": "Query records with a small language",
+      "spec": "src/query.js exports query(records, text) for an array of objects: select <* or fields> [where <condition>] [order by <fields>] [limit <n>]. It returns a new array and never changes the records. Keywords are in any case. A field is a name or a path with dots (address.city); a missing one is null. \"field as name\" renames; without it the key is the path as written. * gives whole records. Values are numbers (also negative and decimal), 'text' with '' for a quote inside, true, false and null. Conditions: = != < <= > >=, \"in (value, ...)\", \"like 'pattern'\" with % for any text and _ for one character, on the whole text, ignoring case, \"is null\", \"is not null\", and a field alone, which is true when its value is truthy. not binds tighter than and, and binds tighter than or, and there are parentheses. = and != compare without conversion: 1 is not '1', and = null fits null. < <= > >= are false when either side is null or the types differ. like is false for anything but text. order by takes several fields of the records, each with asc or desc. Going up, null comes first, then numbers, then text (by character code), then the rest; records that are equal keep their order, also with desc. limit is a whole number from 0. Anything that doesn't fit throws Error('Unexpected \"<word or sign as written>\"') for the first word, value or sign that doesn't fit, or Error('Unexpected end'). ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/query.test.js"
+    },
+    {
+      "key": "duration",
+      "title": "Read and write durations",
+      "spec": "src/duration.js exports parseDuration(text), formatDuration(ms, {parts = 2} = {}) and relative(from, to). Units: w, d, h, m, s, ms. parseDuration('1h 30m') gives milliseconds, rounded to a whole number. Numbers may have decimals (1.5h), spaces between the pieces are optional, units go from large to small and each appears at most once. A minus in front makes the whole negative. Anything else, also an empty text or a number without a unit, throws Error('Bad duration \"<text>\"'). formatDuration starts at the largest unit that fits and uses at most that many consecutive units (parts), rounding to the last of them, and leaves out units that are 0: 3661000 gives '1h 1m', 3600500 gives '1h', 1500 gives '1s 500ms', and 3599600 rounds up to '1h'. Halves round up. 0 gives '0s'. Negative ones have a minus in front. relative takes two Dates or millisecond numbers and says when to is, seen from from: 'now' when they are less than a second apart, otherwise 'in 5 minutes', 'in 1 hour' or '3 days ago', with the largest unit from week to second that fits, rounded, halves up. When that rounds up to a full larger unit, it is written as that: 59 minutes and 40 seconds is 1 hour. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/duration.test.js"
+    },
+    {
+      "key": "table",
+      "title": "Print aligned tables",
+      "spec": "src/table.js exports width(text) and table(rows, {columns, maxWidth = Infinity} = {}). width is the number of terminal columns: Chinese, Japanese and Korean characters, full-width forms and emoji take 2, everything else 1. table takes an array of objects and returns a header line, a line of dashes and one line per row, joined with LF, without a line break at the end. columns gives the names and their order; by default all keys in the order they first appear. Columns are as wide as their widest cell or name and are separated by two spaces; the dashes fill each column's width. Alignment goes by width(). A column whose values, null and undefined aside, are all numbers, with at least one, is aligned right, name included. Others are aligned left. Spaces at the end of header and row lines are removed. null and undefined are empty, objects and arrays are written as JSON, everything else with String(), and line breaks in a cell become one space each. A cell or name wider than maxWidth is cut to as many characters as fit in maxWidth together with a … (width 1) at its end. No columns at all gives ''. ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/table.test.js"
+    },
+    {
+      "key": "report",
+      "title": "The report command",
+      "spec": "src/report.js: node src/report.js <file.csv> [--query \"<text>\"] [--format table|csv|json] [--template <file>], built on the other modules in src/. It reads the CSV with its header row. Empty fields become null, numbers such as 12, -3 and 4.50 become numbers (but 007 stays text), true and false become booleans, everything else stays text. The query (default: select *) picks the rows. Format table is the default and prints the table, or \"No rows\" when there are none. csv prints a header row and the rows. json prints the array with two spaces of indentation. All three end with a line break. --template prints the template filled in with {rows, count}, exactly, without anything added. Without a file, with an unknown option or format, with an option that lacks its value, or with both --format and --template it prints to stderr: Usage: report <file.csv> [--query \"<text>\"] [--format table|csv|json] [--template <file>] and exits with 2. Any other failure prints \"Error: <message>\" to stderr and exits with 1; for a file that can't be read the message is: Can't read <file as given> ES modules in src/, no dependencies, Node 22.",
+      "check": "node --test tests/report.test.js",
+      "needs": [
+        "csv",
+        "query",
+        "table",
+        "template"
+      ]
+    }
+  ]
+}

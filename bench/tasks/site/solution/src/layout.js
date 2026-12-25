@@ -1,0 +1,2 @@
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+export const layout = ({ title, html, nav, current }) => `<!doctype html>\n<html><head><meta charset="utf-8"><title>${esc(title)}</title></head><body><nav>${nav.map(n => `<a href="${esc(n.path)}"${n.path === current ? ' aria-current="page"' : ''}>${esc(n.title)}</a>`).join('')}</nav><main>${html}</main></body></html>\n`

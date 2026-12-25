@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050506">
+<title>开始使用 · Anest</title>
+<meta name="description" content="安装 Anest 需要什么、用哪条命令、怎样写下第一个目标，以及做完后怎样打开成果、提出修改。">
+<link rel="canonical" href="https://speaksoftly.github.io/anest/start.html">
+<link rel="alternate" hreflang="zh-CN" href="https://speaksoftly.github.io/anest/start.html">
+<link rel="alternate" hreflang="en" href="https://speaksoftly.github.io/anest/en/start.html">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://speaksoftly.github.io/anest/start.html">
+<meta property="og:title" content="开始使用 · Anest">
+<meta property="og:description" content="安装 Anest 需要什么、用哪条命令、怎样写下第一个目标，以及做完后怎样打开成果、提出修改。">
+<meta property="og:image" content="https://speaksoftly.github.io/anest/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="start.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header><nav aria-label="主导航"><a class="brand" href="index.html">Anest</a><ul><li><a href="index.html">首页</a></li><li><a href="how.html">工作方式</a></li><li><a href="start.html" aria-current="page">开始使用</a></li><li><a href="en/start.html" lang="en" hreflang="en" aria-label="English">EN</a></li></ul></nav></header>
+
+<main id="main">
+  <section class="intro">
+    <h1><span class="phrase">装好 Anest，</span><span class="phrase">写下第一句话</span></h1>
+    <p class="lead">安装只有一条命令。之后你写目标，智能体拆分、动手、检查，做完由你来看成果。</p>
+  </section>
+
+  <section class="part" aria-labelledby="need">
+    <div class="aside">
+      <h2 id="need">先准备好</h2>
+      <p>Anest 是 Orca 的插件，所以要先装 Orca。</p>
+    </div>
+    <dl class="terms">
+      <div><dt>Orca</dt><dd>1.4.276 或更新版本，<a href="https://orca.dev/download">从官网下载</a></dd></div>
+      <div><dt>Node.js</dt><dd>22.18 或更新版本，<a href="https://nodejs.org/">从官网下载</a></dd></div>
+      <div><dt>Git</dt><dd>装好即可，<a href="https://git-scm.com/downloads">从官网下载</a></dd></div>
+      <div><dt>智能体</dt><dd>Claude Code、Codex、OpenCode，或任何能在命令行运行的智能体。用你自己的账号和额度。</dd></div>
+    </dl>
+  </section>
+
+  <section class="part" aria-labelledby="steps">
+    <div class="aside">
+      <h2 id="steps"><span class="phrase">从安装</span><span class="phrase">到成果</span></h2>
+      <p>这里用一个记账网页举例。换成你想做的东西，步骤一样。</p>
+    </div>
+    <ol class="steps">
+      <li>
+        <h3>安装插件</h3>
+        <p>打开终端，运行这条命令：</p>
+        <div class="command">
+          <pre><code>orca plugin install speaksoftly/anest</code></pre>
+          <button type="button" hidden>复制</button>
+        </div>
+        <p class="copied" role="status"></p>
+      </li>
+      <li>
+        <h3>写一句话</h3>
+        <p>在 Anest 面板里写下你想要什么。</p>
+        <figure class="say">
+          <figcaption>例如</figcaption>
+          <p>做一个记账网页。</p>
+        </figure>
+      </li>
+      <li>
+        <h3>看看拆出来的小块</h3>
+        <p>智能体会写好计划。活大时拆成几块，每一块都带测试。</p>
+      </li>
+      <li>
+        <h3>按“启动”</h3>
+        <p>智能体自己认领小块，检查通过才合并。只有你能决定的事，会作为问题出现在面板和系统通知里。</p>
+      </li>
+      <li>
+        <h3>打开成果</h3>
+        <p>做完后，打开成果，自己用一遍。</p>
+      </li>
+      <li>
+        <h3>不满意，就写下要改什么</h3>
+        <p>和第一次一样，用平常的话写。</p>
+        <figure class="say">
+          <figcaption>例如</figcaption>
+          <p>把月份切换放到页面顶部。</p>
+        </figure>
+      </li>
+    </ol>
+  </section>
+
+  <section class="part band" aria-labelledby="trouble">
+    <div class="aside">
+      <h2 id="trouble"><span class="phrase">可能遇到的</span><span class="phrase">问题</span></h2>
+    </div>
+    <div class="answers">
+      <h3>装不上</h3>
+      <p>先核对版本：Orca 不低于 1.4.276，Node.js 不低于 22.18，并且装了 Git。</p>
+
+      <h3>有一块总是做不成</h3>
+      <p>失败两次后，最多三个智能体会用不同方法同时尝试。先通过检查的那个胜出。</p>
+
+      <h3>一家的额度用完了</h3>
+      <p>半成品和记录会交给别家的智能体继续做。你不用搬运对话。</p>
+
+      <h3>担心账号安全</h3>
+      <p>智能体用的是你自己的账号，Anest 不接触登录信息。</p>
+
+      <h3>要不要付费</h3>
+      <p>Anest 现在是公开测试版，免费。智能体用的是你自己的额度。</p>
+
+      <div class="actions"><a class="button quiet" href="how.html">看看工作方式</a></div>
+    </div>
+  </section>
+</main>
+
+<footer><div class="footer-inner"><p>Anest 是 Orca 的插件，由独立开发者制作，不是 Orca 官方出品。</p><p><a href="https://github.com/speaksoftly/anest">源代码（MIT 许可证）</a></p></div></footer>
+
+<script defer src="copy.js"></script>
+</body>
+</html>

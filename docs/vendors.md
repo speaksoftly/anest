@@ -1,0 +1,35 @@
+# 供应商清单
+
+2026-12-24。“通过”只指真实模型双向跑通了 `anest trial`。
+
+| 供应商 | 接入方式 | 账号 | 状态 |
+|---|---|---|---|
+| Anthropic | Claude Code | 有（Max） | 单独使用已通过：2 个 Claude Code 在 Windows 上做完官网，6 块都一次通过检查。与别家的双向接力还没测 |
+| OpenAI | Codex | 有（另一台电脑） | **通过**，与 DeepSeek 双向，Windows |
+| DeepSeek | OpenCode 免费模型 `deepseek-v4.1-flash-free` | 不需要 | **通过**，与 Codex、混元双向，Windows |
+| 腾讯混元 | OpenCode 免费模型 `hy4-flash-free` | 不需要 | **通过**，与 DeepSeek 双向，Windows |
+| OpenCode 免费模型 big-pickle、mimo-v2.6、muse-ember-1.1、nemotron-3.5-lightning、nemotron-3.5-super-vl | OpenCode | 不需要 | **通过**，与 DeepSeek 双向，Windows |
+| flint-v1.1 | OpenCode 免费模型 | 不需要 | 未通过：只能接手，不能开头。两次都没有按要求留下交接 |
+| iceman、subq-savant-1.4 | OpenCode 免费模型 | 不需要 | 未能测试：对方服务过载或报错 |
+| Google、xAI、Mistral、Moonshot、智谱、MiniMax 等 | OpenCode | 缺 | 接口已用假模型测过（见下），真实模型有账号后可测 |
+| Azure、Amazon Bedrock、Google Vertex | OpenCode | 缺 | 有账号后可测 |
+| 本地模型（Ollama、LM Studio 等） | OpenCode | 不需要 | 需要在电脑上安装，未测 |
+| 阿里云 | 无 | 按要求禁用 | 不测 |
+
+上表的“通过”指两个智能体能接上彼此的记忆。**还没有验证过：** 用 OpenCode 的真实模型在 Anest 里从规划一直走到做完。2026-12-24 免费额度用完，没能做成。
+
+每个模型每方向只测了 1 次。Codex 的沙箱也能写入临时目录以外的共享记忆，额度用完后的续跑也能用。
+
+## 接入方式的模拟测试
+
+2026-12-24，Linux。用真实的 OpenCode 1.19.6 和本机的假模型服务跑 `anest trial`，双向接力都通过。假模型按各家的接口格式回话，由它发出运行命令的请求，再由 OpenCode 真的执行。
+
+| OpenCode 里的接入包 | 对应的厂商或服务 | 接口格式 |
+|---|---|---|
+| openai-compatible | DeepSeek、Moonshot、智谱、MiniMax、Ollama、LM Studio 等兼容 OpenAI 的服务 | Chat Completions |
+| openai、azure | OpenAI、Azure | Responses |
+| anthropic | Anthropic | Messages |
+| google | Google Gemini | generateContent |
+| openrouter、groq、mistral、xai | 同名服务 | 各自的接入包，由同一个假服务回答 |
+
+这只说明 Anest 经过这些接口能正常传递任务、记忆和文件，**不代表这些厂商的真实模型已经通过**：模型会不会按要求记录和交接，只有真实运行才知道。Cohere、Amazon Bedrock 和 Google Vertex 的接口还没有模拟过。

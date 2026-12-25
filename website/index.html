@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050506">
+<title>Anest：带领一群会自己协作的智能体</title>
+<meta name="description" content="Anest 是 Orca 的插件。你写一句话，智能体写好计划和测试，活大时拆成几块各自认领，检查通过才合并。公开测试版，免费。">
+<link rel="canonical" href="https://speaksoftly.github.io/anest/">
+<link rel="alternate" hreflang="zh-CN" href="https://speaksoftly.github.io/anest/">
+<link rel="alternate" hreflang="en" href="https://speaksoftly.github.io/anest/en/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://speaksoftly.github.io/anest/">
+<meta property="og:title" content="Anest：带领一群会自己协作的智能体">
+<meta property="og:description" content="Anest 是 Orca 的插件。你写一句话，智能体写好计划和测试，活大时拆成几块各自认领，检查通过才合并。公开测试版，免费。">
+<meta property="og:image" content="https://speaksoftly.github.io/anest/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<canvas class="swarm" aria-hidden="true"></canvas>
+<a class="skip" href="#main">跳到正文</a>
+<header><nav aria-label="主导航"><a class="brand" href="index.html">Anest</a><ul><li><a href="index.html" aria-current="page">首页</a></li><li><a href="how.html">工作方式</a></li><li><a href="start.html">开始使用</a></li><li><a href="en/index.html" lang="en" hreflang="en" aria-label="English">EN</a></li></ul></nav></header>
+
+<main id="main">
+  <section class="scene first" data-form="nest">
+    <div>
+      <h1><span class="phrase">一个人，</span><br><span class="phrase">一群智能体。</span></h1>
+      <p>写一句话。它们自己拆活、认领、检查、合并。</p>
+      <div class="actions"><a class="button" href="start.html">开始使用</a><a class="button quiet" href="how.html">看它怎么工作</a></div>
+      <p class="small">Anest 是 <a href="https://orca.dev/download">Orca</a> 的插件。公开测试版，免费。</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene flip" data-form="dot">
+    <div>
+      <h2><span class="phrase">从一句话</span><span class="phrase">开始</span></h2>
+      <p>写下做完以后应该是什么样，比如“做一个记账网页”。智能体先写好计划和测试。</p>
+      <p>活小，一个智能体直接做完，不硬拆。</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene" data-form="map">
+    <div>
+      <h2><span class="phrase">活大，</span><span class="phrase">展开成一张地图</span></h2>
+      <p>每一块写明要做成什么、怎么检查、要等谁先做完。</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene flip" data-form="claim">
+    <div>
+      <h2><span class="phrase">没有经理，</span><span class="phrase">自己认领</span></h2>
+      <p>谁空着，谁就拿走下一块。做到一半的，别人能接着做。</p>
+      <p>一块失败两次，最多三个智能体换着方法同时试，先通过的胜出。</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene" data-form="cube">
+    <div>
+      <h2><span class="phrase">检查通过，</span><span class="phrase">才合成一体</span></h2>
+      <p>没通过的不会混进成果。你自己的分支也不会被改动。</p>
+      <p>只有你能决定的事，才会来问你。</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene flip" data-form="layers">
+    <div>
+      <h2><span class="phrase">换一家模型，</span><span class="phrase">记忆还在</span></h2>
+      <p>Claude Code、Codex、OpenCode 读写同一份记忆。一家的额度用完，别家接着做，你不用搬运对话。</p>
+      <p class="small">真实模型里，Codex、DeepSeek、腾讯混元已测过互相接手；Claude 与别家互相接手还没测。</p>
+      <dl class="kinds">
+        <div><dt>事实</dt><dd>别人也用得上的发现</dd></div>
+        <div><dt>死路</dt><dd>试过但行不通的做法</dd></div>
+        <div><dt>决定</dt><dd>大家都要遵守的选择</dd></div>
+        <div><dt>交接</dt><dd>做到哪里，下一步做什么</dd></div>
+      </dl>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene" data-form="bars">
+    <div>
+      <h2><span class="phrase">大活，</span><span class="phrase">少用三分之一时间</span></h2>
+      <p>同一个十块的任务，每种方式做六次，都全部做对。五个智能体更快，token 约为三倍。</p>
+      <p class="small">用的都是 Claude Code（Sonnet）。这只是一个任务的结果，<a href="https://github.com/speaksoftly/anest/blob/main/bench/README.md">全部实验</a>都公开，也包括没赢的几次。调度另用一万个模拟智能体测过，那不含真实模型。</p>
+    </div>
+    <div class="stage">
+      <dl class="bars"><div><dt>一个智能体</dt><dd>273<small>秒</small></dd></div><div class="many"><dt>五个智能体</dt><dd>182<small>秒</small></dd></div></dl>
+    </div>
+  </section>
+
+  <section class="scene last" data-form="core">
+    <div class="stage" aria-hidden="true"></div>
+    <div>
+      <h2>轮到你说一句</h2>
+      <div class="command">
+        <pre><code>orca plugin install speaksoftly/anest</code></pre>
+        <button type="button" hidden>复制</button>
+      </div>
+      <p class="copied" role="status"></p>
+      <div class="actions"><a class="button" href="start.html">查看安装步骤</a></div>
+      <p class="small">用你自己的账号和额度，Anest 不接触登录信息。</p>
+    </div>
+  </section>
+</main>
+
+<button class="motion" type="button" hidden>暂停动画</button>
+<footer><div class="footer-inner"><p>Anest 是 Orca 的插件，由独立开发者制作，不是 Orca 官方出品。页面里的 <span data-count>一万多</span> 个光点是示意，不是真实的智能体。</p><p><a href="https://github.com/speaksoftly/anest">源代码（MIT 许可证）</a></p></div></footer>
+
+<script defer src="copy.js"></script>
+<script defer src="swarm.js"></script>
+</body>
+</html>
