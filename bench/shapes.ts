@@ -29,7 +29,9 @@ const { planGoal } = await load('plan.ts') as typeof import('../src/plan.ts')
 
 interface Result {
   model: string; task: string; way: Way; run: number; score: Record<string, unknown>; seconds: number; cost: number; tokens: number
-  sessions: number; steps: { name: string; from: number; to: number; cost: number; tokens: number }[]; timedOut: boolean; notes: string[]; void?: string
+  sessions: number; steps: { name: string; from: number; to: number; cost: number; tokens: number }[]; timedOut: boolean; notes: string[]
+  /** What the result was worth on the way, after each step. */
+  curve: { after: string; seconds: number; cost: number; score: Record<string, unknown> }[]; void?: string
 }
 
 const ALONE = 'Nobody can answer questions. Work until the goal is really met, then stop.'
@@ -112,7 +114,8 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
   git(root, 'init', '-q', '-b', 'main'); git(root, 'config', 'core.autocrlf', 'false'); save(root, 'Start')
   const ws = new Workspace(root), stop = new AbortController(), start = Date.now(), since = () => Math.round((Date.now() - start) / 1000)
   const timer = setTimeout(() => stop.abort(), Number(minutes) * 60_000)
-  const steps: Result['steps'] = [], notes: string[] = []
+  const steps: Result['steps'] = [], notes: string[] = [], marks: { after: string; seconds: number; cost: number; commit: string }[] = []
+  const mark = (after: string) => marks.push({ after, seconds: since(), cost: Number(steps.reduce((n, s) => n + s.cost, 0).toFixed(3)), commit: git(root, 'rev-parse', 'HEAD') })
   /** Sessions report all they ever cost, copies also what came before they were copied. Only what is new counts. */
   const spent = new Map<string, number>()
   let limit = ''
@@ -134,7 +137,7 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
       finally { steps.push({ name, from, to: since(), cost, tokens: r?.tokens ?? 0 }); say(`${name} ends${cost ? `, $${cost.toFixed(2)}` : ''}`) }
     } }
   }
-  const alone = async (name: string, prompt: string, o: { own?: boolean } = {}) => { try { return await agent(name, o).run(prompt, root, undefined, stop.signal) } finally { save(root, name) } }
+  const alone = async (name: string, prompt: string, o: { own?: boolean } = {}) => { try { return await agent(name, o).run(prompt, root, undefined, stop.signal) } finally { save(root, name); mark(name) } }
   /** Work side by side, put together by the same careful merging that Anest always does. */
   const together = async (title: string, parts: { key: string; prompt: string; fork?: string }[]) => {
     const goalId = ws.addGoal({ title, gaps: parts.map(p => ({ key: p.key, title: p.key, spec: p.prompt, check: 'node --test' })), strategy: 'hierarchy' })
@@ -142,7 +145,7 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
     const fleet = parts.map(p => { const e = agent(p.key, { fork: p.fork }); return { ...e, run: (text: string, dir: string, resume?: string, s?: AbortSignal) => e.run(resume ? text : text.includes('did not go through') ? `${p.prompt}\n\n${text.slice(text.indexOf('Your last submission'))}` : p.prompt, dir, resume, s) } as Executor })
     const r = await runFleet(ws, goalId, fleet, { stop: stop.signal, log: l => { if (/conflict|failed|could not/.test(l)) { notes.push(l.slice(0, 200)); say(l) } } })
     if (r.done < r.total) notes.push(`${title}: ${r.done} of ${r.total} parts got through`)
-    git(root, 'merge', '-q', '--ff-only', ws.resultBranch(goalId))
+    git(root, 'merge', '-q', '--ff-only', ws.resultBranch(goalId)); mark(title)
   }
   const measure = (dir: string, cmd: string) => { const r = spawnSync(cmd, { cwd: dir, shell: true, encoding: 'utf8', timeout: 10 * 60_000, windowsHide: true }); return Number(/(-?\d+(?:\.\d+)?)\D*$/.exec(r.stdout ?? '')?.[1] ?? NaN) }
   const race = async (n: Next, session: string) => {
@@ -162,7 +165,7 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
       notes.push(`round ${round}: ${before} before, then ${done.map(d => `${d.p.key} ${d.value}`).join(', ')}`); say(notes.at(-1)!)
       for (const d of done) git(root, 'worktree', 'remove', '--force', d.dir)
       if (!best || sign * (best.value - before) >= 0 && Number.isFinite(before)) break
-      git(root, 'merge', '-q', '--ff-only', best.branch)
+      git(root, 'merge', '-q', '--ff-only', best.branch); mark(`round ${round}`)
       base = best.r?.session ?? base
       news = `\nThis is the next round. The project now holds the best version so far, "${best.p.key}" with ${best.value} (before: ${before}), and you remember making it. What the others found:\n${ranked.slice(1).map(d => `- ${d.p.key}, ${d.value}: ${(d.r?.text ?? '').slice(-1500)}`).join('\n')}\nBuild on the best version. Take from the others what helped and fits the idea you follow now, and go further than the last round.\n`
     }
@@ -193,10 +196,12 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
     // On a clean copy, so nothing that was left lying around helps.
     const dir = mkdtempSync(join(tmpdir(), 'anest-score-'))
     git(root, 'clone', '-q', root, dir)
+    const curve = marks.slice(0, -1).map(({ commit, ...m }) => { git(dir, 'checkout', '-q', '--detach', commit); return { ...m, score: score(task, dir) } })
+    git(dir, 'checkout', '-q', 'main')
     const s = score(task, dir), keep = join(dirname(resolve(file)), 'work', `${task}-${way}-${run}`)
     rmSync(keep, { recursive: true, force: true }); cpSync(dir, keep, { recursive: true, filter: f => !/[\\/]\.git$/.test(f) }); rmSync(dir, { recursive: true, force: true })
     const sum = (f: (s: Result['steps'][number]) => number) => steps.reduce((n, s) => n + f(s), 0)
-    return { model, task, way, run, score: s, seconds, cost: Number(sum(s => s.cost).toFixed(3)), tokens: sum(s => s.tokens), sessions: steps.length, steps, timedOut: stop.signal.aborted && !limit, notes, ...(limit && { void: `usage limit: ${limit}` }) }
+    return { model, task, way, run, score: s, curve, seconds, cost: Number(sum(s => s.cost).toFixed(3)), tokens: sum(s => s.tokens), sessions: steps.length, steps, timedOut: stop.signal.aborted && !limit, notes, ...(limit && { void: `usage limit: ${limit}` }) }
   } finally { clearTimeout(timer); ws.map.close(); try { rmSync(root, { recursive: true, force: true, maxRetries: 5 }) } catch {} }
 }
 
