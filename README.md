@@ -71,6 +71,7 @@ The host runs the checks on what a joined computer sends, so only invite compute
 
 On Windows, use Git for Windows and run `bin\anest.cmd` instead of `bin/anest`.
 The core, real agents and the Orca panel have run on Windows. It has not been run on a Mac yet.
+With real models, Codex, DeepSeek and Tencent Hunyuan have taken over from each other. Claude and another vendor taking over from each other has not been tested yet: see [docs/vendors.md](docs/vendors.md) (Chinese).
 
 ## When several agents are worth it
 
@@ -96,4 +97,4 @@ orca plugin check .       # draws every state of the panel
 
 ## License
 
-[MIT](LICENSE). Anest is an independent project and not made by the makers of Orca.
+[MIT](LICENSE). The website's font, Geist, is under the [OFL](website/geist-LICENSE.txt). Anest is an independent project and not made by the makers of Orca.

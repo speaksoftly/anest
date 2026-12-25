@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050506">
 <title>Anest：带领一群会自己协作的智能体</title>
 <meta name="description" content="Anest 是 Orca 的插件。你写一句话，智能体写好计划和测试，活大时拆成几块各自认领，检查通过才合并。公开测试版，免费。">
 <link rel="canonical" href="https://speaksoftly.github.io/anest/">
@@ -15,153 +16,149 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <style>
-  .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
-  .hero h1 { font-size: clamp(1.6rem, 8.5vw, 2.9rem); line-height: 1.24; }
-  .hero h1 .phrase { display: block; }
-  .hero figcaption { margin-top: var(--s2); padding-left: 3%; } /* 与地图方块的左边对齐 */
+  main { width: 100%; padding-block: 0; }
+  .scene {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: center;
+    gap: 0 clamp(1rem, 4vw, 4rem);
+    width: min(100% - 2 * var(--gutter), var(--page));
+    min-height: 118vh;
+    margin-inline: auto;
+    padding-block: 0;
+  }
+  .scene > * { min-width: 0; margin: 0; }
+  .scene p { color: var(--muted); font-size: var(--text-l); }
+  .scene .small { font-size: var(--text-s); }
+  .stage { position: relative; height: min(82vh, 46rem); }
+  .flip > .stage { order: -1; }
 
-  .map .goal rect { fill: var(--surface); stroke: var(--ink); stroke-width: 1.5; }
-  .map .goal text { font-weight: 650; }
-  .map .agent rect { fill: var(--ink); stroke: var(--bg); stroke-width: 3; }
-  .map .agent text { fill: var(--bg); font-size: 14px; font-weight: 600; text-anchor: middle; }
-  .map .agent { animation: arrive .7s cubic-bezier(.2, .8, .3, 1) .3s backwards; }
-  .map .agent.second { animation-delay: .65s; }
-  .map .agent.third { animation-delay: 1s; }
-  .map .node[data-state="working"] rect { animation-iteration-count: 4; }
-  @keyframes arrive { from { opacity: 0; transform: translateY(44px); } }
+  .first { min-height: calc(100vh - 5rem); }
+  .first .stage { height: min(86vh, 52rem); }
 
-  .who > div { padding-top: var(--s3); border-top: 2px solid var(--line-strong); }
-  .who > .you { border-color: var(--accent); }
-  .who h3 { margin-top: 0; }
+  .kinds { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem 1.75rem; }
+  .kinds > div { display: contents; }
+  .kinds dt { font-weight: 500; }
+  .kinds dd { margin: 0; color: var(--muted); }
 
-  .steps + p { margin-top: var(--s4); }
+  /* 柱子由光点画出来，数字放在柱脚 */
+  .bars { display: flex; justify-content: center; gap: 0; position: absolute; left: 0; right: 0; bottom: 0; text-align: center; }
+  .bars div { width: 11rem; }
+  .bars dt { color: var(--muted); font-size: var(--text-s); }
+  .bars dd { margin: 0; font-size: clamp(2rem, 1.4rem + 2vw, 3.25rem); font-weight: 200; line-height: 1.15; letter-spacing: -.03em; }
+  .bars dd small { margin-left: .2em; font-size: 1rem; letter-spacing: 0; }
+  .bars .many dd { color: var(--accent); }
+
+  .last { grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; text-align: center; min-height: 110vh; }
+  .last .stage { width: 100%; height: 50vh; }
+  .last .command { width: min(100%, 30rem); text-align: left; }
+  .last .actions { justify-content: center; }
 
   @media (max-width: 60rem) {
-    .hero { grid-template-columns: minmax(0, 1fr); }
-    .hero figure, .hero .command { max-width: 34rem; }
+    .scene { grid-template-columns: minmax(0, 1fr); align-content: center; gap: var(--s2) 0; min-height: 112vh; }
+    .scene > .stage, .flip > .stage { order: -1; height: min(50vh, 32rem); }
+    .first { min-height: calc(100vh - 4.5rem); padding-bottom: 3.5rem; }
+    .first > .stage { height: 44vh; }
   }
-  @media (max-width: 30rem) {
-    .map .node text, .map .goal text { font-size: 20px; }
-    .map .node .sub { font-size: 17px; }
-    .map .agent text { font-size: 16px; }
-  }
+  @media (max-width: 24rem) { .bars div { width: 8.5rem; } }
 </style>
 </head>
 <body>
+<canvas class="swarm" aria-hidden="true"></canvas>
 <a class="skip" href="#main">跳到正文</a>
 <header><nav aria-label="主导航"><a class="brand" href="index.html">Anest</a><ul><li><a href="index.html" aria-current="page">首页</a></li><li><a href="how.html">工作方式</a></li><li><a href="start.html">开始使用</a></li></ul></nav></header>
 
 <main id="main">
-  <section class="hero">
+  <section class="scene first" data-form="nest">
     <div>
-      <h1><span class="phrase">一个人，</span><span class="phrase">带领一群会自己协作的</span><span class="phrase">智能体，</span><span class="phrase">把产品做出来。</span></h1>
-      <p class="lead">你写一句话。智能体写好计划，活大时拆成几块，画成一张目标地图，再自己上去认领。</p>
+      <h1><span class="phrase">一个人，</span><br><span class="phrase">一群智能体。</span></h1>
+      <p>写一句话。它们自己拆活、认领、检查、合并。</p>
+      <div class="actions"><a class="button" href="start.html">开始使用</a><a class="button quiet" href="how.html">看它怎么工作</a></div>
+      <p class="small">Anest 是 <a href="https://orca.dev/download">Orca</a> 的插件。公开测试版，免费。</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene flip" data-form="dot">
+    <div>
+      <h2><span class="phrase">从一句话</span><span class="phrase">开始</span></h2>
+      <p>写下做完以后应该是什么样，比如“做一个记账网页”。智能体先写好计划和测试。</p>
+      <p>活小，一个智能体直接做完，不硬拆。</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene" data-form="map">
+    <div>
+      <h2><span class="phrase">活大，</span><span class="phrase">展开成一张地图</span></h2>
+      <p>每一块写明要做成什么、怎么检查、要等谁先做完。</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene flip" data-form="claim">
+    <div>
+      <h2><span class="phrase">没有经理，</span><span class="phrase">自己认领</span></h2>
+      <p>谁空着，谁就拿走下一块。做到一半的，别人能接着做。</p>
+      <p>一块失败两次，最多三个智能体换着方法同时试，先通过的胜出。</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene" data-form="cube">
+    <div>
+      <h2><span class="phrase">检查通过，</span><span class="phrase">才合成一体</span></h2>
+      <p>没通过的不会混进成果。你自己的分支也不会被改动。</p>
+      <p>只有你能决定的事，才会来问你。</p>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene flip" data-form="layers">
+    <div>
+      <h2><span class="phrase">换一家模型，</span><span class="phrase">记忆还在</span></h2>
+      <p>Claude Code、Codex、OpenCode 读写同一份记忆。一家的额度用完，别家接着做，你不用搬运对话。</p>
+      <p class="small">真实模型里，Codex、DeepSeek、腾讯混元已测过互相接手；Claude 与别家互相接手还没测。</p>
+      <dl class="kinds">
+        <div><dt>事实</dt><dd>别人也用得上的发现</dd></div>
+        <div><dt>死路</dt><dd>试过但行不通的做法</dd></div>
+        <div><dt>决定</dt><dd>大家都要遵守的选择</dd></div>
+        <div><dt>交接</dt><dd>做到哪里，下一步做什么</dd></div>
+      </dl>
+    </div>
+    <div class="stage" aria-hidden="true"></div>
+  </section>
+
+  <section class="scene" data-form="bars">
+    <div>
+      <h2><span class="phrase">大活，</span><span class="phrase">少用三分之一时间</span></h2>
+      <p>同一个十块的任务，每种方式做六次，都全部做对。五个智能体更快，token 约为三倍。</p>
+      <p class="small">用的都是 Claude Code（Sonnet）。这只是一个任务的结果，<a href="https://github.com/speaksoftly/anest/blob/main/bench/README.md">全部实验</a>都公开，也包括没赢的几次。调度另用一万个模拟智能体测过，那不含真实模型。</p>
+    </div>
+    <div class="stage">
+      <dl class="bars"><div><dt>一个智能体</dt><dd>273<small>秒</small></dd></div><div class="many"><dt>五个智能体</dt><dd>182<small>秒</small></dd></div></dl>
+    </div>
+  </section>
+
+  <section class="scene last" data-form="core">
+    <div class="stage" aria-hidden="true"></div>
+    <div>
+      <h2>轮到你说一句</h2>
       <div class="command">
         <pre><code>orca plugin install speaksoftly/anest</code></pre>
         <button type="button" hidden>复制</button>
       </div>
       <p class="copied" role="status"></p>
-      <p class="small muted">Anest 是 Orca 的插件，要先<a href="https://orca.dev/download">装好 Orca</a>。公开测试版，免费。</p>
-      <div class="actions">
-        <a class="button" href="start.html">开始使用</a>
-        <a class="button quiet" href="how.html">看看工作方式</a>
-      </div>
+      <div class="actions"><a class="button" href="start.html">查看安装步骤</a></div>
+      <p class="small">用你自己的账号和额度，Anest 不接触登录信息。</p>
     </div>
-
-    <figure>
-      <svg class="map" viewBox="0 0 480 500" role="img" aria-labelledby="map-title map-desc">
-        <title id="map-title">目标地图示意</title>
-        <desc id="map-desc">目标是做一个记账网页，拆成八块。界面样式、保存账目、输入表单和账目列表已合并。Claude Code 在做月度统计，OpenCode 在做导出表格，Codex 在做记一笔账。整体试用在等这三块。</desc>
-
-        <path class="edge on" d="M82 164C82 186 150 186 150 208"/>
-        <path class="edge on" d="M226 164C226 186 172 186 172 208"/>
-        <path class="edge on" d="M254 164C254 186 384 186 384 208"/>
-        <path class="edge on" d="M412 164V208"/>
-        <path class="edge on" d="M150 272C150 294 82 294 82 316"/>
-        <path class="edge on" d="M172 272C172 294 240 294 240 316"/>
-        <path class="edge" d="M82 380V424"/>
-        <path class="edge" d="M240 380V424"/>
-        <path class="edge" d="M398 272V424"/>
-
-        <g class="goal"><rect x="14" y="6" width="452" height="52" rx="8"/><text x="30" y="38">目标：做一个记账网页</text></g>
-
-        <g class="node" data-state="done"><rect x="14" y="100" width="136" height="64" rx="8"/><text x="28" y="129">界面样式</text><text class="sub" x="28" y="151">已合并</text></g>
-        <g class="node" data-state="done"><rect x="172" y="100" width="136" height="64" rx="8"/><text x="186" y="129">保存账目</text><text class="sub" x="186" y="151">已合并</text></g>
-        <g class="node" data-state="done"><rect x="330" y="100" width="136" height="64" rx="8"/><text x="344" y="129">输入表单</text><text class="sub" x="344" y="151">已合并</text></g>
-        <g class="node" data-state="done"><rect x="93" y="208" width="136" height="64" rx="8"/><text x="107" y="237">账目列表</text><text class="sub" x="107" y="259">已合并</text></g>
-        <g class="node" data-state="working"><rect x="330" y="208" width="136" height="64" rx="8"/><text x="344" y="237">记一笔账</text><text class="sub" x="344" y="259">进行中</text></g>
-        <g class="node" data-state="working"><rect x="14" y="316" width="136" height="64" rx="8"/><text x="28" y="345">月度统计</text><text class="sub" x="28" y="367">进行中</text></g>
-        <g class="node" data-state="working"><rect x="172" y="316" width="136" height="64" rx="8"/><text x="186" y="345">导出表格</text><text class="sub" x="186" y="367">进行中</text></g>
-        <g class="node" data-state="waiting"><rect x="14" y="424" width="452" height="64" rx="8"/><text x="28" y="453">整体试用</text><text class="sub" x="28" y="475">等前面三块合并</text></g>
-
-        <g class="agent"><rect x="42" y="297" width="114" height="30" rx="15"/><text x="99" y="317">Claude Code</text></g>
-        <g class="agent second"><rect x="398" y="189" width="74" height="30" rx="15"/><text x="435" y="209">Codex</text></g>
-        <g class="agent third"><rect x="216" y="297" width="98" height="30" rx="15"/><text x="265" y="317">OpenCode</text></g>
-      </svg>
-      <figcaption class="small muted">示意图：三个智能体在同一张地图上，各自认领了一块。</figcaption>
-    </figure>
-  </section>
-
-  <section>
-    <h2>三步做出第一版</h2>
-    <ol class="steps row">
-      <li><h3>写一句话</h3><p>在面板里写下你想要的东西，比如“做一个记账网页”。</p></li>
-      <li><h3>看它拆开</h3><p>活大时，智能体把这句话拆成几块，每块都带着测试。</p></li>
-      <li><h3>按“启动”</h3><p>智能体各自认领。做完一块，检查通过才合并。</p></li>
-    </ol>
-    <p>做完后打开成果。不满意，就写下要改什么。</p>
-  </section>
-
-  <section class="band">
-    <div class="split">
-      <div>
-        <h2><span class="phrase">换一家的模型，</span><span class="phrase">不用搬运对话</span></h2>
-        <p>Claude Code、Codex、OpenCode，以及任何能在命令行运行的智能体，都读写同一份共享记忆。</p>
-        <p>一家的额度用完了，它的半成品和记录会交给别家的智能体，接着往下做。</p>
-      </div>
-      <div>
-        <p class="small muted">以记账网页为例，记忆里会有：</p>
-        <dl class="terms">
-          <div><dt>事实</dt><dd>同一天的账目，按填写的先后排列。</dd></div>
-          <div><dt>死路</dt><dd>把统计图做成图片，手机上看不清。</dd></div>
-          <div><dt>决定</dt><dd>支出分成六类，每一页都用同样的名字。</dd></div>
-          <div><dt>交接</dt><dd>账目列表做好了，还差按月筛选。</dd></div>
-        </dl>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <h2><span class="phrase">小事它们自己定，</span><span class="phrase">大事来问你</span></h2>
-    <div class="split who">
-      <div>
-        <h3>智能体自己处理</h3>
-        <p>没有固定岗位，也没有经理。谁有空，谁就从地图上认领下一块。</p>
-        <p>一块失败两次，最多三个智能体会用不同方法同时尝试。先通过检查的胜出。</p>
-      </div>
-      <div class="you">
-        <h3>留给你决定</h3>
-        <p>只有你能决定的事，才会变成一个问题，出现在面板和系统通知里。</p>
-        <p>做成什么样算好，也由你说了算。打开成果看一看，再写下要改的地方。</p>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <h2><span class="phrase">一万个智能体，</span><span class="phrase">是模拟的</span></h2>
-    <p>压力测试里，一台 4 核电脑可以调度一万个模拟智能体，没有重复完成。</p>
-    <p class="muted">这只测了调度，不含真实模型，所以不能说明一万个真实智能体一起工作会怎样。</p>
-  </section>
-
-  <section class="band">
-    <h2>拿一个小目标试试</h2>
-    <p>用你自己的账号和额度，Anest 不接触登录信息。现在是公开测试版，免费。</p>
-    <div class="actions"><a class="button" href="start.html">查看安装步骤</a></div>
   </section>
 </main>
 
-<footer><div class="footer-inner"><p>Anest 是 Orca 的插件，由独立开发者制作，不是 Orca 官方出品。</p><p><a href="https://github.com/speaksoftly/anest">源代码（MIT 许可证）</a></p></div></footer>
+<button class="motion" type="button" hidden>暂停动画</button>
+<footer><div class="footer-inner"><p>Anest 是 Orca 的插件，由独立开发者制作，不是 Orca 官方出品。页面里的 <span data-count>一万多</span> 个光点是示意，不是真实的智能体。</p><p><a href="https://github.com/speaksoftly/anest">源代码（MIT 许可证）</a></p></div></footer>
 
 <script defer src="copy.js"></script>
+<script defer src="swarm.js"></script>
 </body>
 </html>

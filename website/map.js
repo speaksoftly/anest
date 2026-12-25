@@ -71,17 +71,10 @@ const TITLE = Object.fromEntries(GAPS.map(gap => [gap.key, gap.title]))
 
 const CSS = `
 .am {
-  --am-surface: var(--surface, #fff); --am-text: var(--ink, #2a211b); --am-muted: var(--muted, #6f635a);
-  --am-line: var(--line-strong, #ddd3ca); --am-accent: var(--accent, #c2410c); --am-accent-text: var(--accent, #b43c0a);
-  --am-on-accent: var(--on-accent, #fff); --am-bad: var(--warn, #b3261e);
+  --am-surface: var(--surface, #0e0e10); --am-text: var(--ink, #f1f2f4); --am-muted: var(--muted, #979aa1);
+  --am-line: var(--line-strong, #5d6068); --am-accent: var(--accent, #ff5a2b); --am-accent-text: var(--accent, #ff5a2b);
+  --am-on-accent: var(--on-accent, #0a0302); --am-bad: var(--warn, #ffb0a3);
   position: relative; color: var(--am-text); line-height: 1.4;
-}
-@media (prefers-color-scheme: dark) {
-  .am {
-    --am-surface: var(--surface, #211b17); --am-text: var(--ink, #f5ede6); --am-muted: var(--muted, #b8aba0);
-    --am-line: var(--line-strong, #4a4039); --am-accent: var(--accent, #ff8a4c); --am-accent-text: var(--accent, #ffa270);
-    --am-on-accent: var(--on-accent, #241004); --am-bad: var(--warn, #ff9d92);
-  }
 }
 .am *, .am *::before { box-sizing: border-box; }
 .am ul, .am ol, .am li, .am p { margin: 0; padding: 0; list-style: none; max-width: none; }
