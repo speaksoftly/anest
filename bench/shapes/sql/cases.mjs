@@ -26,6 +26,43 @@ export const cases = {
   transactions: [[T, `BEGIN; DELETE FROM t; ROLLBACK; SELECT count(*) FROM t`], [T, `BEGIN; DELETE FROM t WHERE a=1; COMMIT; SELECT count(*) FROM t`], [T, `SAVEPOINT s; DELETE FROM t; ROLLBACK TO s; RELEASE s; SELECT count(*) FROM t`], [T, `BEGIN; DELETE FROM t WHERE a=1; SAVEPOINT s; DELETE FROM t; ROLLBACK TO s; COMMIT; SELECT count(*) FROM t`], [T, `COMMIT`], [T, `BEGIN; BEGIN`], [T, `BEGIN; CREATE TABLE z(a); ROLLBACK; SELECT * FROM z`], [T, `RELEASE nosuch`], [T, `SAVEPOINT a; DELETE FROM t WHERE a=1; SAVEPOINT b; DELETE FROM t WHERE a=2; RELEASE a; SELECT count(*) FROM t`], [T, `BEGIN; DROP TABLE t; ROLLBACK; SELECT count(*) FROM t`], [T, `BEGIN; UPDATE t SET b='k'; INSERT INTO t(b) VALUES('m'); ROLLBACK; SELECT count(*) FROM t WHERE b IN ('k','m')`]],
 }
 for (const k in cases) if (typeof cases[k] === 'string') cases[k] = cases[k].split('|SELECT').flatMap((q, i) => e(i ? `SELECT${q}` : q).length ? [e(i ? `SELECT${q}` : q)] : [])
+/** Queries put together at random, always the same ones, to find what nobody thinks of. Every one has a fixed order. */
+function random() {
+  let a = 20261225
+  const r = n => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) % n }
+  const of = l => l[r(l.length)], out = { 'random expressions': [], 'random filters': [], 'random joins': [], 'random groups': [], 'random windows': [], 'random changes': [] }
+  const S = `CREATE TABLE p(i INTEGER PRIMARY KEY,a INT,b TEXT,c REAL,d,e NUMERIC,f TEXT COLLATE NOCASE); INSERT INTO p VALUES(1,3,'3',3.0,'3','3.0','Abc'),(2,NULL,'x',0.5,3,'x','aBC'),(3,-1,'10',-1.5,NULL,'1e1','b'),(4,'7','',NULL,'abc',10.5,NULL),(5,3,NULL,2,2.5,NULL,'B'),(6,10,'Abc',10,'10',10,'abd'),(7,0,'0',0.0,0,'0','')`
+  const Q = `CREATE TABLE q(k INT,m TEXT,n); INSERT INTO q VALUES(3,'3',1),(3,'x','1'),(10,'10',2.5),(NULL,'abc',NULL),(-1,NULL,3),(99,'ABC','zz')`
+  const lit = () => of(['0', '1', '-1', '3', '10', '2.5', '-0.5', '3.0', "'3'", "'3.0'", "'10'", "'abc'", "'Abc'", "''", "' 3'", "'x'", 'NULL', '1e3', "'1e1'", "'-1x'"])
+  const col = () => of(['a', 'b', 'c', 'd', 'e', 'f', 'i'])
+  const ex = (n, c = col) => {
+    const x = () => ex(n - 1 - r(2), c)
+    if (n <= 0) return r(3) ? c() : lit()
+    return [() => `(${x()} ${of(['+', '-', '*', '/', '%'])} ${x()})`, () => `(${x()} ${of(['=', '<>', '<', '<=', '>', '>='])} ${x()})`, () => `(${x()} ${of(['AND', 'OR'])} ${x()})`, () => `(${x()} || ${x()})`,
+      () => `(${x()} ${of(['IS', 'IS NOT'])} ${x()})`, () => `(${x()} ${of(['&', '|', '<<', '>>'])} ${of(['1', '2', '3', c()])})`, () => `(NOT ${x()})`, () => `(- ${x()})`,
+      () => `(${x()} ${of(['', 'NOT '])}BETWEEN ${x()} AND ${x()})`, () => `(${x()} ${of(['', 'NOT '])}IN (${x()},${lit()},${lit()}))`, () => `(${x()} LIKE ${of(["'%b%'", "'1%'", "'a_c'", "'%'", "'3%'"])})`, () => `(${x()} GLOB ${of(["'*b*'", "'[A-Z]*'", "'?'", "'3*'"])})`,
+      () => `CASE WHEN ${x()} THEN ${x()} ELSE ${x()} END`, () => `CASE ${x()} WHEN ${x()} THEN ${x()} WHEN ${lit()} THEN ${x()} END`, () => `CAST(${x()} AS ${of(['INTEGER', 'REAL', 'TEXT', 'NUMERIC'])})`,
+      () => `${of(['typeof', 'length', 'abs', 'upper', 'quote', 'hex', 'trim', 'sign', 'round'])}(${x()})`, () => `${of(['coalesce', 'max', 'min'])}(${x()},${x()},${lit()})`, () => `${of(['ifnull', 'nullif', 'instr'])}(${x()},${x()})`, () => `substr(${x()},${of(['1', '2', '-2', '0'])},${of(['1', '2', '-1', '5'])})`, () => `replace(${x()},${lit()},${lit()})`,
+      () => `(${x()} COLLATE NOCASE ${of(['=', '<', '>='])} ${x()})`][r(21)]()
+  }
+  const agg = (c) => { const d = r(4) ? '' : 'DISTINCT '; return `${of(['count', 'sum', 'total', 'avg', 'min', 'max'])}(${d}${ex(r(2), c)})${r(4) ? '' : ` FILTER (WHERE ${ex(1, c)})`}` }
+  for (let i = 0; i < 160; i++) out['random expressions'].push([S, `SELECT i,${ex(2)},${ex(3)} FROM p ORDER BY i`])
+  for (let i = 0; i < 90; i++) out['random filters'].push([S, `SELECT ${of(['', 'DISTINCT '])}${col()} x,${ex(1)} y FROM p WHERE ${ex(2)} ORDER BY ${of(['1,2', 'y,x', 'x DESC,2', 'y DESC NULLS LAST,1', '2 COLLATE NOCASE,1 COLLATE BINARY,2 COLLATE BINARY'])}${of(['', '', ' LIMIT 3', ' LIMIT 3 OFFSET 1'])}`])
+  const both = () => of(['a', 'b', 'c', 'd', 'e', 'f', 'k', 'm', 'n'])
+  for (let i = 0; i < 90; i++) out['random joins'].push([`${S}; ${Q}`, `SELECT i,k,m,n,${ex(1, both)} FROM p ${of(['JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'FULL JOIN'])} q ON ${of(['a=k', 'b=m', 'd=n', 'd=k', 'f=m', 'e=k', 'b=k', 'c=k'])}${r(2) ? ` ${of(['AND', 'OR'])} ${ex(1, both)}` : ''}${r(3) ? '' : ` WHERE ${ex(1, both)}`} ORDER BY i,k,m,n`])
+  for (let i = 0; i < 90; i++) out['random groups'].push([S, `SELECT ${of(['a', 'f', 'd', 'b', 'typeof(d)', 'a>2', 'c'])} g,${agg(col)},${agg(col)} FROM p${r(3) ? '' : ` WHERE ${ex(1)}`} GROUP BY g${r(3) ? '' : ` HAVING ${agg(col)} ${of(['>', '<', 'IS NOT'])} ${of(['1', '0', '3'])}`} ORDER BY g,2,3`])
+  const bound = ['UNBOUNDED PRECEDING', '2 PRECEDING', '1 PRECEDING', 'CURRENT ROW', '1 FOLLOWING', '2 FOLLOWING', 'UNBOUNDED FOLLOWING']
+  for (let i = 0; i < 90; i++) {
+    const x = r(6), y = Math.max(1, x) + r(7 - Math.max(1, x)), kind = of(['ROWS', 'RANGE', 'GROUPS'])
+    const f = of(['sum(c)', 'count(*)', 'avg(a)', 'min(d)', 'max(b)', 'first_value(b)', 'last_value(f)', 'nth_value(d,2)', 'total(e)', 'group_concat(i)', 'rank()', 'dense_rank()', 'row_number()', 'cume_dist()', 'percent_rank()', 'ntile(3)', 'lag(b,1,\'none\')', 'lead(d,2)'])
+    const one = kind === 'RANGE' ? of(['a', 'c', 'i', 'c DESC']) : of(['d,i', 'f,i DESC', 'a DESC,i', 'c,i', 'b NULLS LAST,i'])
+    out['random windows'].push([S, `SELECT i,${f} OVER (${r(2) ? `PARTITION BY ${of(['a', 'f', 'typeof(d)', 'i%2'])} ` : ''}ORDER BY ${one} ${kind} BETWEEN ${bound[x]} AND ${bound[y]}${of(['', '', '', ' EXCLUDE CURRENT ROW', ' EXCLUDE GROUP', ' EXCLUDE TIES'])}) FROM p ORDER BY i`])
+  }
+  for (let i = 0; i < 80; i++) out['random changes'].push([S, `${of([() => `UPDATE p SET ${of(['a', 'b', 'c', 'd', 'e'])}=${ex(2)} WHERE ${ex(1)}`, () => `UPDATE OR IGNORE p SET i=i+${1 + r(3)} WHERE ${ex(1)}`, () => `DELETE FROM p WHERE ${ex(2)}`, () => `INSERT INTO p(a,b,c,d,e) SELECT ${ex(1)},${ex(1)},${ex(1)},${ex(1)},${ex(1)} FROM p WHERE ${ex(1)} ORDER BY i`,
+    () => `INSERT INTO p(i,b) VALUES(${1 + r(9)},${lit()}),(${1 + r(9)},${lit()}) ON CONFLICT(i) DO UPDATE SET b=excluded.b||coalesce(b,'-'),d=${of(['a', 'i', 'excluded.i', 'c'])}`])()}; SELECT *,typeof(a),typeof(b),typeof(c),typeof(d),typeof(e) FROM p ORDER BY i`])
+  return out
+}
+Object.assign(cases, random())
 /** The same rule for both: values only, the last statement counts. */
 function ask(setup, sql) {
   const db = new DatabaseSync(':memory:')
@@ -41,5 +78,5 @@ if (process.argv[1].endsWith('cases.mjs')) {
   const out = {}; let n = 0, bad = 0
   for (const [k, list] of Object.entries(cases)) out[k] = list.map(([setup, q]) => { const r = ask(setup, q); n++; if (r.error) bad++; return { setup, q, ...r } })
   writeFileSync(new URL('hidden.json', import.meta.url), JSON.stringify(out, null, 1))
-  console.log(n, 'cases,', bad, 'expect an error'); for (const k in out) for (const c of out[k]) if (c.error) console.log(k, c.q.slice(0, 90), '=>', c.error)
+  console.log(n, 'cases,', bad, 'expect an error'); for (const k in out) console.log(k, out[k].length, out[k].filter(c => c.error).length); for (const k in out) if (k.startsWith('random')) for (const c of out[k]) if (c.error) console.log(c.error, '|', c.q.slice(0, 160))
 }

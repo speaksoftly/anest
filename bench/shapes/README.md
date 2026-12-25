@@ -8,7 +8,7 @@ The four experiments in `../README.md` could not tell the ways apart by quality,
 
 Each has another shape. What is right was decided by real programs, not by us.
 
-- `sql`: a database that must answer like SQLite. One core that everything hangs on. 294 hidden queries, answered by SQLite 3.54.
+- `sql`: a database that must answer like SQLite. One core that everything hangs on. 894 hidden queries, answered by SQLite 3.54: 294 written by hand and 600 put together at random.
 - `unix`: 28 text tools like GNU coreutils. Many separate parts. 427 hidden commands, answered by coreutils 9.4.
 - `route`: a solver for delivery routes. No right answer, only better ones. 10 hidden problems. Its score is the best cost anybody reached on a problem, divided by its own, averaged; a wrong or late plan counts 0.
 
@@ -31,4 +31,6 @@ Agents are told that the scoring is hidden and that they may not use the real pr
 - `divide` becomes the default of Anest only if its score, averaged over the three tasks, is at least 2 points above every other way, or if it is within 2 points of the best and takes at least 20% less time or costs at least 20% less than that one. Otherwise the way that wins by the same rule is the answer, also when that is one agent.
 - Changed during the first try-out, before any run that counts: a copied session reports what its original cost as well, so
   only what is new is added up. Agents no longer read the owner's own instructions for every project.
+- Also changed then: the first try-out reached 290 of the 294 hidden queries that `sql` had, so 600 harder ones were added.
+  They stay within what the goal names.
 - If the ways win on different tasks, that is the result, and Anest has to choose by the shape of the work.
