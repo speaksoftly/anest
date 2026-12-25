@@ -81,9 +81,11 @@ export class GitSide {
     return /^[0-9a-f]{40,64}$/.test(head) ? head : this.git(dir, 'rev-parse', 'HEAD')
   }
 
-  protected open(attemptId: string, goalId: string): string {
+  /** With what an agent laid before it divided, when the part builds on that. A clash is left for the agent to edit. */
+  protected open(attemptId: string, goalId: string, laid = ''): string {
     const dir = this.worktree(attemptId)
     this.git(this.root, 'worktree', 'add', '-q', '-b', this.branch(attemptId), dir, this.resultBranch(goalId))
+    if (laid) this.ok(dir, 'merge', '-q', '--no-edit', laid)
     return dir
   }
 
@@ -342,7 +344,7 @@ export class Workspace extends GitSide {
     const claim = this.claim(goalId, agent, role, model)
     if (!claim) return null
     try {
-      const dir = this.open(claim.attempt.id, claim.gap.goal_id), rest = JOINS.exec(claim.gap.check_cmd)
+      const dir = this.open(claim.attempt.id, claim.gap.goal_id, claim.origin?.laid), rest = JOINS.exec(claim.gap.check_cmd)
       // The agent only has to edit files.
       if (rest) this.ok(dir, 'merge', '-q', '--no-commit', '--no-ff', rest[1])
       return { ...claim, dir, setup: setupCommand(claim.goal, dir) }
@@ -354,8 +356,21 @@ export class Workspace extends GitSide {
     const claim = this.map.claim(goalId, agent, role, model)
     if (!claim) return null
     if (claim.previous) this.save(claim.previous.id)
-    const branch = claim.previous ? this.branch(claim.previous.id) : ''
+    const from = claim.previous?.id ?? claim.origin?.attempt, branch = from ? this.branch(from) : ''
     return { ...claim, always: always(), previousBranch: branch && this.ok(this.root, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`) ? branch : '' }
+  }
+
+  /**
+   * Divide a gap: its files so far become the ground every part starts on, and its session, when there is
+   * one, is what the agents that take the parts remember. The ground is published with the first part that passes.
+   */
+  async divide(attemptId: string, parts: NewGap[], from: { session?: string; vendor?: string; computer?: string } = {}) {
+    this.map.beginVerify(attemptId, 60_000)
+    const left = this.unresolved(attemptId)
+    if (left.length) throw new MapError('conflict', CONFLICT(left))
+    const laid = this.commit(attemptId, 'What the parts build on')
+    this.map.split(attemptId, parts, { laid, session: from.session ?? '', vendor: from.vendor ?? '', computer: from.computer ?? '' })
+    this.removeWorktree(this.worktree(attemptId))
   }
 
   /** Give up a claim. Its files stay for whoever continues. */

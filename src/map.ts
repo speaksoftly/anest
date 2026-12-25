@@ -47,9 +47,21 @@ export interface Claim {
   attempt: Attempt; gap: Gap; goal: Goal; memory: Memory[]; history: string[]
   /** The newest unfinished attempt at this gap, whose files and handoff the next agent can build on. */
   previous: { id: string; source: string } | null
+  /** What an agent left when it divided its gap, for its parts and for putting them together. */
+  origin: Origin | null
+  /** The gap was divided and its parts are done, so it may pass its check as it is. */
+  joined: boolean
   /** What the owner wants of every agent in every project, from the computer that holds the map. */
   always?: string
 }
+
+/**
+ * Where a part comes from: the attempt that divided, the commit with everything it had laid by then, and its
+ * session. An agent that can continue a copy of that session remembers all of it. Sessions stay on the computer they ran on.
+ */
+export interface Origin { attempt: string; laid: string; session: string; vendor: string; computer: string
+  /** 1 for a part, 0 for the gap that was divided. */
+  part: number }
 
 /** A running group of agents, on the host. */
 export interface Fleet { name: string; goal_id: string; agents: string; stopping: number }
@@ -133,6 +145,7 @@ CREATE TABLE IF NOT EXISTS wholes(goal_id TEXT PRIMARY KEY, checked TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS outside(gap_id TEXT NOT NULL, tag TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY(gap_id, tag, key));
 CREATE TABLE IF NOT EXISTS mends(gap_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS setups(goal_id TEXT PRIMARY KEY, cmd TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS origins(gap_id TEXT PRIMARY KEY, attempt TEXT NOT NULL, laid TEXT NOT NULL, session TEXT NOT NULL, vendor TEXT NOT NULL, computer TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sizes(gap_id TEXT PRIMARY KEY, size INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS timings(goal_id TEXT NOT NULL, cmd TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY(goal_id, cmd));
 CREATE TABLE IF NOT EXISTS touches(goal_id TEXT NOT NULL, path TEXT NOT NULL, gap_id TEXT NOT NULL, PRIMARY KEY(goal_id, path, gap_id));
@@ -374,6 +387,8 @@ export class GoalMap {
         attempt: this.attempt(id), gap: this.gap(row.id), goal,
         memory: this.relevant(goalId, row),
         previous: this.previous(row.id),
+        origin: (this.get('SELECT o.attempt,laid,session,vendor,computer, a.gap_id<>o.gap_id part FROM origins o JOIN attempts a ON a.id=o.attempt WHERE o.gap_id=?', row.id) as Origin | undefined) ?? null,
+        joined: this.get('SELECT status FROM attempts WHERE gap_id=? AND id<>? ORDER BY rowid DESC LIMIT 1', row.id, id)?.status === 'split',
         history: [
           ...this.all(`SELECT note FROM attempts WHERE gap_id=? AND status IN ('rejected','released','split') AND note<>'' ORDER BY rowid DESC LIMIT 5`, row.id).map(r => r.note),
           ...this.all('SELECT text,answer FROM questions WHERE gap_id=? AND answer IS NOT NULL', row.id)
@@ -607,13 +622,14 @@ export class GoalMap {
   // ---- how agents reshape the map ----------------------------------------------------------
 
   /** Replace working on a gap with smaller gaps. The original stays and its own check must still pass. */
-  split(attemptId: string, children: NewGap[]): string[] {
+  split(attemptId: string, children: NewGap[], origin?: Omit<Origin, 'attempt' | 'part'>): string[] {
     return this.tx(() => {
       const { gap } = this.live(attemptId)
-      if (!children.length) throw new MapError('bad_gap', 'Split needs at least one smaller gap')
+      if (!Array.isArray(children) || !children.length) throw new MapError('bad_gap', 'Split needs at least one smaller gap')
       if (gap.depth >= LIMITS.maxDepth) throw new MapError('too_deep', 'This gap was already split too many times. Do it directly.')
       const ids = this.insertGaps(gap.goal_id, children.map(c => ({ ...c, region: c.region ?? gap.region })), gap.depth + 1)
       for (const id of ids) this.link(gap.id, id)
+      if (origin) for (const id of [gap.id, ...ids]) this.run('INSERT OR REPLACE INTO origins VALUES(?,?,?,?,?,?)', id, attemptId, origin.laid, origin.session, origin.vendor, origin.computer)
       for (const other of this.all(`SELECT id FROM attempts WHERE gap_id=? AND status='active' AND id<>?`, gap.id, attemptId))
         this.end(other.id, 'superseded', 'The gap was split')
       this.end(attemptId, 'split', `Split into: ${children.map(c => c.key).join(', ')}`)

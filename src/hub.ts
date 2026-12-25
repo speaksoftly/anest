@@ -90,6 +90,8 @@ async function handle(ws: Workspace, computer: string, request: Buffer): Promise
   if (method === 'note') args[0] = `${computer}/${args[0]}`
   if (!ALLOWED.has(method)) throw new MapError('unknown_method', `A joined computer can't do "${method}"`)
   if (['renew', 'release', 'notTried', 'remember', 'handoff', 'decide', 'split', 'ask'].includes(method)) own(args[0])
+  // Which commit and session the parts start from is only for this computer to say.
+  if (method === 'split') args.length = 2
   return frame({ value: (map as any)[method](...args) ?? null })
 }
 
