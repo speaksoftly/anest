@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- The picture on Anest's card in Orca (assets/cover.jpg). Open it at 800 x 500 and save it at double size, 1600 x 1000, as a JPEG under 1 MB. -->
+<html lang="en">
+<meta charset="utf-8">
+<link rel="stylesheet" href="../website/style.css">
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  body { min-height: 0; background: radial-gradient(60% 60% at 56% 42%, #1c0c07, transparent), var(--bg); }
+  .stage { position: absolute; left: 70px; right: -110px; top: -92px; height: 640px; }
+  h1 { position: absolute; left: 36px; bottom: 70px; margin: 0; font-size: 156px; line-height: .8; animation: none; }
+  p { position: absolute; left: 42px; bottom: 26px; margin: 0; max-width: none; font: 400 29px/1 var(--display); color: var(--ink); }
+</style>
+<body>
+<canvas class="swarm" aria-hidden="true"></canvas>
+<section data-form="core"><div class="stage"></div></section>
+<h1>Anest</h1>
+<p>One person. A swarm of agents.</p>
+<script defer src="../website/swarm.js"></script>
+</body>
+</html>
