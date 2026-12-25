@@ -24,7 +24,9 @@ export interface Executor {
   tellsPlan?: boolean
 }
 /** session lets the same agent go on later, knowing what it already did. */
-export interface Turn { text: string; tokens: number; session?: string; plan?: PlanUse }
+export interface Turn { text: string; tokens: number; session?: string; plan?: PlanUse
+  /** What it would have cost at list prices, in dollars, when the agent says so. Read-again tokens count at their lower price. */
+  cost?: number }
 /** How full the owner's plan is, in percent, and when it starts again, in milliseconds. */
 export interface PlanUse { used: number; resetsAt?: number
   /** The same for each limit of the plan that is known. */
@@ -32,7 +34,11 @@ export interface PlanUse { used: number; resetsAt?: number
 export type Uses = { '5h'?: number; week?: number }
 
 /** The model and how hard it should think, when the owner chooses them. */
-export interface Tune { model?: string; effort?: string }
+export interface Tune { model?: string; effort?: string
+  /** Continue a copy of the resumed session and leave the session itself as it is, so several can go on from it at once. */
+  fork?: boolean
+  /** More arguments for the agent's own command. */
+  args?: string[] }
 
 /** The owner's plan is used up for now. resetsAt is in milliseconds, when it is known. */
 export class UsageLimitError extends Error {
@@ -142,7 +148,7 @@ export class ClaudeCodeExecutor implements Executor {
       '--permission-mode', 'auto', '--permission-prompts', 'none',
       // Nobody is watching, so the owner's mail, chat and other connected services stay out of reach.
       '--strict-mcp-config',
-      ...(this.tune.model ? ['--model', this.tune.model] : []), ...(this.tune.effort ? ['--effort', this.tune.effort] : []), ...(resume ? ['--resume', resume] : [])], prompt, dir, stop, m => {
+      ...(this.tune.model ? ['--model', this.tune.model] : []), ...(this.tune.effort ? ['--effort', this.tune.effort] : []), ...(resume ? ['--resume', resume, ...(this.tune.fork ? ['--fork-session'] : [])] : []), ...(this.tune.args ?? [])], prompt, dir, stop, m => {
       if (m.type === 'result') result = m
       const limit = m.type === 'rate_limit_event' && m.rate_limit_info
       const now = limit && claudePlan(limit)
@@ -153,7 +159,7 @@ export class ClaudeCodeExecutor implements Executor {
     const u = result.usage ?? {}
     const tokens = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0)
     const text = String(result.result ?? '')
-    if (!result.is_error) return { text, tokens, session: result.session_id, ...(plan && { plan }) }
+    if (!result.is_error) return { text, tokens, session: result.session_id, ...(typeof result.total_cost_usd === 'number' && { cost: result.total_cost_usd }), ...(plan && { plan }) }
     if (result.api_error_status === 429 || /hit your .*limit|usage limit reached/i.test(text))
       throw new UsageLimitError(text, { resetsAt, session: result.session_id, tokens })
     throw new Error(text || 'Claude Code failed')

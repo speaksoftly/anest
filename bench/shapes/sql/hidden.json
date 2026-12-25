@@ -1,0 +1,4281 @@
+{
+ "values": [
+  {
+   "setup": "",
+   "q": "SELECT 1,2.0,'x',NULL",
+   "rows": [
+    [
+     1,
+     2,
+     "x",
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 7/2,-7/2,7%3,-7%3,7.0/2,7%0,7/0",
+   "rows": [
+    [
+     3,
+     -3,
+     1,
+     -1,
+     3.5,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 9223372036854775807+1",
+   "rows": [
+    [
+     9223372036854776000
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 5%2.7,5.9%3",
+   "rows": [
+    [
+     1,
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 1||2,'a'||NULL,1.0||''",
+   "rows": [
+    [
+     "12",
+     null,
+     "1.0"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 1e100,1e15,1e16,123456789012345678.0||''",
+   "rows": [
+    [
+     1e+100,
+     1000000000000000,
+     10000000000000000,
+     "1.2345678901234568e+17"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 0.1+0.2||''",
+   "rows": [
+    [
+     0.30000000000000004
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT (0.1+0.2)||''",
+   "rows": [
+    [
+     "0.30000000000000004"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 3 & 5,3 | 5,~5,1<<4,-16>>2,1<<-1,1<<64",
+   "rows": [
+    [
+     1,
+     7,
+     -6,
+     16,
+     -4,
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT -'5',+'5',-'abc',-'3x'",
+   "rows": [
+    [
+     -5,
+     "5",
+     0,
+     -3
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT '3'+4,'3.5'+1,'1e2'*1,'0x10'+0,' 12 '+0,'abc'+1",
+   "rows": [
+    [
+     7,
+     4.5,
+     100,
+     0,
+     12,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 0x10,0xff",
+   "rows": [
+    [
+     16,
+     255
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT NOT 0,NOT 5,NOT NULL,NOT 'a'",
+   "rows": [
+    [
+     1,
+     0,
+     null,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT NULL AND 0,NULL AND 1,NULL OR 1,NULL OR 0",
+   "rows": [
+    [
+     0,
+     null,
+     1,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 1=1.0,1='1','1'=1,'a'='A','a'<'b',1<'a',NULL=NULL",
+   "rows": [
+    [
+     1,
+     0,
+     0,
+     0,
+     1,
+     1,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 1 IS 1,NULL IS NULL,1 IS NOT NULL,NULL IS NOT 1,1 IS DISTINCT FROM NULL,1 IS NOT DISTINCT FROM 1",
+   "rows": [
+    [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 2 BETWEEN 1 AND 3,2 NOT BETWEEN 1 AND 3,NULL BETWEEN 1 AND 2,5 BETWEEN NULL AND 3",
+   "rows": [
+    [
+     1,
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 1 IN (1,2),3 IN (1,NULL),1 IN (),NULL IN (),NULL IN (1),1 NOT IN (2,NULL)",
+   "rows": [
+    [
+     1,
+     null,
+     0,
+     0,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT (1,2)=(1,2),(1,2)<(1,3),(1,NULL)=(1,2),(1,NULL)=(2,2),(2,1)>(1,NULL)",
+   "rows": [
+    [
+     1,
+     1,
+     null,
+     0,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT CASE 1 WHEN 1 THEN 'a' ELSE 'b' END,CASE WHEN 0 THEN 1 END,CASE NULL WHEN NULL THEN 1 ELSE 2 END",
+   "rows": [
+    [
+     "a",
+     null,
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 1+2*3-4/2,(1+2)*3,-2*-3,2--2,10-3-2",
+   "rows": [
+    [
+     5,
+     9,
+     6,
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 1<2<3,3>2>1,1=1=1",
+   "rows": [
+    [
+     1,
+     0,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 'it''s',\"nocol\"",
+   "error": "no such column: \"nocol\" - should this be a string literal in single-quotes?"
+  },
+  {
+   "setup": "",
+   "q": "SELECT 1.0,100.0||'',1e2||'',-0.0||''",
+   "rows": [
+    [
+     1,
+     "100.0",
+     "100.0",
+     "0.0"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 1 WHERE 0",
+   "rows": []
+  },
+  {
+   "setup": "",
+   "q": "SELECT 1 AS a,2 AS \"b c\",3 [d]",
+   "rows": [
+    [
+     1,
+     2,
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT .5,5.,1_000",
+   "rows": [
+    [
+     0.5,
+     5,
+     1000
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 'a' 'b'",
+   "rows": [
+    [
+     "a"
+    ]
+   ]
+  }
+ ],
+ "like": [
+  {
+   "setup": "",
+   "q": "SELECT 'abc' LIKE 'A%','abc' LIKE 'a_c','abc' LIKE 'b','' LIKE '%',NULL LIKE 'a'",
+   "rows": [
+    [
+     1,
+     1,
+     0,
+     1,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 'a%c' LIKE 'a\\%c' ESCAPE '\\','abc' LIKE 'a\\%c' ESCAPE '\\'",
+   "rows": [
+    [
+     1,
+     0
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 'abc' GLOB 'a*','abc' GLOB 'A*','abc' GLOB 'a?c','abc' GLOB '[a-c]bc','abc' GLOB '[^a]bc'",
+   "rows": [
+    [
+     1,
+     0,
+     1,
+     1,
+     0
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 'a]c' GLOB 'a[]]c','a*c' GLOB 'a[*]c'",
+   "rows": [
+    [
+     1,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 12 LIKE '1%',1.5 LIKE '1._'",
+   "rows": [
+    [
+     1,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 'abc' NOT LIKE 'a%','abc' NOT GLOB 'x*'",
+   "rows": [
+    [
+     0,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 'É' LIKE 'é','E' LIKE 'e'",
+   "rows": [
+    [
+     0,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT 'aXbXc' LIKE '%x%x%'",
+   "rows": [
+    [
+     1
+    ]
+   ]
+  }
+ ],
+ "functions": [
+  {
+   "setup": "",
+   "q": "SELECT abs(-5),abs(-5.5),abs('x'),abs(NULL),abs('-3')",
+   "rows": [
+    [
+     5,
+     5.5,
+     0,
+     null,
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT round(2.5),round(-2.5),round(1.25,1),round(2.675,2),round(5),round(1234.5,-2),round(NULL)",
+   "rows": [
+    [
+     3,
+     -3,
+     1.3,
+     2.67,
+     5,
+     1235,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT length('héllo'),length(123),length(NULL),length(1.0),length(x'0102')",
+   "rows": [
+    [
+     5,
+     3,
+     null,
+     3,
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT lower('ÀBC'),upper('straße'),upper(NULL)",
+   "rows": [
+    [
+     "Àbc",
+     "STRAßE",
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT substr('hello',2),substr('hello',2,2),substr('hello',-3),substr('hello',-3,2),substr('hello',0,2),substr('hello',3,-2),substr('hello',10)",
+   "rows": [
+    [
+     "ello",
+     "el",
+     "llo",
+     "ll",
+     "h",
+     "he",
+     ""
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT substr('hello',-10,7),substr('hello',0),substring('abc',2,1),substr(12345,2,3)",
+   "rows": [
+    [
+     "he",
+     "hello",
+     "b",
+     "234"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT trim('  a '),ltrim('xxaxx','x'),rtrim('xxaxx','x'),trim('abcba','ab'),trim(NULL)",
+   "rows": [
+    [
+     "a",
+     "axx",
+     "xxa",
+     "c",
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT replace('aaa','a','bb'),replace('abc','','x'),replace('abc','b',NULL),replace(121,1,3)",
+   "rows": [
+    [
+     "bbbbbb",
+     "abc",
+     null,
+     "323"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT instr('hello','l'),instr('hello','z'),instr('hello',''),instr(NULL,'a')",
+   "rows": [
+    [
+     3,
+     0,
+     1,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT coalesce(NULL,NULL,3),ifnull(NULL,'x'),nullif(1,1),nullif(1,2),iif(1,'a','b'),iif(0,'a')",
+   "rows": [
+    [
+     3,
+     "x",
+     null,
+     1,
+     "a",
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT typeof(1),typeof(1.0),typeof('a'),typeof(NULL),typeof(x'00'),typeof(1+1.0),typeof('1'+1),typeof(5/2)",
+   "rows": [
+    [
+     "integer",
+     "real",
+     "text",
+     "null",
+     "blob",
+     "real",
+     "integer",
+     "integer"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT hex('abc'),hex(12),hex(x'0aFF'),hex(NULL),hex('é')",
+   "rows": [
+    [
+     "616263",
+     "3132",
+     "0AFF",
+     "",
+     "C3A9"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT char(65,66,8364),unicode('a'),unicode(''),unicode('€')",
+   "rows": [
+    [
+     "AB€",
+     97,
+     null,
+     8364
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT quote('it''s'),quote(1),quote(1.0),quote(NULL),quote(0.1)",
+   "rows": [
+    [
+     "'it''s'",
+     "1",
+     "1.0",
+     "NULL",
+     "0.1"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT min(3,1,2),max(3,1,2),min(1,NULL),max('a',1),min('a',1.5)",
+   "rows": [
+    [
+     1,
+     3,
+     null,
+     "a",
+     1.5
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT sign(-3),sign(0),sign(2.5),sign('x'),sign(NULL)",
+   "rows": [
+    [
+     -1,
+     0,
+     1,
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT printf('%d|%5d|%-5d|%05d|%+d',42,42,42,42,42)",
+   "rows": [
+    [
+     "42|   42|42   |00042|+42"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT printf('%.2f|%8.3f|%e|%g',3.14159,3.14159,12345.678,0.0001)",
+   "rows": [
+    [
+     "3.14|   3.142|1.234568e+04|0.0001"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT printf('%s|%10s|%-10s|%.2s','abc','abc','abc','abc')",
+   "rows": [
+    [
+     "abc|       abc|abc       |ab"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT printf('%x|%X|%o|%c|%%',255,255,8,'hello')",
+   "rows": [
+    [
+     "ff|FF|10|h|%"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT printf('%,d',1234567),printf('%q','it''s'),printf('%Q','it''s'),printf('%Q',NULL)",
+   "rows": [
+    [
+     "1,234,567",
+     "it''s",
+     "'it''s'",
+     "NULL"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT printf('%d','12abc'),printf('%s',NULL),printf('%d',3.9),printf('%f',1)",
+   "rows": [
+    [
+     "12",
+     "",
+     "3",
+     "1.000000"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT format('%s-%s','a')",
+   "rows": [
+    [
+     "a-"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT cast('12abc' AS INTEGER),cast('abc' AS INT),cast(3.9 AS INT),cast(-3.9 AS INTEGER),cast('3.7' AS INT),cast(5 AS TEXT),cast(5 AS REAL),cast('5.0' AS NUMERIC),cast('5.5x' AS NUMERIC),cast(NULL AS INT)",
+   "rows": [
+    [
+     12,
+     0,
+     3,
+     -3,
+     3,
+     "5",
+     5,
+     5,
+     5.5,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT typeof(cast('5.0' AS NUMERIC)),typeof(cast(5 AS REAL)),typeof(cast(1e20 AS INT)),cast(1e20 AS INT)||''",
+   "rows": [
+    [
+     "integer",
+     "real",
+     "integer",
+     "9223372036854775807"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "SELECT nosuch(1)",
+   "error": "no such function: nosuch"
+  },
+  {
+   "setup": "",
+   "q": "SELECT abs()",
+   "error": "wrong number of arguments to function abs()"
+  },
+  {
+   "setup": "",
+   "q": "SELECT length('a','b')",
+   "error": "wrong number of arguments to function length()"
+  },
+  {
+   "setup": "",
+   "q": "SELECT lower(12.50),upper(1e20)",
+   "rows": [
+    [
+     "12.5",
+     "1.0E+20"
+    ]
+   ]
+  }
+ ],
+ "affinity": [
+  {
+   "setup": "CREATE TABLE k(i INT, t TEXT, r REAL, n NUMERIC, b BLOB, x)",
+   "q": "INSERT INTO k VALUES('12','12','12','12','12','12'),(1.5,1.5,1.5,1.5,1.5,1.5),(3.0,3.0,3,3.0,3.0,3.0),('x',7,'x','1e2','x',NULL); SELECT typeof(i),i,typeof(t),t,typeof(r),r,typeof(n),n,typeof(b),b,typeof(x),x FROM k",
+   "rows": [
+    [
+     "integer",
+     12,
+     "text",
+     "12",
+     "real",
+     12,
+     "integer",
+     12,
+     "text",
+     "12",
+     "text",
+     "12"
+    ],
+    [
+     "real",
+     1.5,
+     "text",
+     "1.5",
+     "real",
+     1.5,
+     "real",
+     1.5,
+     "real",
+     1.5,
+     "real",
+     1.5
+    ],
+    [
+     "integer",
+     3,
+     "text",
+     "3.0",
+     "real",
+     3,
+     "integer",
+     3,
+     "real",
+     3,
+     "real",
+     3
+    ],
+    [
+     "text",
+     "x",
+     "text",
+     "7",
+     "text",
+     "x",
+     "integer",
+     100,
+     "text",
+     "x",
+     "null",
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE d=10",
+   "rows": [
+    [
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE d='10'",
+   "rows": [
+    [
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE b=1",
+   "rows": []
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE a='3'",
+   "rows": [
+    [
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE c>'2' ORDER BY a",
+   "rows": [
+    [
+     4
+    ],
+    [
+     5
+    ],
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a,d FROM t ORDER BY d,a",
+   "rows": [
+    [
+     3,
+     null
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     2,
+     10
+    ],
+    [
+     6,
+     ""
+    ],
+    [
+     1,
+     "10"
+    ],
+    [
+     4,
+     "abc"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE d>5 ORDER BY a",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     4
+    ],
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a,typeof(c) FROM t ORDER BY a",
+   "rows": [
+    [
+     1,
+     "real"
+    ],
+    [
+     2,
+     "null"
+    ],
+    [
+     3,
+     "real"
+    ],
+    [
+     4,
+     "real"
+    ],
+    [
+     5,
+     "real"
+    ],
+    [
+     6,
+     "real"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE a IN ('1','2',3.0)",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT max(d),min(d) FROM t",
+   "rows": [
+    [
+     "abc",
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE d<'a' ORDER BY a",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     5
+    ],
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE d+0=10",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT DISTINCT d FROM t ORDER BY 1",
+   "rows": [
+    [
+     null
+    ],
+    [
+     2
+    ],
+    [
+     10
+    ],
+    [
+     ""
+    ],
+    [
+     "10"
+    ],
+    [
+     "abc"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT count(DISTINCT d),count(d),count(*) FROM t",
+   "rows": [
+    [
+     5,
+     5,
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE v(a VARCHAR(10), b CHARINT, c FLOATING, d DECIMAL(5,2), e BOOLEAN, f STRING)",
+   "q": "INSERT INTO v VALUES(1,'2','3','4.50','5','6.0'); SELECT typeof(a),typeof(b),typeof(c),typeof(d),typeof(e),typeof(f),d,f FROM v",
+   "rows": [
+    [
+     "text",
+     "integer",
+     "real",
+     "real",
+     "integer",
+     "integer",
+     4.5,
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE p(a INT); INSERT INTO p VALUES(5)",
+   "q": "SELECT a='5',a='5.0',a||''='5',+a='5',a<'6',a='x' FROM p",
+   "rows": [
+    [
+     1,
+     1,
+     1,
+     0,
+     1,
+     0
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE p(a TEXT); INSERT INTO p VALUES(5)",
+   "q": "SELECT a=5,a=5.0,+a=5,a<6,a IN (5) FROM p",
+   "rows": [
+    [
+     1,
+     0,
+     0,
+     1,
+     1
+    ]
+   ]
+  }
+ ],
+ "select": [
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT * FROM t",
+   "rows": [
+    [
+     1,
+     "one",
+     1.5,
+     "10"
+    ],
+    [
+     2,
+     "two",
+     null,
+     10
+    ],
+    [
+     3,
+     "Three",
+     -2,
+     null
+    ],
+    [
+     4,
+     null,
+     4,
+     "abc"
+    ],
+    [
+     5,
+     "five",
+     1000,
+     2
+    ],
+    [
+     6,
+     "two",
+     7.25,
+     ""
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT b,count(*) FROM t GROUP BY b ORDER BY b",
+   "rows": [
+    [
+     null,
+     1
+    ],
+    [
+     "Three",
+     1
+    ],
+    [
+     "five",
+     1
+    ],
+    [
+     "one",
+     1
+    ],
+    [
+     "two",
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT b x FROM t ORDER BY x DESC,a",
+   "rows": [
+    [
+     "two"
+    ],
+    [
+     "two"
+    ],
+    [
+     "one"
+    ],
+    [
+     "five"
+    ],
+    [
+     "Three"
+    ],
+    [
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t ORDER BY b COLLATE NOCASE,a",
+   "rows": [
+    [
+     4
+    ],
+    [
+     5
+    ],
+    [
+     1
+    ],
+    [
+     3
+    ],
+    [
+     2
+    ],
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t ORDER BY b NULLS LAST,a",
+   "rows": [
+    [
+     3
+    ],
+    [
+     5
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     6
+    ],
+    [
+     4
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t ORDER BY b DESC NULLS FIRST,a",
+   "rows": [
+    [
+     4
+    ],
+    [
+     2
+    ],
+    [
+     6
+    ],
+    [
+     1
+    ],
+    [
+     5
+    ],
+    [
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a,c FROM t ORDER BY 2 DESC,1",
+   "rows": [
+    [
+     5,
+     1000
+    ],
+    [
+     6,
+     7.25
+    ],
+    [
+     4,
+     4
+    ],
+    [
+     1,
+     1.5
+    ],
+    [
+     3,
+     -2
+    ],
+    [
+     2,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t ORDER BY -a LIMIT 2",
+   "rows": [
+    [
+     6
+    ],
+    [
+     5
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t ORDER BY a LIMIT 2 OFFSET 3",
+   "rows": [
+    [
+     4
+    ],
+    [
+     5
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t ORDER BY a LIMIT 1,2",
+   "rows": [
+    [
+     2
+    ],
+    [
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t ORDER BY a LIMIT -1 OFFSET 4",
+   "rows": [
+    [
+     5
+    ],
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t LIMIT 0",
+   "rows": []
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT DISTINCT b FROM t ORDER BY b",
+   "rows": [
+    [
+     null
+    ],
+    [
+     "Three"
+    ],
+    [
+     "five"
+    ],
+    [
+     "one"
+    ],
+    [
+     "two"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT t.* ,a+1 FROM t WHERE a<3",
+   "rows": [
+    [
+     1,
+     "one",
+     1.5,
+     "10",
+     2
+    ],
+    [
+     2,
+     "two",
+     null,
+     10,
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE b IS NULL OR c IS NULL ORDER BY a",
+   "rows": [
+    [
+     2
+    ],
+    [
+     4
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT rowid,a FROM t WHERE rowid=2",
+   "rows": [
+    [
+     2,
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a AS z FROM t WHERE z>4 ORDER BY z",
+   "rows": [
+    [
+     5
+    ],
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE nosuch=1",
+   "error": "no such column: nosuch"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT * FROM nosuch",
+   "error": "no such table: nosuch"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT x.a FROM t AS x WHERE x.b='two' ORDER BY 1",
+   "rows": [
+    [
+     2
+    ],
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT t.a FROM t AS x",
+   "error": "no such column: t.a"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t ORDER BY 5",
+   "error": "1st ORDER BY term out of range - should be between 1 and 1"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE b='TWO' COLLATE NOCASE ORDER BY a",
+   "rows": [
+    [
+     2
+    ],
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT length(b),b FROM t WHERE b>'a' ORDER BY length(b),b,a",
+   "rows": [
+    [
+     3,
+     "one"
+    ],
+    [
+     3,
+     "two"
+    ],
+    [
+     3,
+     "two"
+    ],
+    [
+     4,
+     "five"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "VALUES(1,'a'),(2,'b')",
+   "rows": [
+    [
+     1,
+     "a"
+    ],
+    [
+     2,
+     "b"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT * FROM (VALUES(1,2),(3,4))",
+   "rows": [
+    [
+     1,
+     2
+    ],
+    [
+     3,
+     4
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT column1+column2 FROM (VALUES(1,2),(3,4))",
+   "rows": [
+    [
+     3
+    ],
+    [
+     7
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "VALUES(1),(2,3)",
+   "error": "all VALUES must have the same number of terms"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT",
+   "error": "incomplete input"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT a FROM t WHERE",
+   "error": "incomplete input"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SELECT -- comment\n a /* more */ FROM t LIMIT 1",
+   "rows": [
+    [
+     1
+    ]
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT dept,count(*),sum(pay),avg(pay),min(name),max(pay) FROM emp GROUP BY dept ORDER BY dept",
+   "rows": [
+    [
+     null,
+     1,
+     90,
+     90,
+     "Eve",
+     90
+    ],
+    [
+     1,
+     2,
+     250,
+     125,
+     "Ann",
+     150
+    ],
+    [
+     2,
+     3,
+     520,
+     173.33333333333334,
+     "Cid",
+     200
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT dept,sum(pay) s FROM emp GROUP BY dept HAVING s>200 ORDER BY s",
+   "rows": [
+    [
+     1,
+     250
+    ],
+    [
+     2,
+     520
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT count(*),count(dept),count(DISTINCT dept),sum(DISTINCT pay) FROM emp",
+   "rows": [
+    [
+     6,
+     5,
+     2,
+     660
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT sum(pay),total(pay),avg(pay),count(*),max(pay) FROM emp WHERE id>99",
+   "rows": [
+    [
+     null,
+     0,
+     null,
+     0,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT count(*) FROM emp WHERE id>99 GROUP BY dept",
+   "rows": []
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT group_concat(name) FROM (SELECT name FROM emp ORDER BY id)",
+   "rows": [
+    [
+     "Ann,Bob,Cid,Dee,Eve,Fay"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT group_concat(name,'; ' ORDER BY pay DESC,name) FROM emp",
+   "rows": [
+    [
+     "Cid; Dee; Bob; Fay; Ann; Eve"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT group_concat(DISTINCT dept) FROM (SELECT dept FROM emp ORDER BY dept)",
+   "rows": [
+    [
+     "1,2"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT dept,count(*) FILTER(WHERE pay>110) FROM emp GROUP BY 1 ORDER BY 1",
+   "rows": [
+    [
+     null,
+     0
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT max(pay),name FROM emp",
+   "rows": [
+    [
+     200,
+     "Cid"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT min(pay),name FROM emp WHERE dept=2",
+   "rows": [
+    [
+     120,
+     "Fay"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT pay/100 k,count(*) FROM emp GROUP BY k ORDER BY k",
+   "rows": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT dept FROM emp GROUP BY dept HAVING count(*)>1 AND min(pay)>=100 ORDER BY dept",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT count(*) FROM emp HAVING count(*)>10",
+   "rows": []
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name FROM emp HAVING pay>1",
+   "error": "HAVING clause on a non-aggregate query"
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT sum(count(*)) FROM emp",
+   "error": "misuse of aggregate function count()"
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name FROM emp WHERE count(*)>1",
+   "error": "misuse of aggregate function count()"
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT substr(start,1,4) y,count(*) c FROM emp GROUP BY y ORDER BY c DESC,y",
+   "rows": [
+    [
+     "2020",
+     2
+    ],
+    [
+     "2018",
+     1
+    ],
+    [
+     "2019",
+     1
+    ],
+    [
+     "2021",
+     1
+    ],
+    [
+     "2022",
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT dept,pay,count(*) FROM emp GROUP BY dept,pay ORDER BY dept,pay",
+   "rows": [
+    [
+     null,
+     90,
+     1
+    ],
+    [
+     1,
+     100,
+     1
+    ],
+    [
+     1,
+     150,
+     1
+    ],
+    [
+     2,
+     120,
+     1
+    ],
+    [
+     2,
+     200,
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT sum(pay)*1.0/count(*),avg(pay)=sum(pay)*1.0/count(*) FROM emp",
+   "rows": [
+    [
+     143.33333333333334,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT avg(name),sum(name),sum(start) FROM emp",
+   "rows": [
+    [
+     0,
+     0,
+     12120
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT count(*)+1,upper(min(name)) FROM emp",
+   "rows": [
+    [
+     7,
+     "ANN"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT total(NULL),sum(NULL),typeof(sum(1)),typeof(sum(1.0)),typeof(total(1))",
+   "rows": [
+    [
+     0,
+     null,
+     "integer",
+     "real",
+     "real"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT string_agg(name,'-' ORDER BY name DESC) FROM emp",
+   "rows": [
+    [
+     "Fay-Eve-Dee-Cid-Bob-Ann"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT dept,group_concat(name,'') FILTER(WHERE pay>=150) FROM (SELECT * FROM emp ORDER BY id) GROUP BY dept ORDER BY dept",
+   "rows": [
+    [
+     null,
+     null
+    ],
+    [
+     1,
+     "Bob"
+    ],
+    [
+     2,
+     "CidDee"
+    ]
+   ]
+  }
+ ],
+ "joins": [
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT e.name,d.name FROM emp e JOIN dept d ON e.dept=d.id ORDER BY e.id",
+   "rows": [
+    [
+     "Ann",
+     "Sales"
+    ],
+    [
+     "Bob",
+     "Sales"
+    ],
+    [
+     "Cid",
+     "Tech"
+    ],
+    [
+     "Dee",
+     "Tech"
+    ],
+    [
+     "Fay",
+     "Tech"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT e.name,d.name FROM emp e LEFT JOIN dept d ON e.dept=d.id ORDER BY e.id",
+   "rows": [
+    [
+     "Ann",
+     "Sales"
+    ],
+    [
+     "Bob",
+     "Sales"
+    ],
+    [
+     "Cid",
+     "Tech"
+    ],
+    [
+     "Dee",
+     "Tech"
+    ],
+    [
+     "Eve",
+     null
+    ],
+    [
+     "Fay",
+     "Tech"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT d.name,count(e.id) FROM dept d LEFT JOIN emp e ON e.dept=d.id GROUP BY d.id ORDER BY d.id",
+   "rows": [
+    [
+     "Sales",
+     2
+    ],
+    [
+     "Tech",
+     3
+    ],
+    [
+     "Empty",
+     0
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT e.name,d.name FROM emp e RIGHT JOIN dept d ON e.dept=d.id ORDER BY d.id,e.id",
+   "rows": [
+    [
+     "Ann",
+     "Sales"
+    ],
+    [
+     "Bob",
+     "Sales"
+    ],
+    [
+     "Cid",
+     "Tech"
+    ],
+    [
+     "Dee",
+     "Tech"
+    ],
+    [
+     "Fay",
+     "Tech"
+    ],
+    [
+     null,
+     "Empty"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT e.name,d.name FROM emp e FULL JOIN dept d ON e.dept=d.id ORDER BY d.id,e.id",
+   "rows": [
+    [
+     "Eve",
+     null
+    ],
+    [
+     "Ann",
+     "Sales"
+    ],
+    [
+     "Bob",
+     "Sales"
+    ],
+    [
+     "Cid",
+     "Tech"
+    ],
+    [
+     "Dee",
+     "Tech"
+    ],
+    [
+     "Fay",
+     "Tech"
+    ],
+    [
+     null,
+     "Empty"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT count(*) FROM emp,dept",
+   "rows": [
+    [
+     18
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT count(*) FROM emp CROSS JOIN dept WHERE dept.id=emp.dept",
+   "rows": [
+    [
+     5
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT a.name,b.name FROM emp a JOIN emp b ON a.pay=b.pay AND a.id<b.id",
+   "rows": [
+    [
+     "Cid",
+     "Dee"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT * FROM emp JOIN dept USING(id) ORDER BY id",
+   "rows": [
+    [
+     1,
+     "Ann",
+     1,
+     100,
+     "2020-01-05",
+     "Sales",
+     2
+    ],
+    [
+     2,
+     "Bob",
+     1,
+     150,
+     "2019-03-01",
+     "Tech",
+     4
+    ],
+    [
+     3,
+     "Cid",
+     2,
+     200,
+     "2021-07-09",
+     "Empty",
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT * FROM emp NATURAL JOIN dept",
+   "rows": []
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id FROM emp JOIN dept USING(id) ORDER BY id",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id FROM emp JOIN dept ON emp.dept=dept.id",
+   "error": "ambiguous column name: id"
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT e.name,b.name FROM emp e JOIN dept d ON e.dept=d.id JOIN emp b ON b.id=d.boss ORDER BY e.id",
+   "rows": [
+    [
+     "Ann",
+     "Bob"
+    ],
+    [
+     "Bob",
+     "Bob"
+    ],
+    [
+     "Cid",
+     "Dee"
+    ],
+    [
+     "Dee",
+     "Dee"
+    ],
+    [
+     "Fay",
+     "Dee"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT e.id,d.id FROM emp e LEFT JOIN dept d ON e.dept=d.id AND d.name='Tech' ORDER BY e.id",
+   "rows": [
+    [
+     1,
+     null
+    ],
+    [
+     2,
+     null
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     null
+    ],
+    [
+     6,
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT e.id FROM emp e LEFT JOIN dept d ON e.dept=d.id WHERE d.id IS NULL",
+   "rows": [
+    [
+     5
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT d.*,x.m FROM dept d LEFT JOIN (SELECT dept,max(pay) m FROM emp GROUP BY dept) x ON x.dept=d.id ORDER BY d.id",
+   "rows": [
+    [
+     1,
+     "Sales",
+     2,
+     150
+    ],
+    [
+     2,
+     "Tech",
+     4,
+     200
+    ],
+    [
+     3,
+     "Empty",
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT coalesce(e.dept,d.id) k,count(*) FROM emp e FULL OUTER JOIN dept d ON e.dept=d.id GROUP BY k ORDER BY k",
+   "rows": [
+    [
+     null,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT * FROM dept d LEFT JOIN emp e USING(id) ORDER BY id",
+   "rows": [
+    [
+     1,
+     "Sales",
+     2,
+     "Ann",
+     1,
+     100,
+     "2020-01-05"
+    ],
+    [
+     2,
+     "Tech",
+     4,
+     "Bob",
+     1,
+     150,
+     "2019-03-01"
+    ],
+    [
+     3,
+     "Empty",
+     null,
+     "Cid",
+     2,
+     200,
+     "2021-07-09"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,emp.id,dept.id FROM emp FULL JOIN dept USING(id) ORDER BY 1",
+   "rows": [
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     2,
+     2,
+     2
+    ],
+    [
+     3,
+     3,
+     3
+    ],
+    [
+     4,
+     4,
+     null
+    ],
+    [
+     5,
+     5,
+     null
+    ],
+    [
+     6,
+     6,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE l(k,v); CREATE TABLE r(k,w); INSERT INTO l VALUES(1,'a'),(2,'b'),(NULL,'n'); INSERT INTO r VALUES(2,'x'),(3,'y'),(NULL,'m')",
+   "q": "SELECT * FROM l NATURAL FULL JOIN r ORDER BY v,w",
+   "rows": [
+    [
+     null,
+     null,
+     "m"
+    ],
+    [
+     3,
+     null,
+     "y"
+    ],
+    [
+     1,
+     "a",
+     null
+    ],
+    [
+     2,
+     "b",
+     "x"
+    ],
+    [
+     null,
+     "n",
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE l(k,v); CREATE TABLE r(k,w); INSERT INTO l VALUES(1,'a'),(2,'b'); INSERT INTO r VALUES(2,'x'),(3,'y')",
+   "q": "SELECT k,v,w FROM l RIGHT JOIN r USING(k) ORDER BY k",
+   "rows": [
+    [
+     2,
+     "b",
+     "x"
+    ],
+    [
+     3,
+     null,
+     "y"
+    ]
+   ]
+  }
+ ],
+ "subqueries": [
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name FROM emp WHERE pay=(SELECT max(pay) FROM emp) ORDER BY id",
+   "rows": [
+    [
+     "Cid"
+    ],
+    [
+     "Dee"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name FROM emp e WHERE pay>(SELECT avg(pay) FROM emp WHERE dept=e.dept) ORDER BY id",
+   "rows": [
+    [
+     "Bob"
+    ],
+    [
+     "Cid"
+    ],
+    [
+     "Dee"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name FROM dept d WHERE EXISTS(SELECT 1 FROM emp WHERE dept=d.id) ORDER BY id",
+   "rows": [
+    [
+     "Sales"
+    ],
+    [
+     "Tech"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name FROM dept d WHERE NOT EXISTS(SELECT 1 FROM emp WHERE dept=d.id)",
+   "rows": [
+    [
+     "Empty"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name FROM emp WHERE dept IN (SELECT id FROM dept WHERE name LIKE 'T%') ORDER BY id",
+   "rows": [
+    [
+     "Cid"
+    ],
+    [
+     "Dee"
+    ],
+    [
+     "Fay"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name FROM emp WHERE dept NOT IN (SELECT boss FROM dept)",
+   "rows": []
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT (SELECT name FROM dept WHERE id=e.dept) FROM emp e ORDER BY e.id",
+   "rows": [
+    [
+     "Sales"
+    ],
+    [
+     "Sales"
+    ],
+    [
+     "Tech"
+    ],
+    [
+     "Tech"
+    ],
+    [
+     null
+    ],
+    [
+     "Tech"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT (SELECT 1 WHERE 0)",
+   "rows": [
+    [
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT (SELECT id FROM emp ORDER BY id DESC)",
+   "rows": [
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT 1 IN (SELECT dept FROM emp),9 IN (SELECT dept FROM emp),9 NOT IN (SELECT id FROM emp)",
+   "rows": [
+    [
+     1,
+     null,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name FROM emp WHERE (dept,pay) IN (SELECT dept,max(pay) FROM emp GROUP BY dept) ORDER BY id",
+   "rows": [
+    [
+     "Bob"
+    ],
+    [
+     "Cid"
+    ],
+    [
+     "Dee"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT s.n FROM (SELECT count(*) n FROM emp GROUP BY dept) s ORDER BY n",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT (SELECT count(*) FROM emp b WHERE b.pay>a.pay)+1 r,name FROM emp a ORDER BY r,name",
+   "rows": [
+    [
+     1,
+     "Cid"
+    ],
+    [
+     1,
+     "Dee"
+    ],
+    [
+     3,
+     "Bob"
+    ],
+    [
+     4,
+     "Fay"
+    ],
+    [
+     5,
+     "Ann"
+    ],
+    [
+     6,
+     "Eve"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id FROM emp WHERE id IN (SELECT id,name FROM emp)",
+   "error": "sub-select returns 2 columns - expected 1"
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name,(SELECT group_concat(name) FROM (SELECT name FROM emp WHERE dept=d.id ORDER BY name)) FROM dept d ORDER BY id",
+   "rows": [
+    [
+     "Sales",
+     "Ann,Bob"
+    ],
+    [
+     "Tech",
+     "Cid,Dee,Fay"
+    ],
+    [
+     "Empty",
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT EXISTS(SELECT NULL),EXISTS(SELECT 1 WHERE 0)",
+   "rows": [
+    [
+     1,
+     0
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT * FROM (SELECT id i FROM emp WHERE id<4) JOIN (SELECT id j FROM dept) ON i=j ORDER BY i",
+   "rows": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     3
+    ]
+   ]
+  }
+ ],
+ "sets": [
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT x FROM n UNION SELECT y FROM n ORDER BY 1",
+   "rows": [
+    [
+     null
+    ],
+    [
+     -1
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ],
+    [
+     7
+    ],
+    [
+     10
+    ],
+    [
+     20
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT x FROM n UNION ALL SELECT 9 ORDER BY x",
+   "rows": [
+    [
+     null
+    ],
+    [
+     1
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     9
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT x FROM n INTERSECT SELECT 3",
+   "rows": [
+    [
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT x FROM n EXCEPT SELECT 1 ORDER BY x",
+   "rows": [
+    [
+     null
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT 1 UNION SELECT 1.0",
+   "rows": [
+    [
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT 1 UNION SELECT 1,2",
+   "error": "SELECTs to the left and right of UNION do not have the same number of result columns"
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT 1 UNION ALL SELECT 2 UNION SELECT 1 ORDER BY 1",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT x FROM n UNION SELECT y FROM n ORDER BY 1 DESC LIMIT 3",
+   "rows": [
+    [
+     20
+    ],
+    [
+     10
+    ],
+    [
+     7
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT 'a' UNION SELECT 'A' ORDER BY 1 COLLATE NOCASE LIMIT 1",
+   "rows": [
+    [
+     "A"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT x a FROM n UNION SELECT y b FROM n ORDER BY a LIMIT 2",
+   "rows": [
+    [
+     null
+    ],
+    [
+     -1
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT x FROM n UNION SELECT y FROM n ORDER BY x+1",
+   "error": "1st ORDER BY term does not match any column in the result set"
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT * FROM (SELECT x FROM n EXCEPT SELECT NULL) ORDER BY 1",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT 1 EXCEPT SELECT 1 UNION ALL SELECT 5",
+   "rows": [
+    [
+     5
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "SELECT NULL UNION SELECT NULL",
+   "rows": [
+    [
+     null
+    ]
+   ]
+  }
+ ],
+ "with": [
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "WITH q AS (SELECT x,sum(y) s FROM n GROUP BY x) SELECT * FROM q ORDER BY x",
+   "rows": [
+    [
+     null,
+     7
+    ],
+    [
+     1,
+     30
+    ],
+    [
+     2,
+     20
+    ],
+    [
+     3,
+     10
+    ],
+    [
+     4,
+     -1
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "WITH a(p) AS (SELECT 1),b AS (SELECT p+1 q FROM a) SELECT p,q FROM a,b",
+   "rows": [
+    [
+     1,
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<5) SELECT i FROM c",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "WITH RECURSIVE c(i) AS (VALUES(1) UNION SELECT (i*2)%7 FROM c) SELECT i FROM c ORDER BY i",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     4
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "WITH RECURSIVE f(a,b) AS (SELECT 0,1 UNION ALL SELECT b,a+b FROM f LIMIT 10) SELECT group_concat(a) FROM f",
+   "rows": [
+    [
+     "0,1,1,2,3,5,8,13,21,34"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "WITH RECURSIVE c(i,s) AS (SELECT 1,'x' UNION ALL SELECT i+1,s||'x' FROM c WHERE i<4) SELECT s FROM c ORDER BY i DESC",
+   "rows": [
+    [
+     "xxxx"
+    ],
+    [
+     "xxx"
+    ],
+    [
+     "xx"
+    ],
+    [
+     "x"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "WITH n AS (SELECT 42 x) SELECT x FROM n",
+   "rows": [
+    [
+     42
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "WITH q(a,b) AS (SELECT 1) SELECT * FROM q",
+   "error": "table q has 1 values for 2 columns"
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "WITH RECURSIVE t(n,d) AS (SELECT 1,0 UNION ALL SELECT n*2,d+1 FROM t WHERE d<3 UNION ALL SELECT n*3,d+1 FROM t WHERE d<1) SELECT n FROM t ORDER BY n,d",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     6
+    ],
+    [
+     8
+    ],
+    [
+     12
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "WITH q AS (SELECT 1 a) SELECT (WITH q AS (SELECT 2 a) SELECT a FROM q),a FROM q",
+   "rows": [
+    [
+     2,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE n(x INT, y INT); INSERT INTO n VALUES(1,10),(1,20),(2,20),(2,NULL),(3,5),(NULL,7),(3,5),(4,-1)",
+   "q": "WITH q AS (SELECT x FROM n) SELECT count(*) FROM q a JOIN q b ON a.x=b.x",
+   "rows": [
+    [
+     13
+    ]
+   ]
+  }
+ ],
+ "windows": [
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name,row_number() OVER (ORDER BY pay DESC,id) FROM emp ORDER BY id",
+   "rows": [
+    [
+     "Ann",
+     5
+    ],
+    [
+     "Bob",
+     3
+    ],
+    [
+     "Cid",
+     1
+    ],
+    [
+     "Dee",
+     2
+    ],
+    [
+     "Eve",
+     6
+    ],
+    [
+     "Fay",
+     4
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name,rank() OVER (ORDER BY pay),dense_rank() OVER (ORDER BY pay) FROM emp ORDER BY id",
+   "rows": [
+    [
+     "Ann",
+     2,
+     2
+    ],
+    [
+     "Bob",
+     4,
+     4
+    ],
+    [
+     "Cid",
+     5,
+     5
+    ],
+    [
+     "Dee",
+     5,
+     5
+    ],
+    [
+     "Eve",
+     1,
+     1
+    ],
+    [
+     "Fay",
+     3,
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name,sum(pay) OVER (PARTITION BY dept ORDER BY id) FROM emp ORDER BY id",
+   "rows": [
+    [
+     "Ann",
+     100
+    ],
+    [
+     "Bob",
+     250
+    ],
+    [
+     "Cid",
+     200
+    ],
+    [
+     "Dee",
+     400
+    ],
+    [
+     "Eve",
+     90
+    ],
+    [
+     "Fay",
+     520
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name,sum(pay) OVER (ORDER BY pay) FROM emp ORDER BY id",
+   "rows": [
+    [
+     "Ann",
+     190
+    ],
+    [
+     "Bob",
+     460
+    ],
+    [
+     "Cid",
+     860
+    ],
+    [
+     "Dee",
+     860
+    ],
+    [
+     "Eve",
+     90
+    ],
+    [
+     "Fay",
+     310
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT name,lag(name) OVER w,lead(pay,2,0) OVER w FROM emp WINDOW w AS (ORDER BY id) ORDER BY id",
+   "rows": [
+    [
+     "Ann",
+     null,
+     200
+    ],
+    [
+     "Bob",
+     "Ann",
+     200
+    ],
+    [
+     "Cid",
+     "Bob",
+     90
+    ],
+    [
+     "Dee",
+     "Cid",
+     120
+    ],
+    [
+     "Eve",
+     "Dee",
+     0
+    ],
+    [
+     "Fay",
+     "Eve",
+     0
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,avg(pay) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) FROM emp",
+   "rows": [
+    [
+     1,
+     125
+    ],
+    [
+     2,
+     150
+    ],
+    [
+     3,
+     183.33333333333334
+    ],
+    [
+     4,
+     163.33333333333334
+    ],
+    [
+     5,
+     136.66666666666666
+    ],
+    [
+     6,
+     105
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,first_value(name) OVER (PARTITION BY dept ORDER BY pay DESC,id),last_value(name) OVER (PARTITION BY dept ORDER BY pay DESC,id) FROM emp ORDER BY id",
+   "rows": [
+    [
+     1,
+     "Bob",
+     "Ann"
+    ],
+    [
+     2,
+     "Bob",
+     "Bob"
+    ],
+    [
+     3,
+     "Cid",
+     "Cid"
+    ],
+    [
+     4,
+     "Cid",
+     "Dee"
+    ],
+    [
+     5,
+     "Eve",
+     "Eve"
+    ],
+    [
+     6,
+     "Cid",
+     "Fay"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,nth_value(name,2) OVER (ORDER BY id) FROM emp",
+   "rows": [
+    [
+     1,
+     null
+    ],
+    [
+     2,
+     "Bob"
+    ],
+    [
+     3,
+     "Bob"
+    ],
+    [
+     4,
+     "Bob"
+    ],
+    [
+     5,
+     "Bob"
+    ],
+    [
+     6,
+     "Bob"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,ntile(4) OVER (ORDER BY id) FROM emp",
+   "rows": [
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     6,
+     4
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,percent_rank() OVER (ORDER BY pay),cume_dist() OVER (ORDER BY pay) FROM emp ORDER BY id",
+   "rows": [
+    [
+     1,
+     0.2,
+     0.3333333333333333
+    ],
+    [
+     2,
+     0.6,
+     0.6666666666666666
+    ],
+    [
+     3,
+     0.8,
+     1
+    ],
+    [
+     4,
+     0.8,
+     1
+    ],
+    [
+     5,
+     0,
+     0.16666666666666666
+    ],
+    [
+     6,
+     0.4,
+     0.5
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,sum(pay) OVER (ORDER BY pay RANGE BETWEEN 30 PRECEDING AND CURRENT ROW) FROM emp ORDER BY id",
+   "rows": [
+    [
+     1,
+     190
+    ],
+    [
+     2,
+     270
+    ],
+    [
+     3,
+     400
+    ],
+    [
+     4,
+     400
+    ],
+    [
+     5,
+     90
+    ],
+    [
+     6,
+     310
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,count(*) OVER (ORDER BY pay GROUPS BETWEEN 1 PRECEDING AND 1 FOLLOWING) FROM emp ORDER BY id",
+   "rows": [
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     5,
+     2
+    ],
+    [
+     6,
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,sum(pay) OVER () FROM emp ORDER BY id",
+   "rows": [
+    [
+     1,
+     860
+    ],
+    [
+     2,
+     860
+    ],
+    [
+     3,
+     860
+    ],
+    [
+     4,
+     860
+    ],
+    [
+     5,
+     860
+    ],
+    [
+     6,
+     860
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT dept,sum(sum(pay)) OVER (ORDER BY dept) FROM emp GROUP BY dept ORDER BY dept",
+   "rows": [
+    [
+     null,
+     90
+    ],
+    [
+     1,
+     340
+    ],
+    [
+     2,
+     860
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,group_concat(name) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) FROM emp",
+   "rows": [
+    [
+     1,
+     "Ann"
+    ],
+    [
+     2,
+     "Ann,Bob"
+    ],
+    [
+     3,
+     "Ann,Bob,Cid"
+    ],
+    [
+     4,
+     "Ann,Bob,Cid,Dee"
+    ],
+    [
+     5,
+     "Ann,Bob,Cid,Dee,Eve"
+    ],
+    [
+     6,
+     "Ann,Bob,Cid,Dee,Eve,Fay"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,sum(pay) OVER (ORDER BY id ROWS BETWEEN 2 FOLLOWING AND 3 FOLLOWING) FROM emp",
+   "rows": [
+    [
+     1,
+     400
+    ],
+    [
+     2,
+     290
+    ],
+    [
+     3,
+     210
+    ],
+    [
+     4,
+     120
+    ],
+    [
+     5,
+     null
+    ],
+    [
+     6,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,sum(pay) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING EXCLUDE CURRENT ROW) FROM emp",
+   "rows": [
+    [
+     1,
+     150
+    ],
+    [
+     2,
+     300
+    ],
+    [
+     3,
+     350
+    ],
+    [
+     4,
+     290
+    ],
+    [
+     5,
+     320
+    ],
+    [
+     6,
+     90
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,count(*) FILTER(WHERE pay>100) OVER (ORDER BY id) FROM emp",
+   "rows": [
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     5,
+     3
+    ],
+    [
+     6,
+     4
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,sum(pay) OVER (w ROWS 1 PRECEDING) FROM emp WINDOW w AS (ORDER BY id)",
+   "rows": [
+    [
+     1,
+     100
+    ],
+    [
+     2,
+     250
+    ],
+    [
+     3,
+     350
+    ],
+    [
+     4,
+     400
+    ],
+    [
+     5,
+     290
+    ],
+    [
+     6,
+     210
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id FROM emp WHERE row_number() OVER ()=1",
+   "error": "misuse of window function row_number()"
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT * FROM (SELECT id,row_number() OVER (PARTITION BY dept ORDER BY pay DESC,id) k FROM emp) WHERE k=1 ORDER BY id",
+   "rows": [
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     5,
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,max(pay) OVER (PARTITION BY dept) - pay FROM emp ORDER BY id",
+   "rows": [
+    [
+     1,
+     50
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     3,
+     0
+    ],
+    [
+     4,
+     0
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     6,
+     80
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,lag(pay,-1) OVER (ORDER BY id) FROM emp",
+   "rows": [
+    [
+     1,
+     150
+    ],
+    [
+     2,
+     200
+    ],
+    [
+     3,
+     200
+    ],
+    [
+     4,
+     90
+    ],
+    [
+     5,
+     120
+    ],
+    [
+     6,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,sum(pay) OVER (ORDER BY dept) FROM emp ORDER BY id",
+   "rows": [
+    [
+     1,
+     340
+    ],
+    [
+     2,
+     340
+    ],
+    [
+     3,
+     860
+    ],
+    [
+     4,
+     860
+    ],
+    [
+     5,
+     90
+    ],
+    [
+     6,
+     860
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE dept(id INTEGER PRIMARY KEY, name TEXT NOT NULL, boss INT); CREATE TABLE emp(id INTEGER PRIMARY KEY, name TEXT, dept INT, pay INT, start TEXT); INSERT INTO dept VALUES(1,'Sales',2),(2,'Tech',4),(3,'Empty',NULL); INSERT INTO emp VALUES(1,'Ann',1,100,'2020-01-05'),(2,'Bob',1,150,'2019-03-01'),(3,'Cid',2,200,'2021-07-09'),(4,'Dee',2,200,'2018-02-02'),(5,'Eve',NULL,90,'2022-11-30'),(6,'Fay',2,120,'2020-01-05')",
+   "q": "SELECT id,rank() OVER (ORDER BY dept DESC NULLS LAST) FROM emp ORDER BY id",
+   "rows": [
+    [
+     1,
+     4
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     6
+    ],
+    [
+     6,
+     1
+    ]
+   ]
+  }
+ ],
+ "changes": [
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t(b) VALUES('new'); SELECT max(a) FROM t",
+   "rows": [
+    [
+     7
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t VALUES(1,'dup',0,0)",
+   "error": "UNIQUE constraint failed: t.a"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT OR IGNORE INTO t VALUES(1,'dup',0,0),(9,'ok',0,0); SELECT a,b FROM t WHERE a IN (1,9) ORDER BY a",
+   "rows": [
+    [
+     1,
+     "one"
+    ],
+    [
+     9,
+     "ok"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT OR REPLACE INTO t VALUES(1,'dup',0,0); SELECT * FROM t WHERE a=1",
+   "rows": [
+    [
+     1,
+     "dup",
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "REPLACE INTO t(a,b) VALUES(2,'r'); SELECT * FROM t WHERE a=2",
+   "rows": [
+    [
+     2,
+     "r",
+     null,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t(a,b) VALUES(1,'u') ON CONFLICT(a) DO UPDATE SET b=b||excluded.b; SELECT b FROM t WHERE a=1",
+   "rows": [
+    [
+     "oneu"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t(a,b) VALUES(1,'u') ON CONFLICT DO NOTHING; SELECT b FROM t WHERE a=1",
+   "rows": [
+    [
+     "one"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t(a,b) VALUES(1,'u'),(20,'v') ON CONFLICT(a) DO UPDATE SET b='z' WHERE a>5; SELECT a,b FROM t WHERE a IN (1,20) ORDER BY a",
+   "rows": [
+    [
+     1,
+     "one"
+    ],
+    [
+     20,
+     "v"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t(b,c) VALUES('r',1),('s','2') RETURNING a,b,c,typeof(c)",
+   "rows": [
+    [
+     7,
+     "r",
+     1,
+     "real"
+    ],
+    [
+     8,
+     "s",
+     2,
+     "real"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "UPDATE t SET b=upper(b),c=c+1 WHERE a<4; SELECT a,b,c FROM t ORDER BY a",
+   "rows": [
+    [
+     1,
+     "ONE",
+     2.5
+    ],
+    [
+     2,
+     "TWO",
+     null
+    ],
+    [
+     3,
+     "THREE",
+     -1
+    ],
+    [
+     4,
+     null,
+     4
+    ],
+    [
+     5,
+     "five",
+     1000
+    ],
+    [
+     6,
+     "two",
+     7.25
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "UPDATE t SET a=a+10 RETURNING a",
+   "rows": [
+    [
+     11
+    ],
+    [
+     12
+    ],
+    [
+     13
+    ],
+    [
+     14
+    ],
+    [
+     15
+    ],
+    [
+     16
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "UPDATE t SET a=1 WHERE a=2",
+   "error": "UNIQUE constraint failed: t.a"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "UPDATE t SET b=c,c=b WHERE a=1; SELECT b,c,typeof(b),typeof(c) FROM t WHERE a=1",
+   "rows": [
+    [
+     "1.5",
+     "one",
+     "text",
+     "text"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "UPDATE t SET (b,c)=('p',9) WHERE a=1; SELECT b,c FROM t WHERE a=1",
+   "rows": [
+    [
+     "p",
+     9
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "UPDATE t SET b=q.y FROM (SELECT 2 x,'joined' y) q WHERE t.a=q.x; SELECT a,b FROM t WHERE b='joined'",
+   "rows": [
+    [
+     2,
+     "joined"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "DELETE FROM t WHERE b='two'; SELECT count(*) FROM t",
+   "rows": [
+    [
+     4
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "DELETE FROM t; SELECT count(*) FROM t",
+   "rows": [
+    [
+     0
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "DELETE FROM t WHERE a>4 RETURNING a,b",
+   "rows": [
+    [
+     5,
+     "five"
+    ],
+    [
+     6,
+     "two"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t SELECT a+100,b,c,d FROM t WHERE a<3; SELECT a FROM t ORDER BY a",
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ],
+    [
+     6
+    ],
+    [
+     101
+    ],
+    [
+     102
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t(a,b) VALUES(1,2,3)",
+   "error": "3 values for 2 columns"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t(nosuch) VALUES(1)",
+   "error": "table t has no column named nosuch"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t VALUES('x','b',1,1)",
+   "error": "datatype mismatch"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t VALUES('77','b',1,1); SELECT a,typeof(a) FROM t WHERE b='b'",
+   "rows": [
+    [
+     77,
+     "integer"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t VALUES(NULL,'n',1,1); SELECT a FROM t WHERE b='n'",
+   "rows": [
+    [
+     7
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "UPDATE t SET nosuch=1",
+   "error": "no such column: nosuch"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "DELETE FROM t WHERE a=(SELECT max(a) FROM t); SELECT max(a) FROM t",
+   "rows": [
+    [
+     5
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "INSERT INTO t(a) VALUES(50),(51),(1); SELECT 1",
+   "error": "UNIQUE constraint failed: t.a"
+  }
+ ],
+ "tables": [
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x INT DEFAULT 5,y TEXT DEFAULT 'q',z DEFAULT (1+2)); INSERT INTO a DEFAULT VALUES; INSERT INTO a(x) VALUES(NULL); SELECT * FROM a",
+   "rows": [
+    [
+     5,
+     "q",
+     3
+    ],
+    [
+     null,
+     "q",
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x INT NOT NULL); INSERT INTO a VALUES(NULL)",
+   "error": "NOT NULL constraint failed: a.x"
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x INT CHECK(x>0)); INSERT INTO a VALUES(NULL),(1); SELECT count(*) FROM a",
+   "rows": [
+    [
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x INT CHECK(x>0)); INSERT INTO a VALUES(0)",
+   "error": "CHECK constraint failed: x>0"
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x UNIQUE); INSERT INTO a VALUES(NULL),(NULL),(1); SELECT count(*) FROM a",
+   "rows": [
+    [
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x UNIQUE); INSERT INTO a VALUES(1),(1)",
+   "error": "UNIQUE constraint failed: a.x"
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x TEXT UNIQUE COLLATE NOCASE); INSERT INTO a VALUES('a'),('A')",
+   "error": "UNIQUE constraint failed: a.x"
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x,y,PRIMARY KEY(x,y)); INSERT INTO a VALUES(1,1),(1,2); INSERT OR IGNORE INTO a VALUES(1,1); SELECT count(*) FROM a",
+   "rows": [
+    [
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x); CREATE TABLE a(y)",
+   "error": "table a already exists"
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x); CREATE TABLE IF NOT EXISTS a(y); INSERT INTO a(x) VALUES(3); SELECT x FROM a",
+   "rows": [
+    [
+     3
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "DROP TABLE nosuch",
+   "error": "no such table: nosuch"
+  },
+  {
+   "setup": "",
+   "q": "DROP TABLE IF EXISTS nosuch; SELECT 1",
+   "rows": [
+    [
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a AS SELECT 1 x,'b' y; SELECT x,y FROM a",
+   "rows": [
+    [
+     1,
+     "b"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "ALTER TABLE t ADD COLUMN e DEFAULT 'x'; SELECT a,e FROM t WHERE a<3",
+   "rows": [
+    [
+     1,
+     "x"
+    ],
+    [
+     2,
+     "x"
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "ALTER TABLE t RENAME TO u; SELECT count(*) FROM u",
+   "rows": [
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "ALTER TABLE t RENAME TO u; SELECT count(*) FROM t",
+   "error": "no such table: t"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "CREATE VIEW v AS SELECT a,b FROM t WHERE a>3; SELECT * FROM v ORDER BY a DESC",
+   "rows": [
+    [
+     6,
+     "two"
+    ],
+    [
+     5,
+     "five"
+    ],
+    [
+     4,
+     null
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "CREATE VIEW v(p,q) AS SELECT a,b FROM t; INSERT INTO t(a,b) VALUES(8,'w'); SELECT p FROM v WHERE q='w'",
+   "rows": [
+    [
+     8
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "CREATE UNIQUE INDEX i ON t(b)",
+   "error": "UNIQUE constraint failed: t.b"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "CREATE INDEX i ON t(b); SELECT a FROM t WHERE b='two' ORDER BY a",
+   "rows": [
+    [
+     2
+    ],
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "CREATE UNIQUE INDEX i ON t(a,b); INSERT INTO t(b) VALUES('two'); SELECT count(*) FROM t",
+   "rows": [
+    [
+     7
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(id INTEGER PRIMARY KEY,x); INSERT INTO a(x) VALUES('p'),('q'); DELETE FROM a WHERE id=2; INSERT INTO a(x) VALUES('r'); SELECT * FROM a",
+   "rows": [
+    [
+     1,
+     "p"
+    ],
+    [
+     2,
+     "r"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(id INTEGER PRIMARY KEY AUTOINCREMENT,x); INSERT INTO a(x) VALUES('p'),('q'); DELETE FROM a WHERE id=2; INSERT INTO a(x) VALUES('r'); SELECT * FROM a",
+   "rows": [
+    [
+     1,
+     "p"
+    ],
+    [
+     3,
+     "r"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE \"my table\"(\"a b\" INT); INSERT INTO [my table] VALUES(1); SELECT \"a b\" FROM `my table`",
+   "rows": [
+    [
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE A(Xy INT); INSERT INTO a VALUES(1); SELECT xY FROM a",
+   "rows": [
+    [
+     1
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x,y,CHECK(x<y)); INSERT INTO a VALUES(2,1)",
+   "error": "CHECK constraint failed: x<y"
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x COLLATE NOCASE); INSERT INTO a VALUES('b'),('A'),('B'); SELECT x FROM a WHERE x='B' ORDER BY rowid; ",
+   "rows": [
+    [
+     "b"
+    ],
+    [
+     "B"
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x COLLATE NOCASE); INSERT INTO a VALUES('b'),('A'),('B'); SELECT count(DISTINCT x) FROM a",
+   "rows": [
+    [
+     2
+    ]
+   ]
+  },
+  {
+   "setup": "",
+   "q": "CREATE TABLE a(x,y AS (x*2)); SELECT 1",
+   "rows": [
+    [
+     1
+    ]
+   ]
+  }
+ ],
+ "transactions": [
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "BEGIN; DELETE FROM t; ROLLBACK; SELECT count(*) FROM t",
+   "rows": [
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "BEGIN; DELETE FROM t WHERE a=1; COMMIT; SELECT count(*) FROM t",
+   "rows": [
+    [
+     5
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SAVEPOINT s; DELETE FROM t; ROLLBACK TO s; RELEASE s; SELECT count(*) FROM t",
+   "rows": [
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "BEGIN; DELETE FROM t WHERE a=1; SAVEPOINT s; DELETE FROM t; ROLLBACK TO s; COMMIT; SELECT count(*) FROM t",
+   "rows": [
+    [
+     5
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "COMMIT",
+   "error": "cannot commit - no transaction is active"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "BEGIN; BEGIN",
+   "error": "cannot start a transaction within a transaction"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "BEGIN; CREATE TABLE z(a); ROLLBACK; SELECT * FROM z",
+   "error": "no such table: z"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "RELEASE nosuch",
+   "error": "no such savepoint: nosuch"
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "SAVEPOINT a; DELETE FROM t WHERE a=1; SAVEPOINT b; DELETE FROM t WHERE a=2; RELEASE a; SELECT count(*) FROM t",
+   "rows": [
+    [
+     4
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "BEGIN; DROP TABLE t; ROLLBACK; SELECT count(*) FROM t",
+   "rows": [
+    [
+     6
+    ]
+   ]
+  },
+  {
+   "setup": "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT, c REAL, d); INSERT INTO t VALUES(1,'one',1.5,'10'),(2,'two',NULL,10),(3,'Three',-2,NULL),(4,NULL,4,'abc'),(5,'five',1e3,2.0),(6,'two',7.25,'')",
+   "q": "BEGIN; UPDATE t SET b='k'; INSERT INTO t(b) VALUES('m'); ROLLBACK; SELECT count(*) FROM t WHERE b IN ('k','m')",
+   "rows": [
+    [
+     0
+    ]
+   ]
+  }
+ ]
+}
