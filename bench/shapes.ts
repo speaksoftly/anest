@@ -34,6 +34,8 @@ interface Result {
   curve: { after: string; seconds: number; cost: number; score: Record<string, unknown> }[]; void?: string
 }
 
+/** What Windows and Node say when no memory is left. It says nothing about the way of working. */
+const FULL = /os error 1455|paging file|ENOMEM|out of memory|spawn(Sync)? \S+ UNKNOWN/i
 const ALONE = 'Nobody can answer questions. Work until the goal is really met, then stop.'
 const single = (goal: string) => `${goal}\n\nYou are in an empty project under Git, with what the goal names. ${ALONE}`
 const helpers = (goal: string) => `${goal}\n\nYou are in an empty project under Git, with what the goal names. You lead a team: use the Agent tool to give work to up to ${WORKERS} helpers at the same time. Split the work, hand it out, bring the results together and have mistakes corrected. ${ALONE}`
@@ -201,7 +203,7 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
     const s = score(task, dir), keep = join(dirname(resolve(file)), 'work', `${task}-${way}-${run}`)
     rmSync(keep, { recursive: true, force: true }); cpSync(dir, keep, { recursive: true, filter: f => !/[\\/]\.git$/.test(f) }); rmSync(dir, { recursive: true, force: true })
     const sum = (f: (s: Result['steps'][number]) => number) => steps.reduce((n, s) => n + f(s), 0)
-    return { model, task, way, run, score: s, curve, seconds, cost: Number(sum(s => s.cost).toFixed(3)), tokens: sum(s => s.tokens), sessions: steps.length, steps, timedOut: stop.signal.aborted && !limit, notes, ...(limit && { void: `usage limit: ${limit}` }) }
+    return { model, task, way, run, score: s, curve, seconds, cost: Number(sum(s => s.cost).toFixed(3)), tokens: sum(s => s.tokens), sessions: steps.length, steps, timedOut: stop.signal.aborted && !limit, notes, ...(limit ? { void: `usage limit: ${limit}` } : notes.some(n => FULL.test(n)) && { void: 'the computer ran out of memory' }) }
   } finally { clearTimeout(timer); ws.map.close(); try { rmSync(root, { recursive: true, force: true, maxRetries: 5 }) } catch {} }
 }
 
@@ -211,8 +213,9 @@ for (let run = 1; run <= Number(runs); run++) for (const [i, task] of tasks.entr
   const way = ways[(k + i + run) % ways.length]
   if (results.some(r => r.model === model && r.task === task && r.way === way && r.run === run && !r.void)) continue
   console.log(`${task}, ${way}, run ${run}`)
-  const r = await one(task, way, run)
+  let r: Result
+  try { r = await one(task, way, run) } catch (e: any) { if (!FULL.test(e.message)) throw e; console.error('Stopped: the computer ran out of memory. Start the same command again later.'); process.exit(1) }
   results.push(r); appendFileSync(file, `${JSON.stringify(r)}\n`)
   console.log(`  ${JSON.stringify(r.score)}, ${r.seconds}s, $${r.cost}, ${r.sessions} turns${r.timedOut ? ', out of time' : ''}${r.void ? `, does not count: ${r.void}` : ''}`)
-  if (r.void) { console.error('Stopped at a usage limit. Start the same command again later.'); process.exit(1) }
+  if (r.void) { console.error('Stopped. Start the same command again later.'); process.exit(1) }
 }
