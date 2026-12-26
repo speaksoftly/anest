@@ -43,3 +43,26 @@ One run each, `claude@sonnet` on Windows. They were used to find faults in the e
 - Among ways equal to the best, the fastest wins if it is at least 20% faster than the cheapest of them and costs at most twice as much. Otherwise the cheapest wins.
 - The answer is the way that wins, or is equal to the winner in quality and within 20% of its time and cost, on all four tasks. If there is none, Anest has to choose by the shape of the work, and that is said. If one agent alone wins, that is said just as plainly.
 - `briefed` runs three times on `python` and `unix`. Remembering makes the difference only if `divide` beats it by the same rules.
+
+## Result, 26 December 2026
+
+All 48 runs of the comparison and the six of `briefed` are valid. Averages of three; `node bench/shapes/judge.mjs` applies the rules to [the data](../results/shapes-claude-sonnet.jsonl).
+
+| | `single` | `helpers` | `map` | `divide` |
+|---|---|---|---|---|
+| `python` | 99.7%, 848 s, $2.33 | 99.9%, 1086 s, $8.63 | 99.7%, 683 s, $6.09 | **99.6%, 372 s, $3.58** |
+| `unix` | 99.8%, 1219 s, $3.00 | 99.9%, 1147 s, $9.62 | 97.3%, 937 s, $7.05 | **99.8%, 506 s, $4.38** |
+| `power` | 94.0%, 490 s, $1.54 | 88.5%, 423 s, $2.97 | 63.5%, 602 s, $2.36 | **89.8%, 488 s, $1.43** |
+| `legacy` | 86.5%, 800 s, $2.65 | 80.1%, 613 s, $3.68 | 72.5%, 846 s, $3.11 | **85.8%, 684 s, $2.21** |
+
+By the rules `divide` wins on all four tasks, so it is the answer. What that does and does not say:
+
+- Where much is to be written it divided into five every time, and got the same quality as one agent in 42 to 44% of the time, for about one and a half times the money. It was also faster and cheaper than the goal map and helpers.
+- Where the rules had to be found out first it never divided. There it is one agent, so its small lead in cost there is chance and not a merit. On `power` one agent alone even had the higher average, by 4 points, which three runs can't tell from chance.
+- **It is faster, not better.** Nothing here shows better quality than one agent, and where much is to be written one agent stays the cheapest.
+- A plan made before anybody knew the rules went badly even when it had a single piece. The map swung from 0 to 100% on `power`. Twice an agent stopped to ask about a check it thought wrong, nobody answered, and its work was left out.
+- On `power` most of the differences come from one small rule about capital letters, 48 of the 560 bills. Without them, which we only looked at after seeing the results, `single` gets 99.7%, `divide` 98.2%, `helpers` 96.7% and `map` 66.3%.
+- **Remembering saves time and money, not mistakes.** New agents with a written task (`briefed`) did as well as copies. They took 483 s and $4.96 instead of 372 s and $3.58 on `python`, and 614 s and $5.43 instead of 506 s and $4.38 on `unix`.
+- `python` and `unix` are nearly solved by every way, so they compare speed and cost and say little about quality.
+- Agents were not told to stay away from published source code. `helpers` read a lot of Python's and some of GNU's, `divide` and `map` a few files, `single` none. Nobody ran the forbidden programs, as far as a search of every command shows.
+- One model, one computer with Windows, at most five copies. It says nothing about thousands of agents.
