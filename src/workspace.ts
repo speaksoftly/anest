@@ -47,7 +47,7 @@ function titleOf(text: string): string {
   const line = text.split('\n')[0].trim()
   if (line.length <= 80) return line
   const start = line.slice(0, 79)
-  return /^.+?[.!?。！？](?=\s|$|[^\x00-\x7f])/.exec(start)?.[0] ?? `${/^.{40,}(?=\s)/.exec(start)?.[0] ?? start}…`
+  return /^.+?[.!?。！？](?=\s|$|[^\x00-\x7f])/.exec(start)?.[0] ?? `${/^.{40,79}(?=\s)/.exec(line)?.[0] ?? start}…`
 }
 const NO_CHECK = 'The whole has no check yet, so nobody could tell when it is done. Name the command that checks it, as you were told at the start.'
 export type SubmitResult =
