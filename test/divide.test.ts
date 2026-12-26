@@ -187,6 +187,13 @@ test('a check that the owner or a planner set stays', () => {
   assert.throws(() => ws.map.setCheck(c.attempt.id, 'true'), /can't be changed/)
 })
 
+test('a long wish gets a title that ends at a word', async () => {
+  const { ws } = setup(WHOLE), title = async (t: string) => ws.map.goal(await ws.start(t)).title
+  assert.equal(await title('Make a page. ' + 'It has many words. '.repeat(9)), 'Make a page.')
+  assert.equal(await title('word '.repeat(40)), 'word '.repeat(15) + 'word…')
+  assert.equal(await title('做'.repeat(100)), '做'.repeat(79) + '…')
+})
+
 test('more words continue a goal', async () => {
   const { ws, goal } = setup([{ key: 'whole', check: 'test -f tests/t' }])
   const c = ws.next(goal, 'a')!; await ws.submit(c.attempt.id)

@@ -66,3 +66,10 @@ By the rules `divide` wins on all four tasks, so it is the answer. What that doe
 - `python` and `unix` are nearly solved by every way, so they compare speed and cost and say little about quality.
 - Agents were not told to stay away from published source code. `helpers` read a lot of Python's and some of GNU's, `divide` and `map` a few files, `single` none. Nobody ran the forbidden programs, as far as a search of every command shows.
 - One model, one computer with Windows, at most five copies. It says nothing about thousands of agents.
+
+### The product itself
+
+`anest start` with `claude@sonnet:5`, once on two of the tasks, scored in the same way. It finished both without errors or questions.
+
+- `unix`: 426 of 427, 607 s, about $4.90. It divided into five, every copy went on from the first agent's session, and everything passed the first time.
+- `power`: 478 of 560, 517 s, about $2.10. It did not divide. That is below the three runs of `divide` above (492 to 512); 48 of the 82 mistakes are the rule about capital letters. One run can't tell whether the product does worse there.

@@ -42,6 +42,13 @@ export function setupCommand(goal: Goal, dir: string): string {
 const INSTALLED = ['node_modules', '.venv']
 /** A new project often has no .gitignore yet. Installed packages are never part of the work. */
 const NOT_WORK = INSTALLED.map(f => `:(exclude,glob)**/${f}/**`)
+/** The first line, or what fits of it: a whole sentence, or else whole words. */
+function titleOf(text: string): string {
+  const line = text.split('\n')[0].trim()
+  if (line.length <= 80) return line
+  const start = line.slice(0, 79)
+  return /^.+?[.!?。！？](?=\s|$|[^\x00-\x7f])/.exec(start)?.[0] ?? `${/^.{40,}(?=\s)/.exec(start)?.[0] ?? start}…`
+}
 const NO_CHECK = 'The whole has no check yet, so nobody could tell when it is done. Name the command that checks it, as you were told at the start.'
 export type SubmitResult =
   | { result: 'accepted'; commit: string }
@@ -270,7 +277,7 @@ export class Workspace extends GitSide {
 
   /** Add a goal, or go on with one, without a plan: one agent begins with the owner's words, and divides when that helps. */
   async start(words: string, o: { goal?: string; from?: string } = {}): Promise<string> {
-    const text = words.trim(), title = text.split('\n')[0].slice(0, 80)
+    const text = words.trim(), title = titleOf(text)
     if (!text) throw new MapError('empty', 'Describe the goal first')
     const n = o.goal ? this.map.gaps(this.map.goal(o.goal).id).length + 1 : 1
     return (await this.plan({ title, goal: o.goal, gaps: [{ key: n > 1 ? `whole-${n}` : 'whole', title, spec: text, check: UNSET }] }, { from: o.from })).id
