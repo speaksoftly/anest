@@ -483,6 +483,8 @@ export class Workspace extends GitSide {
     }
     const done = this.map.acceptAll(taken, () => this.ok(this.root, 'update-ref', result, taken.at(-1)!.commit, base), all ? '' : base)
     if (!done.length) return { published: false, again: [taken] } // Another process published first, or a claim was lost. Look again.
+    // The ground its parts were built on is in the result with them.
+    for (const x of taken) for (const t of this.map.attempts(x.gap.id)) if (t.status === 'split') this.dropBranch(t.id)
     for (const x of taken) x.ok({ result: 'accepted', commit: x.commit })
     return { published: true, again: [] }
   }

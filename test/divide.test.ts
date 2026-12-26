@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { PanelDesk } from '../src/panel.ts'
-import { setup, fleet, twoComputers } from './project.ts'
+import { git, setup, fleet, twoComputers } from './project.ts'
 import { fakeCli } from './fake.ts'
 import { ClaudeCodeExecutor, brief, runFleet, type Executor } from '../src/runner.ts'
 
@@ -31,6 +31,7 @@ test('an agent divides, and copies that remember everything go on from its files
   assert.deepEqual(out.errors, [])
   assert.equal(out.done, 3)
   assert.equal(show('base'), 'laid')
+  assert.equal(git(ws.root, 'branch', '--list', 'anest/try/*'), '')
   // The whole passed its check without an agent.
   assert.equal(calls.length, 3)
   for (const c of calls.slice(1)) assert.deepEqual([c.resume, c.fork], ['root', true])
