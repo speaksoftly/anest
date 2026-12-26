@@ -180,7 +180,7 @@ export class JoinedWorkspace extends GitSide {
   private host: Host
   /** The host's map. Each call is one request. */
   map: Remote<Pick<GoalMap, 'goal' | 'summary' | 'pausedUntil' | 'pause' | 'addTokens' | 'renew' | 'release' | 'notTried' | 'remember'
-    | 'handoff' | 'decide' | 'split' | 'ask' | 'recall' | 'note'>>
+    | 'handoff' | 'decide' | 'split' | 'setCheck' | 'ask' | 'recall' | 'note'>>
 
   constructor(root: string, patience?: Patience) {
     super(root)

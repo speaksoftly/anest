@@ -132,7 +132,7 @@ test('planning can go on into work, with the planner of the settings, and contin
     writeFileSync(join(root, '../p2.json'), JSON.stringify({ title: 'G', gaps: [{ key: 'a', title: 'A', check: 'test -f a' }] }))
     const goal = cli(root, 'goal', join(root, '../p2.json'))
     await w.request('plan', { text: 'y', agents: 'claude:2', go: true, goal })
-    assert.match((h.callsOf('terminal.create') as any[])[0].command, new RegExp(`txt" "claude" "claude:2" --goal ${goal}$`))
+    assert.match((h.callsOf('terminal.create') as any[])[0].command, new RegExp(`start --file "[^"]+txt" "claude:2" --goal ${goal}$`))
     const limits = { fiveHour: '50%', week: '65', minutes: '30' }
     await w.request('plan', { text: 'y', agents: 'claude:2', go: true, limits }); await w.request('start', { goal, agents: 'claude:2', limits }); await w.request('start', { goal: 'all', agents: 'claude:2', limits: { ...limits, week: '', minutes: '' } })
     const commands = (h.callsOf('terminal.create') as any[]).slice(1).map(c => c.command)

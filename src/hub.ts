@@ -43,7 +43,7 @@ const sweepLater = (ws: Workspace, gapId: string) => void ws.sweep(ws.map.whole(
 
 /** What a joined computer may call directly. Goals, answers and invitations stay with the host. */
 const ALLOWED = new Set(['goal', 'summary', 'pausedUntil', 'pause', 'addTokens', 'renew', 'release', 'notTried',
-  'remember', 'handoff', 'decide', 'split', 'ask', 'recall', 'note'])
+  'remember', 'handoff', 'decide', 'split', 'setCheck', 'ask', 'recall', 'note'])
 
 async function handle(ws: Workspace, computer: string, request: Buffer): Promise<Buffer> {
   const { head: { method, args }, body } = unframe(request)
@@ -89,7 +89,7 @@ async function handle(ws: Workspace, computer: string, request: Buffer): Promise
   }
   if (method === 'note') args[0] = `${computer}/${args[0]}`
   if (!ALLOWED.has(method)) throw new MapError('unknown_method', `A joined computer can't do "${method}"`)
-  if (['renew', 'release', 'notTried', 'remember', 'handoff', 'decide', 'split', 'ask'].includes(method)) own(args[0])
+  if (['renew', 'release', 'notTried', 'remember', 'handoff', 'decide', 'split', 'setCheck', 'ask'].includes(method)) own(args[0])
   // Which commit and session the parts start from is only for this computer to say.
   if (method === 'split') args.length = 2
   return frame({ value: (map as any)[method](...args) ?? null })

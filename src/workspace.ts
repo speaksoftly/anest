@@ -6,7 +6,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { availableParallelism } from 'node:os'
 import { joinAreas, spread } from './areas.ts'
-import { GoalMap, MapError, type Claim, type Gap, type Goal, type NewGoal } from './map.ts'
+import { GoalMap, MapError, UNSET, type Claim, type Gap, type Goal, type NewGap, type NewGoal } from './map.ts'
 import { always } from './always.ts'
 import { runCheck } from './process.ts'
 
@@ -42,6 +42,7 @@ export function setupCommand(goal: Goal, dir: string): string {
 const INSTALLED = ['node_modules', '.venv']
 /** A new project often has no .gitignore yet. Installed packages are never part of the work. */
 const NOT_WORK = INSTALLED.map(f => `:(exclude,glob)**/${f}/**`)
+const NO_CHECK = 'The whole has no check yet, so nobody could tell when it is done. Name the command that checks it, as you were told at the start.'
 export type SubmitResult =
   | { result: 'accepted'; commit: string }
   | { result: 'conflict'; detail: string }
@@ -267,6 +268,14 @@ export class Workspace extends GitSide {
     return { ...made, unsaved }
   }
 
+  /** Add a goal, or go on with one, without a plan: one agent begins with the owner's words, and divides when that helps. */
+  async start(words: string, o: { goal?: string; from?: string } = {}): Promise<string> {
+    const text = words.trim(), title = text.split('\n')[0].slice(0, 80)
+    if (!text) throw new MapError('empty', 'Describe the goal first')
+    const n = o.goal ? this.map.gaps(this.map.goal(o.goal).id).length + 1 : 1
+    return (await this.plan({ title, goal: o.goal, gaps: [{ key: n > 1 ? `whole-${n}` : 'whole', title, spec: text, check: UNSET }] }, { from: o.from })).id
+  }
+
   private planFiles(files: GoalFile[]): string[] {
     if (!this.ok(this.root, 'rev-parse', '--verify', '-q', 'HEAD')) throw new MapError('no_commit', 'This project has no commit yet. Make a first commit, then add the goal.')
     return files.map(f => {
@@ -368,6 +377,7 @@ export class Workspace extends GitSide {
     this.map.beginVerify(attemptId, 60_000)
     const left = this.unresolved(attemptId)
     if (left.length) throw new MapError('conflict', CONFLICT(left))
+    if (this.map.gap(this.map.attempt(attemptId).gap_id).check_cmd === UNSET) throw new MapError('no_check', NO_CHECK)
     const laid = this.commit(attemptId, 'What the parts build on')
     this.map.split(attemptId, parts, { laid, session: from.session ?? '', vendor: from.vendor ?? '', computer: from.computer ?? '' })
     this.removeWorktree(this.worktree(attemptId))
@@ -397,6 +407,7 @@ export class Workspace extends GitSide {
    */
   async verify(attemptId: string, head: string, note: string): Promise<SubmitResult> {
     const { gap } = this.map.beginVerify(attemptId, CHECK_TIMEOUT_MS + 60_000)
+    if (gap.check_cmd === UNSET) return { result: 'failed', detail: NO_CHECK, submissionsLeft: 1 }
     const goal = this.map.goal(gap.goal_id), joins = JOINS.exec(gap.check_cmd)
     const touched = this.git(this.root, 'diff', '--name-only', '--no-renames', `${this.resultBranch(goal.id)}...${head}`).split('\n').filter(Boolean)
     const illegal = touched.filter(f => goal.protect.some(p => f === p || f.startsWith(p.endsWith('/') ? p : `${p}/`))

@@ -2,6 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { PanelDesk } from '../src/panel.ts'
 import { setup, fleet, twoComputers } from './project.ts'
 import { fakeCli } from './fake.ts'
 import { ClaudeCodeExecutor, brief, runFleet, type Executor } from '../src/runner.ts'
@@ -146,4 +149,75 @@ test('Claude Code continues a copy of the session', async () => {
   await e.run('go', root, 'old')
   assert.doesNotMatch(cli.args(), /fork/)
   assert.ok(existsSync(root))
+})
+
+test('an agent works from the owner\'s words and names the check itself', async () => {
+  const { ws } = setup(WHOLE), asked: string[] = []
+  const goal = await ws.start('Write a file z\nwith nothing in it')
+  assert.equal(ws.map.goal(goal).title, 'Write a file z')
+  let turn = 0
+  const out = await runFleet(ws, goal, fleet(1, { name: 'fake', route: '', async run(prompt, dir) {
+    asked.push(prompt); writeFileSync(join(dir, 'z'), '')
+    if (++turn === 2) ws.map.setCheck(ws.map.attempts(ws.map.gaps(goal)[0].id)[0].id, 'test -f z')
+    return { text: '', tokens: 1, session: 's' }
+  } }), { idleMs: 5 })
+  assert.equal(out.done, 1)
+  assert.match(asked[0], /with nothing in it/); assert.match(asked[0], /cli\.ts" check try_/)
+  // Without a check nothing is accepted, and the agent hears why.
+  assert.match(asked[1], /check/)
+  assert.deepEqual(ws.map.acceptedChecks(goal), ['test -f z'])
+})
+
+test('nothing is divided before the whole has a check, and parts may correct theirs', async () => {
+  const { ws } = setup(WHOLE), goal = await ws.start('x and y'), c = ws.next(goal, 'a')!
+  await assert.rejects(ws.divide(c.attempt.id, PARTS), /check/)
+  ws.map.setCheck(c.attempt.id, 'test -f x')
+  await ws.divide(c.attempt.id, [{ key: 'x', title: 'x', check: 'false' }])
+  const p = ws.next(goal, 'a')!
+  assert.match(brief(p), /check itself is wrong/)
+  ws.map.setCheck(p.attempt.id, 'test -f x')
+  writeFileSync(join(p.dir, 'x'), '')
+  assert.equal((await ws.submit(p.attempt.id)).result, 'accepted')
+})
+
+test('a check that the owner or a planner set stays', () => {
+  const { ws, goal } = setup(WHOLE), c = ws.next(goal, 'a')!
+  assert.doesNotMatch(brief(c), /check itself is wrong/)
+  assert.throws(() => ws.map.setCheck(c.attempt.id, 'true'), /can't be changed/)
+})
+
+test('more words continue a goal', async () => {
+  const { ws, goal } = setup([{ key: 'whole', check: 'test -f tests/t' }])
+  const c = ws.next(goal, 'a')!; await ws.submit(c.attempt.id)
+  assert.equal(await ws.start('and now z', { goal }), goal)
+  assert.equal(ws.next(goal, 'a')!.gap.spec, 'and now z')
+})
+
+test('from the command line one agent starts from the words, divides, and the owner sees which checks agents chose', () => {
+  const { root } = setup([{ key: 'z', check: 'true' }]), cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url)), script = join(root, '.anest', 'agent.mjs')
+  writeFileSync(script, `import { execSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+let p = ''; for await (const d of process.stdin) p += d
+const part = /claimed this gap: part (\\w+)/.exec(p)?.[1]
+if (part) writeFileSync(part, '')
+else {
+  execSync(/\\n  (node .* check try_\\w+)/.exec(p)[1] + ' "test -f x && test -f y"')
+  mkdirSync('.anest', { recursive: true })
+  writeFileSync('.anest/divide.json', JSON.stringify(['x', 'y'].map(key => ({ key, title: 'part ' + key, check: 'test -f ' + key }))))
+}`)
+  writeFileSync(join(root, '.anest', 'agents.json'), JSON.stringify({ me: [process.execPath, script] }))
+  const run = (...a: string[]) => execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, ...a], { cwd: root, encoding: 'utf8', stdio: 'pipe' })
+  assert.throws(() => run('start', 'A page', 'nonsense'), /Can't read/)
+  const ask = join(root, '.anest', 'ask-0123abcd.txt'); writeFileSync(ask, 'A "page"')
+  const out = run('start', '--file', ask, 'me:2')
+  assert.match(out, /divided whole into x, y[\s\S]*3 of 3 pieces done. The goal is complete/)
+  assert.ok(!existsSync(ask))
+  assert.match(run('report', /report (goal_\w+)/.exec(out)![1]), /Checks agents chose themselves[\s\S]*test -f x && test -f y/)
+})
+
+test('the panel starts at once, unless the owner chose somebody to plan', () => {
+  const { root } = setup(WHOLE), desk = new PanelDesk(), o = { root, text: 'a page', agents: 'claude:3', go: true, limits: { fiveHour: '50', week: '', minutes: '' } }
+  assert.match(desk.plan(o as any).command, / start --file "[^"]+" "claude:3" --stop-at "5h=50"$/)
+  assert.match(desk.plan({ ...o, planner: 'codex' } as any).command, / plan --file "[^"]+" "codex" "claude:3" /)
+  assert.match(desk.plan({ ...o, go: false } as any).command, / plan --file "[^"]+" "claude"/)
 })

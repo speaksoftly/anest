@@ -6,7 +6,7 @@ import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { killTree, readText, runCheck } from './process.ts'
 import { standing } from './always.ts'
-import { MapError, type Goal, type NewGap, type Summary } from './map.ts'
+import { MapError, UNSET, type Goal, type NewGap, type Summary } from './map.ts'
 import type { Next, SubmitResult } from './workspace.ts'
 
 export interface Executor {
@@ -90,7 +90,9 @@ export function brief(c: Next, cli = CLI, installed = false, copies = 0): string
     c.gap.spec,
     `Take on whatever role the gap needs. Work only inside ${c.dir}.`,
     standing(c.always ?? ''),
-    `It is done when this passes there: ${c.gap.check_cmd}`,
+    c.gap.check_cmd === UNSET ? `Nobody has said yet how to check this, so you do. Put the whole behind one command that runs real tests, also of what you add, and fails when something is wrong. Name it as soon as you know it, and before you stop:\n  ${cli} check ${id} "<command>"\nIt runs in a POSIX shell in a clean copy of the project. Agents that go on with the work are held to it.`
+      : `It is done when this passes there: ${c.gap.check_cmd}`,
+    c.ownCheck && c.gap.check_cmd !== UNSET ? `If the check itself is wrong, correct it, but never make it easier to pass:\n  ${cli} check ${id} "<command>"` : '',
     'Temporary files go in .anest/ in your directory, which is never part of your work. Nobody types into your commands.',
     c.setup ? `${installed ? 'The project\'s dependencies are installed.' : 'The project\'s dependencies may be missing in this directory.'} They come from: ${c.setup}` : '',
     process.platform === 'win32' ? 'This is Windows. If your shell is PowerShell, run one command at a time and don\'t use &&, head or ls -la, and put code that needs quotes in a script file instead of on the command line, because PowerShell drops them. Write files as UTF-8, in PowerShell with Set-Content -Encoding utf8. Texts with quotes or with letters beyond English always go through --file. Checks themselves run in a POSIX shell.' : '',
