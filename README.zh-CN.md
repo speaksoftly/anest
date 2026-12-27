@@ -64,7 +64,7 @@ Windows 上请安装 Git for Windows，并改用 `bin\anest.cmd`。
 - 想限制一次运行，加 `--stop-at 50`（任一额度用到 50% 就全部停下，干到一半也停）、`--stop-at "5h=50,week=65"`（5 小时和每周额度分开设）或 `--minutes 60`。
 - 用 Git 仓库在两台电脑之间同步时，仓库必须是私有的，因为共享记忆和半成品都会经过它。公开项目请另建一个私有仓库：`anest host git <地址>`。主机会运行加入的电脑交上来的成果和检查，所以只邀请你完全信任的电脑。
 - 核心功能、真实智能体和 Orca 面板都在 Windows 上跑过。还没有在 Mac 上跑过。
-- 真实模型里，Codex、DeepSeek、腾讯混元已测过互相接手；Claude 与别家互相接手还没测。详见 [docs/vendors.md](docs/vendors.md)。
+- 真实模型里，Claude 和 Codex，以及 Codex、DeepSeek、腾讯混元之间，都在小任务上测过互相接手；大任务还没测。详见 [docs/vendors.md](docs/vendors.md)。
 
 ## 许可
 
