@@ -128,4 +128,24 @@ One run each with `claude@haiku` on Windows, 30 minutes at most. **It proves not
 - The database only worked after 24 minutes, though its parts were ready long before, because the way through them was missing. The first agent must now make every program work from end to end for one simple case.
 - An agent that found a gap could not put it on the board while it had a task, and wrote it on the side. Now the gap goes on the board and somebody free takes it.
 
-The rules for the runs that count will be written here before the first of them.
+### Fourth try-out, the same day
+
+| | after 25 minutes | at the end | seconds | cost |
+|---|---|---|---|---|
+| `board`, 32 agents | 76.5 | 88.0 | 1821, out of time | $25.25 |
+| `divide`, 8 copies | 4.0 | 75.9 | 1801, out of time | $8.40 |
+
+- 32 agents did worse than 8, partly because of a fault of the experiment: after five minutes the others were let in without a plan, and 31 agents each laid the ground. Now they wait for the plan.
+- Every share ran all tests, and the computer was full. Now it runs those that reach a changed file, and all of them every three minutes.
+- One agent kept a task for 13 minutes and delivered nothing. After ten minutes without a share a task is free again.
+- `divide` cut the database into three parts that needed each other. One never got through, and seven copies had nothing to do for the last ten minutes. It is measured as it is in Anest 0.2; nothing was changed in it.
+
+### Rules, fixed on 28 December 2026 before the first run that counts
+
+- One more run of `board` with 32 agents checks the changes above. It doesn't count, whatever it says. Only a fault of the experiment may still be mended after it, and that is written here.
+- `claude@haiku`, task `big`, 30 minutes, three runs each of `relay`, `divide` with 8, `board` with 8 and `board` with 32, in turns. Runs stopped by a usage limit or a computer without memory are done again. All results are published.
+- What counts is the average score when the time is over. A way is better if its average is at least 3 points higher and the difference is more than twice its standard error. Otherwise the two are equal.
+- `board` goes into Anest for large work only if with 8 agents it is better than both `relay` and `divide`. If it is only equal to one of them, the cheaper of the two stays.
+- 32 agents are recommended only if they are better than 8. Otherwise that is said just as plainly.
+- One small model, one task, one time limit, one computer. Three runs can only show large differences.
+- `node bench/shapes/judge-teams.mjs <results.jsonl>` applies these rules.

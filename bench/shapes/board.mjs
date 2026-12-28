@@ -1,8 +1,8 @@
 // What agents of the "board" way share: a board of tasks, knowledge, and one main branch. Nobody leads.
 // Agents run it inside their own clone: node board.mjs look | plan | add | take | done | drop | know | search | share
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -43,6 +43,19 @@ export class Board {
       return empty
     } catch (e) { this.db.exec('ROLLBACK'); throw e }
   }
+  /** Every few minutes one share runs all tests, so a fault between parts doesn't stay unseen. */
+  fullTurn(who) {
+    this.db.exec('BEGIN IMMEDIATE')
+    const last = this.db.prepare(`SELECT max(at) at FROM log WHERE what = 'full'`).get().at ?? 0, mine = Date.now() - last > FULL_MS
+    if (mine) this.log(who, 'full')
+    this.db.exec('COMMIT')
+    return mine
+  }
+  /** Whoever holds a task and shares nothing for long loses it, so one agent can't keep the others waiting. */
+  free() {
+    const old = this.db.prepare(`SELECT id, who FROM task WHERE state = 'taken' AND max(at, coalesce((SELECT max(l.at) FROM log l WHERE l.who = task.who AND l.what = 'share'), 0)) < ?`).all(Date.now() - STUCK_MS)
+    for (const t of old) if (this.db.prepare(`UPDATE task SET state = 'open', who = NULL, note = ? WHERE id = ? AND who = ? AND state = 'taken'`).run(`${t.who} had it for ten minutes and shared nothing`, t.id, t.who).changes) this.log(t.who, 'stuck')
+  }
   /** One statement, so two agents can never both get the same task. */
   take(who, id) {
     const got = this.db.prepare(`UPDATE task SET state = 'taken', who = ?, at = ? WHERE id = ? AND state = 'open'`).run(who, Date.now(), id).changes === 1
@@ -75,6 +88,23 @@ export class Board {
   close() { this.db.close() }
 }
 
+/** Tests that reach a changed file, through what they import or name. Running all of them at every share keeps many agents waiting. */
+export function affected(dir, changed) {
+  const list = readdirSync(dir, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => join(f.parentPath, f.name).slice(dir.length + 1).replaceAll('\\', '/'))
+    .filter(f => /\.(m?js|cjs)$/.test(f) && !/(^|\/)(node_modules|\.git|\.anest)\//.test(f))
+  const all = new Set(list), names = new Map()
+  for (const f of list) names.set(f, [...readFileSync(join(dir, f), 'utf8').matchAll(/['"`]([^'"`\n]*\.(?:m?js|cjs))['"`]/g)].flatMap(m => {
+    const near = join(dirname(f), m[1]).replaceAll('\\', '/'), top = m[1].replace(/^(\.\.?\/)+/, '')
+    return [near, top].filter(x => all.has(x))
+  }))
+  const hit = new Set(changed)
+  // A folder that is read as a whole: whoever stands next to it or names it depends on all in it.
+  for (const f of list) { const text = readFileSync(join(dir, f), 'utf8'); if (/readdir/.test(text) && changed.some(c => dirname(c) === dirname(f) || (c.startsWith(`${dirname(f)}/`) && text.includes(basename(dirname(c)))))) hit.add(f) }
+  for (let grew = true; grew;) { grew = false; for (const [f, to] of names) if (!hit.has(f) && to.some(x => hit.has(x))) { hit.add(f); grew = true } }
+  return [...hit].filter(f => all.has(f) && /(^|\/)(tests?\/|test[.-])|[._-]test\.(m?js|cjs)$/.test(f))
+}
+
+const FULL_MS = 3 * 60_000, STUCK_MS = 10 * 60_000
 const HELP = `look                     the board: what is open, who does what, the newest knowledge
 plan FILE                only for the first: all tasks at once, one title in each line
 add "TITLE"              put a task on the board that somebody should do
@@ -84,7 +114,7 @@ done NUMBER "NOTE"       it is finished and shared
 drop NUMBER "NOTE"       give it back
 know "TEXT"              tell everybody something they would otherwise find out again
 search "WORDS"           look through all knowledge
-share "WHAT CHANGED"     commit, merge the newest main, run the tests, and put it on main
+share "WHAT CHANGED"     commit, merge the newest main, run the tests it touches, and put it on main
 share NUMBER "NOTE"      the same, and that task of yours is done`
 
 function main([cmd, ...words]) {
@@ -114,6 +144,7 @@ function main([cmd, ...words]) {
   const find = x => /^#?\d+$/.test(x) ? board.db.prepare('SELECT * FROM task WHERE id = ?').get(Number(x.replace('#', ''))) : board.add(me, x)
   const say = (...x) => console.log(x.filter(Boolean).join('\n'))
   const need = x => { if (!x.trim()) { say(HELP); process.exit(1) } return x.trim() }
+  if (cmd === 'look' || cmd === 'take') board.free()
   if (cmd === 'look') {
     const open = board.tasks('open'), taken = board.tasks('taken'), done = board.tasks('done')
     say(`You are ${me}.`, `Open: ${open.length || 'none'}`, ...open.slice(0, 40).map(t => `  ${t.id} ${t.title}${t.note ? ` (${cut(t.note, 200)})` : ''}`),
@@ -148,7 +179,7 @@ function main([cmd, ...words]) {
   else if (cmd === 'search') say(...board.knows(need(a)).slice(0, 15).map(k => `${k.who}: ${k.text}`), board.knows(a).length ? '' : 'Nothing recorded about that')
   else if (cmd === 'share') {
     const number = /^#?\d+$/.test(a) ? Number(a.replace('#', '')) : 0, what = need((number ? rest : [a, ...rest]).join(' '))
-    if (number && !board.tasks('taken').some(t => t.id === number && t.who === me)) { say(`Task ${number} is not yours. Nothing was shared.`); process.exit(1) }
+    if (number && !board.tasks('taken').some(t => t.id === number && t.who === me)) { say(`Task ${number} is not yours (any more). Nothing was shared. Look at the board; share without a number if your work is still needed.`); process.exit(1) }
     if (merging() && git('diff', '--name-only', '--diff-filter=U')) {
       // Files count as settled when no marker is left in them.
       const left = git('diff', '--name-only', '--diff-filter=U').split('\n').filter(f => existsSync(join(dir, f)) && /^(<{7}|>{7}) /m.test(readFileSync(join(dir, f), 'utf8')))
@@ -165,7 +196,8 @@ function main([cmd, ...words]) {
         board.log(me, 'conflict'); say('Others changed the same lines. Settle the conflicts in the files, keep what both wanted, then share again:', settle, overlap()); process.exit(1)
       }
       if (!tested) {
-        const t = spawnSync(process.execPath, ['--test'], { cwd: dir, encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 26 })
+        const full = board.fullTurn(me), some = full ? [] : affected(dir, git('diff', '--name-only', 'origin/main', 'HEAD').split('\n').filter(Boolean))
+        const t = !full && !some.length ? { status: 0, stdout: '', stderr: '' } : spawnSync(process.execPath, ['--test', ...(full ? [] : some)], { cwd: dir, encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 26 })
         if (t.status !== 0 && !anyway) { board.log(me, 'red'); say('Not shared: the tests fail with the newest main merged in. If the fault is not in your part and somebody else is on it, share again with --anyway.', (t.stdout + t.stderr).slice(-3000)); process.exit(1) }
         tested = true
       }

@@ -91,7 +91,7 @@ You share a board. These commands are all there is to it, so you never need to r
   ${tool} plan FILE              only for the first
   ${tool} add "TITLE"
   ${tool} take NUMBER            or take "NEW TITLE". It shows tasks that may be the same; add --new only if yours is really something else
-  ${tool} share "WHAT CHANGED"   commits, merges the newest main, runs "node --test", and puts it on main
+  ${tool} share "WHAT CHANGED"   commits, merges the newest main, runs the tests it touches, and puts it on main
   ${tool} share NUMBER "NOTE"    the same, and marks your task done. Do this as soon as it is finished, or somebody else does it again
   ${tool} drop NUMBER "NOTE"
   ${tool} know "TEXT"            something others would otherwise have to find out again
@@ -99,7 +99,7 @@ You share a board. These commands are all there is to it, so you never need to r
 
 Begin with look. If there is nothing yet, you are the first: make the structure real, with the shared code and names, share it. Everything the goal asks for by name must already be there and work from end to end for one simple case, also the way through several parts, so that every part counts as soon as it is shared and none is forgotten between two others. A part must be found by its file alone, for example by reading a folder, so that there is no list of parts that everybody has to change. Then put the whole goal on the board, so that nothing in it is missing: ${WORKERS * 2} to ${WORKERS * 3} tasks of about the same size, each in files of its own, those that others wait for first. Write their titles in .anest/plan.txt, one in each line, and give that file to plan. The others start then, so do this without delay.
 Otherwise take the open task that brings the goal furthest. If none is open, find out what is missing or wrong compared with the goal, above all special cases nobody has tried, and take that as a new task. Say in the title exactly which part it is about, so nobody does it twice. Never work on something you have not taken: say so on the board before you begin, not when it is done.
-Write a whole part in one go instead of many small steps, with tests in a file of its own, and share it as soon as it works. Do only what your task says: what belongs to another task is written by whoever has that one. Keep files apart: a part of its own gets a file of its own. Before you change shared code, look who else is changing it.
+A task you share nothing on for ten minutes is given to somebody else. Write a whole part in one go instead of many small steps, with tests in a file of its own, and share it as soon as it works. Do only what your task says: what belongs to another task is written by whoever has that one. Keep files apart: a part of its own gets a file of its own. Before you change shared code, look who else is changing it.
 After about four tasks, or when your memory of the beginning gets thin, stop: a new agent takes your place, and knows only what is on main and on the board. End your last answer with one JSON object:
 {"stop": "tired"} when there is more to do, or {"stop": "nothing left"} when you looked for what is missing with many new cases and found nothing worth a task.`
 
@@ -224,8 +224,8 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
     peek = () => { git(root, 'fetch', '-q', hub, 'main'); return git(root, 'rev-parse', 'FETCH_HEAD') }
     let count = 0, ready = false, broken = 0
     const seat = async (n: number) => {
-      // The others wait until the first has laid the ground, or for five minutes.
-      while (n > 1 && !ready && since() < 300 && !stop.signal.aborted) { ready = board.tasks('open').length > 0; if (!ready) await new Promise(r => setTimeout(r, 1000)) }
+      // The others wait until there is a plan. Let in without one, all of them would lay the ground.
+      while (n > 1 && !ready && !stop.signal.aborted) { ready = (board.counts().plan ?? 0) > 0; if (!ready) await new Promise(r => setTimeout(r, 1000)) }
       while (!stop.signal.aborted) {
         const me = `agent-${++count}`, dir = join(outside, me)
         git(outside, 'clone', '-q', hub, dir); git(dir, 'config', 'core.autocrlf', 'false')
@@ -234,8 +234,8 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
         let left = false
         try { left = /"stop"\s*:\s*"nothing left"/.test((await agent(me).run(member(goal, me, tool), dir, undefined, stop.signal)).text) }
         catch { if (++broken > WORKERS) throw new Error('too many agents failed') }
-        finally { board.leave(me); ready = true; try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) } catch {} }
-        if (left) return
+        finally { board.leave(me); try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) } catch {} }
+        if (left) { ready = true; return }
       }
     }
     try { await Promise.all(Array.from({ length: WORKERS }, (_, i) => seat(i + 1))) }
