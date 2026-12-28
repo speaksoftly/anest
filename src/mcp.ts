@@ -116,7 +116,7 @@ export class McpSession {
       case 'initialize': {
         const { name } = m.params?.clientInfo ?? {}
         if (typeof name === 'string' && name.trim()) this.client = name.trim().slice(0, 60)
-        return reply({ protocolVersion: String(m.params?.protocolVersion ?? '2025-06-18'), capabilities: { tools: {} }, serverInfo: { name: 'anest', version: '0.1.0' }, ...(this.quiet ? {} : { instructions: [INSTRUCTIONS, standing()].filter(Boolean).join('\n\n') }) })
+        return reply({ protocolVersion: String(m.params?.protocolVersion ?? '2025-06-18'), capabilities: { tools: {} }, serverInfo: { name: 'anest', version: '0.2.0' }, ...(this.quiet ? {} : { instructions: [INSTRUCTIONS, standing()].filter(Boolean).join('\n\n') }) })
       }
       case 'ping': return reply({})
       case 'tools/list': return reply({ tools: this.quiet ? [] : Object.entries(TOOLS).map(([name, t]) => ({ name, description: t.description,
