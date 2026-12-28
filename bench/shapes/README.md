@@ -81,6 +81,7 @@ By the rules `divide` wins on all four tasks, so it is the answer. What that doe
 At most five copies took part so far, and `divide` gave the same quality sooner, not better work. [OpenTeam](https://arxiv.org/abs/2612.31619) reports that teams of small models without a leader get further than one agent when the work is too much for one. This tries it with Claude Code.
 
 - `board`: a new way. Equal agents, each in its own clone, share one main branch, a board of tasks and what they found out. Nobody plans or leads. Taking a task is one step in a database, so two never get the same one, and it becomes free when its agent stops. Only work that passes the tests together with the newest main gets there, unless an agent says the fault is somebody else's. The board says who is changing the same files. After two or three tasks an agent stops and a new one takes its place, which knows only main and the board.
+- `relay`: one agent at a time, without a board. When it stops a new one goes on, until the time is over or one finds nothing left. This is what `board` is compared with.
 - `big`: a new task, `unix`, `python` and `sql` in one project. Each counts a third. It should be too much for one agent in the time given.
 - What there is gets saved every five minutes and scored afterwards, so ways can be compared at the same moment.
 
@@ -95,11 +96,24 @@ One run each with `claude@haiku` on Windows, 30 minutes at most. **It proves not
 | `board`, 8 agents | 81.8 | 93.3 | 1811, out of time | about $9 |
 | `single` | 80.1 | 80.5 | 1597, stopped by itself | $1.31 |
 
-- The lead came at the end, after the single agent had declared itself finished. So the fair comparison is `board` with one agent, where a new one goes on until the time is over or nothing is left. That is `board` with `1` for the number of agents.
+- The lead came at the end, after the single agent had declared itself finished. So the fair comparison is `board` with one agent, where a new one goes on until the time is over or nothing is left. The second try-out used `board` with one agent for that, which was no good either: see below.
 - Five or more parts were done twice, because the same gap got different titles. A new title now shows similar tasks first.
 - 41 merge conflicts for 51 shares, most in lists of parts that everybody changed. Parts must now be found by their file.
 - The first agent put only 6 tasks on the board, and the database was hardly begun after 15 minutes. It must now cover the whole goal with at least twice as many tasks as agents.
 - One agent downloaded the source of GNU coreutils and ported it. The goal of `big` now forbids looking anything up.
 - What stopped agents had cost was missing. It is now estimated, and the notes say so.
+
+### Second try-out, the same day
+
+| | after 25 minutes | at the end | seconds | cost |
+|---|---|---|---|---|
+| `board`, 8 agents | 93.7 | 94.1 | 1809, out of time | $6.90 |
+| `board`, 1 agent | 15.2 | 15.8 | 1804, out of time | $0.58 |
+
+- Conflicts fell from 41 to 3, parts done twice from about eight to four.
+- **A board is bad for one agent.** It wrote small steps, stopped after a task or two, and every new one had to read everything again. `single` got 80.5. So this says nothing for eight agents, and `relay` takes its place.
+- Work that was shared but not marked as done was done again. Sharing now marks it.
+- One agent came in while the first was still adding tasks, and added the rest a second time. The plan now appears all at once, and only once.
+- One agent took a task it did not work on for ten minutes, and the database waited for it. Everybody now has one task at a time.
 
 The rules for the runs that count will be written here before the first of them.

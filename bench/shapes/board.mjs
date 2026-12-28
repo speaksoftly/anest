@@ -1,5 +1,5 @@
 // What agents of the "board" way share: a board of tasks, knowledge, and one main branch. Nobody leads.
-// Agents run it inside their own clone: node board.mjs look | add | take | done | drop | know | search | share
+// Agents run it inside their own clone: node board.mjs look | plan | add | take | done | drop | know | search | share
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -31,6 +31,17 @@ export class Board {
     const worth = Object.fromEntries(mine.map(w => [w, Math.log(1 + (all.length + 1) / (1 + all.filter(x => x.w.has(w)).length))]))
     const whole = mine.reduce((n, w) => n + worth[w], 0)
     return all.map(({ t, w }) => ({ t, n: mine.reduce((n, x) => n + (w.has(x) ? worth[x] : 0), 0) })).filter(x => whole && x.n / whole >= 0.12).sort((a, b) => b.n - a.n).slice(0, 6).map(x => x.t)
+  }
+  /** All or nothing, and only on an empty board, so nobody sees half a plan or adds a second one. */
+  plan(who, titles) {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const empty = !this.db.prepare('SELECT 1 FROM task').get()
+      if (empty) { const put = this.db.prepare('INSERT OR IGNORE INTO task (title, at) VALUES (?, ?)'); for (const t of titles) put.run(t, Date.now()) }
+      this.db.exec('COMMIT')
+      if (empty) this.log(who, 'plan')
+      return empty
+    } catch (e) { this.db.exec('ROLLBACK'); throw e }
   }
   /** One statement, so two agents can never both get the same task. */
   take(who, id) {
@@ -65,6 +76,7 @@ export class Board {
 }
 
 const HELP = `look                     the board: what is open, who does what, the newest knowledge
+plan FILE                only for the first: all tasks at once, one title in each line
 add "TITLE"              put a task on the board that somebody should do
 take NUMBER|"TITLE"      make a task yours; a new title is added first
                          when tasks about the same thing exist you see them; --new after the title adds yours all the same
@@ -72,9 +84,11 @@ done NUMBER "NOTE"       it is finished and shared
 drop NUMBER "NOTE"       give it back
 know "TEXT"              tell everybody something they would otherwise find out again
 search "WORDS"           look through all knowledge
-share "WHAT CHANGED"     commit, merge the newest main, run the tests, and put it on main`
+share "WHAT CHANGED"     commit, merge the newest main, run the tests, and put it on main
+share NUMBER "NOTE"      the same, and that task of yours is done`
 
-function main([cmd, a = '', ...rest]) {
+function main([cmd, ...words]) {
+  const isNew = words.includes('--new'), anyway = words.includes('--anyway'), [a = '', ...rest] = words.filter(x => x !== '--new' && x !== '--anyway')
   let dir = process.cwd()
   while (!existsSync(join(dir, '.anest', 'board.json')) && dirname(dir) !== dir) dir = dirname(dir)
   const { db, me } = JSON.parse(readFileSync(join(dir, '.anest', 'board.json'), 'utf8')), board = new Board(db)
@@ -90,7 +104,7 @@ function main([cmd, a = '', ...rest]) {
   const cut = (s, n) => s.length > n ? `${s.slice(0, n)}...` : s
   /** Nobody notices alone that two titles mean the same, so it is shown before a task is added. */
   const fresh = x => {
-    if (rest.includes('--new') || board.db.prepare('SELECT 1 FROM task WHERE title = ?').get(x)) return
+    if (isNew || board.db.prepare('SELECT 1 FROM task WHERE title = ?').get(x)) return
     const same = board.like(x)
     if (!same.length) return
     board.log(me, 'similar')
@@ -107,7 +121,14 @@ function main([cmd, a = '', ...rest]) {
       `Done: ${done.length}`, ...done.slice(-40).map(t => `  ${t.id} ${cut(t.title, 100)}${t.note ? `: ${cut(t.note, 160)}` : ''}`),
       'Newest knowledge:', ...board.knows().slice(0, 12).map(k => `  ${k.who}: ${cut(k.text, 400)}`), overlap())
   } else if (cmd === 'add') { fresh(need(a)); const t = board.add(me, need(a)); say(`Task ${t.id} is ${t.state}`) }
-  else if (cmd === 'take') {
+  else if (cmd === 'plan') {
+    const titles = readFileSync(resolve(need(a)), 'utf8').split('\n').map(l => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim()).filter(Boolean)
+    if (!titles.length) { say('That file has no titles'); process.exit(1) }
+    if (!board.plan(me, titles)) { say('There is a plan already. Take a task from it.'); process.exit(1) }
+    say(`${board.tasks('open').length} tasks are on the board`)
+  } else if (cmd === 'take') {
+    const mine = board.tasks('taken').find(t => t.who === me)
+    if (mine) { say(`You still have task ${mine.id}, ${mine.title}. Finish it with share ${mine.id} "NOTE", or give it back with drop. One at a time, so nothing waits for you.`); process.exit(1) }
     if (!/^#?\d+$/.test(need(a))) fresh(a.trim())
     const t = find(need(a))
     if (!t) { say('There is no such task'); process.exit(1) }
@@ -122,7 +143,8 @@ function main([cmd, a = '', ...rest]) {
   } else if (cmd === 'know') { board.know(me, need([a, ...rest].join(' '))); say('Recorded') }
   else if (cmd === 'search') say(...board.knows(need(a)).slice(0, 15).map(k => `${k.who}: ${k.text}`), board.knows(a).length ? '' : 'Nothing recorded about that')
   else if (cmd === 'share') {
-    const anyway = [a, ...rest].includes('--anyway'), what = need([a, ...rest].filter(x => x !== '--anyway').join(' '))
+    const number = /^#?\d+$/.test(a) ? Number(a.replace('#', '')) : 0, what = need((number ? rest : [a, ...rest]).join(' '))
+    if (number && !board.tasks('taken').some(t => t.id === number && t.who === me)) { say(`Task ${number} is not yours. Nothing was shared.`); process.exit(1) }
     if (merging() && git('diff', '--name-only', '--diff-filter=U')) {
       // Files count as settled when no marker is left in them.
       const left = git('diff', '--name-only', '--diff-filter=U').split('\n').filter(f => existsSync(join(dir, f)) && /^(<{7}|>{7}) /m.test(readFileSync(join(dir, f), 'utf8')))
@@ -144,7 +166,7 @@ function main([cmd, a = '', ...rest]) {
         tested = true
       }
       const push = tryGit('push', '-q', 'origin', 'HEAD:main')
-      if (!push) { git('fetch', '-q', 'origin', 'main'); board.log(me, 'share'); say('On main now.', overlap()); process.exit(0) }
+      if (!push) { git('fetch', '-q', 'origin', 'main'); board.log(me, 'share'); if (number) board.finish(me, number, cut(what, 400)); say(`On main now.${number ? ` Task ${number} is done.` : ''}`, overlap()); process.exit(0) }
       if (!/reject|fetch first|non-fast-forward|cannot lock|failed to update|incorrect old/i.test(push)) { say(push); process.exit(1) }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 + Math.random() * 900)
     }
