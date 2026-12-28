@@ -116,4 +116,16 @@ One run each with `claude@haiku` on Windows, 30 minutes at most. **It proves not
 - One agent came in while the first was still adding tasks, and added the rest a second time. The plan now appears all at once, and only once.
 - One agent took a task it did not work on for ten minutes, and the database waited for it. Everybody now has one task at a time.
 
+### Third try-out, the same day
+
+| | after 25 minutes | at the end | seconds | cost |
+|---|---|---|---|---|
+| `board`, 8 agents | 93.8 | 93.9 | 1801, out of time | $7.41 |
+| `relay` | 56.9 | 56.9 | 1800, out of time | about $1.65 |
+
+- Two conflicts, two parts done twice.
+- `relay` never got to a second agent, so this was one agent once more. It left the database to the end and got nothing for it. The same thing got 80.5 before: **one run of a single agent says very little.**
+- The database only worked after 24 minutes, though its parts were ready long before, because the way through them was missing. The first agent must now make every program work from end to end for one simple case.
+- An agent that found a gap could not put it on the board while it had a task, and wrote it on the side. Now the gap goes on the board and somebody free takes it.
+
 The rules for the runs that count will be written here before the first of them.

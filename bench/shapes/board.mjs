@@ -128,7 +128,11 @@ function main([cmd, ...words]) {
     say(`${board.tasks('open').length} tasks are on the board`)
   } else if (cmd === 'take') {
     const mine = board.tasks('taken').find(t => t.who === me)
-    if (mine) { say(`You still have task ${mine.id}, ${mine.title}. Finish it with share ${mine.id} "NOTE", or give it back with drop. One at a time, so nothing waits for you.`); process.exit(1) }
+    if (mine) {
+      // Whoever finds a gap tells the others at once, also when somebody else will do it.
+      if (!/^#?\d+$/.test(need(a))) { fresh(a.trim()); const t = board.add(me, a.trim()); if (t.id !== mine.id && t.state === 'open') say(`Task ${t.id}, ${t.title}, is on the board now, for whoever is free. Don't do it on the side.`) }
+      say(`You still have task ${mine.id}, ${mine.title}. Finish it with share ${mine.id} "NOTE", or give it back with drop. One at a time, so nothing waits for you.`); process.exit(1)
+    }
     if (!/^#?\d+$/.test(need(a))) fresh(a.trim())
     const t = find(need(a))
     if (!t) { say('There is no such task'); process.exit(1) }

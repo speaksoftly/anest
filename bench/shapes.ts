@@ -97,7 +97,7 @@ You share a board. These commands are all there is to it, so you never need to r
   ${tool} know "TEXT"            something others would otherwise have to find out again
   ${tool} search "WORDS"
 
-Begin with look. If there is nothing yet, you are the first: make the structure real, with the shared code and names and one path that works from end to end, share it. A part must be found by its file alone, for example by reading a folder, so that there is no list of parts that everybody has to change. Then put the whole goal on the board, so that nothing in it is missing: ${WORKERS * 2} to ${WORKERS * 3} tasks of about the same size, each in files of its own, those that others wait for first. Write their titles in .anest/plan.txt, one in each line, and give that file to plan. The others start then, so do this without delay.
+Begin with look. If there is nothing yet, you are the first: make the structure real, with the shared code and names, share it. Everything the goal asks for by name must already be there and work from end to end for one simple case, also the way through several parts, so that every part counts as soon as it is shared and none is forgotten between two others. A part must be found by its file alone, for example by reading a folder, so that there is no list of parts that everybody has to change. Then put the whole goal on the board, so that nothing in it is missing: ${WORKERS * 2} to ${WORKERS * 3} tasks of about the same size, each in files of its own, those that others wait for first. Write their titles in .anest/plan.txt, one in each line, and give that file to plan. The others start then, so do this without delay.
 Otherwise take the open task that brings the goal furthest. If none is open, find out what is missing or wrong compared with the goal, above all special cases nobody has tried, and take that as a new task. Say in the title exactly which part it is about, so nobody does it twice. Never work on something you have not taken: say so on the board before you begin, not when it is done.
 Write a whole part in one go instead of many small steps, with tests in a file of its own, and share it as soon as it works. Do only what your task says: what belongs to another task is written by whoever has that one. Keep files apart: a part of its own gets a file of its own. Before you change shared code, look who else is changing it.
 After about four tasks, or when your memory of the beginning gets thin, stop: a new agent takes your place, and knows only what is on main and on the board. End your last answer with one JSON object:
@@ -285,7 +285,14 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
       const rate = { cost: per('cost'), tokens: per('tokens') }
       for (const s of cut) { s.cost = (s.to - s.from) * rate.cost; s.tokens = Math.round((s.to - s.from) * rate.tokens) }
       notes.push(`${cut.length} sessions were stopped; their cost, $${cut.reduce((n, s) => n + s.cost, 0).toFixed(2)}, is an estimate`)
-    } else if (cut.length) notes.push(`${cut.length} sessions were stopped; what they cost is not known`)
+    } else if (cut.length) {
+      // Nobody finished here, so what agents of this model cost a second in the other runs has to do.
+      const other = results.filter(r => r.model === model && !r.void).flatMap(r => r.notes.some(n => n.includes('is an estimate')) ? [] : r.steps).filter(s => s.cost > 0)
+      if (time(other)) {
+        for (const s of cut) { s.cost = (s.to - s.from) * other.reduce((n, x) => n + x.cost, 0) / time(other); s.tokens = Math.round((s.to - s.from) * other.reduce((n, x) => n + x.tokens, 0) / time(other)) }
+        notes.push(`${cut.length} sessions were stopped; their cost, $${cut.reduce((n, s) => n + s.cost, 0).toFixed(2)}, is an estimate from other runs`)
+      } else notes.push(`${cut.length} sessions were stopped; what they cost is not known`)
+    }
     clearInterval(snap)
     if (old) notes.push(`asked the old system ${old.asked()} times`)
     old?.close()
