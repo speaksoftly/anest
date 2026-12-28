@@ -86,4 +86,20 @@ At most five copies took part so far, and `divide` gave the same quality sooner,
 
 With `simulate`, 8 and 32 agents did all 24 and 96 tasks, none twice and none lost. That tests the board, not a model.
 
-Nothing has been measured yet. Try-outs with a real model come first and prove nothing; the rules for the runs that count will be written here before the first of them.
+### First try-out, 28 December 2026
+
+One run each with `claude@haiku` on Windows, 30 minutes at most. **It proves nothing**; it was used to find faults.
+
+| | after 25 minutes | at the end | seconds | cost |
+|---|---|---|---|---|
+| `board`, 8 agents | 81.8 | 93.3 | 1811, out of time | about $9 |
+| `single` | 80.1 | 80.5 | 1597, stopped by itself | $1.31 |
+
+- The lead came at the end, after the single agent had declared itself finished. So the fair comparison is `board` with one agent, where a new one goes on until the time is over or nothing is left. That is `board` with `1` for the number of agents.
+- Five or more parts were done twice, because the same gap got different titles. A new title now shows similar tasks first.
+- 41 merge conflicts for 51 shares, most in lists of parts that everybody changed. Parts must now be found by their file.
+- The first agent put only 6 tasks on the board, and the database was hardly begun after 15 minutes. It must now cover the whole goal with at least twice as many tasks as agents.
+- One agent downloaded the source of GNU coreutils and ported it. The goal of `big` now forbids looking anything up.
+- What stopped agents had cost was missing. It is now estimated, and the notes say so.
+
+The rules for the runs that count will be written here before the first of them.

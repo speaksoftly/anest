@@ -88,15 +88,15 @@ You are ${me}, one of up to ${WORKERS} equal agents who work on this at the same
 You share a board. These commands are all there is to it, so you never need to read how it is made:
   ${tool} look
   ${tool} add "TITLE"
-  ${tool} take NUMBER            or take "NEW TITLE"
+  ${tool} take NUMBER            or take "NEW TITLE". It shows tasks that may be the same; add --new only if yours is really something else
   ${tool} share "WHAT CHANGED"   commits, merges the newest main, runs "node --test", and puts it on main
   ${tool} done NUMBER "NOTE"
   ${tool} drop NUMBER "NOTE"
   ${tool} know "TEXT"            something others would otherwise have to find out again
   ${tool} search "WORDS"
 
-Begin with look. If there is nothing yet, you are the first: make the structure real, with the shared code and names and one path that works from end to end, share it, and only then put tasks on the board, each a part that can be done in files of its own.
-Otherwise take the open task that brings the goal furthest. If none is open, find out what is missing or wrong compared with the goal, above all special cases nobody has tried, and take that as a new task. Say in the title exactly which part it is about, so nobody does it twice. Never work on something you have not taken.
+Begin with look. If there is nothing yet, you are the first: make the structure real, with the shared code and names and one path that works from end to end, share it. A part must be found by its file alone, for example by reading a folder, so that there is no list of parts that everybody has to change. Then put the whole goal on the board, so that nothing in it is missing: at least ${WORKERS * 2} tasks of about the same size, each in files of its own, those that others wait for first. The others start as soon as the first task is there, so do this without delay.
+Otherwise take the open task that brings the goal furthest. If none is open, find out what is missing or wrong compared with the goal, above all special cases nobody has tried, and take that as a new task. Say in the title exactly which part it is about, so nobody does it twice. Never work on something you have not taken: say so on the board before you begin, not when it is done.
 Share small steps, at least after every part that works, with tests in files of their own. Keep files apart: a part of its own gets a file of its own. Before you change shared code, look who else is changing it.
 After two or three tasks, or when your memory of the beginning gets thin, stop: a new agent takes your place, and knows only what is on main and on the board. End your last answer with one JSON object:
 {"stop": "tired"} when there is more to do, or {"stop": "nothing left"} when you looked for what is missing with many new cases and found nothing worth a task.`
@@ -119,7 +119,7 @@ function simulated(task: string): Executor {
       const [, tool] = /^  (.+) look$/m.exec(prompt)!, me = /You are (\S+),/.exec(prompt)![1], cli = JSON.parse(`[${/"([^"]+)"/.exec(tool)![0]}]`)[0]
       const b = (...a: string[]) => spawnSync(process.execPath, ['--no-warnings', cli, ...a], { cwd: dir, encoding: 'utf8' }).stdout
       // The first lays the ground, then everybody writes files of their own and one line in a file they share.
-      if (/Open: none[\s\S]*Done: 0/.test(b('look'))) { writeFileSync(join(dir, 'shared.txt'), 'start\n'); b('share', 'ground'); for (let i = 1; i <= WORKERS * 3; i++) b('add', `part ${i}`) }
+      if (/Open: none[\s\S]*Done: 0/.test(b('look'))) { writeFileSync(join(dir, 'shared.txt'), 'start\n'); b('share', 'ground'); for (let i = 1; i <= WORKERS * 3; i++) b('add', `part ${i}`, '--new') }
       for (let i = 0; i < 3; i++) {
         const id = /^  (\d+) part/m.exec(b('look').split('In work:')[0])?.[1]
         if (!id) return { text: '{"stop": "nothing left"}', tokens: 1, cost: 0.01, session: 's' }
@@ -268,6 +268,14 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
       }
     } catch (e: any) { if (!stop.signal.aborted) notes.push(`ended early: ${String(e.message).slice(0, 500)}`) }
     const seconds = since()
+    // An agent that was stopped never said what it cost. It is taken to cost as much a second as those that did.
+    const said = steps.filter(s => s.cost > 0), cut = steps.filter(s => !s.cost), time = (l: Result['steps']) => l.reduce((n, s) => n + s.to - s.from, 0)
+    if (cut.length && time(said)) {
+      const per = (f: 'cost' | 'tokens') => said.reduce((n, s) => n + s[f], 0) / time(said)
+      const rate = { cost: per('cost'), tokens: per('tokens') }
+      for (const s of cut) { s.cost = (s.to - s.from) * rate.cost; s.tokens = Math.round((s.to - s.from) * rate.tokens) }
+      notes.push(`${cut.length} sessions were stopped; their cost, $${cut.reduce((n, s) => n + s.cost, 0).toFixed(2)}, is an estimate`)
+    } else if (cut.length) notes.push(`${cut.length} sessions were stopped; what they cost is not known`)
     clearInterval(snap)
     if (old) notes.push(`asked the old system ${old.asked()} times`)
     old?.close()

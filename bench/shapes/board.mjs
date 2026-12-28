@@ -6,6 +6,8 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 
+const COMMON = new Set('a an and as at be by do edge case error fix for from function handle handling implement in is it missing more of on or other special support test that the to tool with'.split(' '))
+
 export class Board {
   constructor(file) {
     this.db = new DatabaseSync(file)
@@ -21,6 +23,14 @@ export class Board {
     const r = this.db.prepare('INSERT OR IGNORE INTO task (title, at) VALUES (?, ?)').run(title, Date.now())
     if (r.changes) this.log(who, 'add')
     return this.db.prepare('SELECT * FROM task WHERE title = ?').get(title)
+  }
+  /** Tasks about the same thing in other words. A word that few tasks have says most. */
+  like(title) {
+    const words = t => new Set((t.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).map(w => w.length > 3 ? w.replace(/s$/, '') : w).filter(w => !COMMON.has(w)))
+    const all = this.db.prepare('SELECT * FROM task').all().map(t => ({ t, w: words(t.title) })), mine = [...words(title)]
+    const worth = Object.fromEntries(mine.map(w => [w, Math.log(1 + (all.length + 1) / (1 + all.filter(x => x.w.has(w)).length))]))
+    const whole = mine.reduce((n, w) => n + worth[w], 0)
+    return all.map(({ t, w }) => ({ t, n: mine.reduce((n, x) => n + (w.has(x) ? worth[x] : 0), 0) })).filter(x => whole && x.n / whole >= 0.12).sort((a, b) => b.n - a.n).slice(0, 6).map(x => x.t)
   }
   /** One statement, so two agents can never both get the same task. */
   take(who, id) {
@@ -57,6 +67,7 @@ export class Board {
 const HELP = `look                     the board: what is open, who does what, the newest knowledge
 add "TITLE"              put a task on the board that somebody should do
 take NUMBER|"TITLE"      make a task yours; a new title is added first
+                         when tasks about the same thing exist you see them; --new after the title adds yours all the same
 done NUMBER "NOTE"       it is finished and shared
 drop NUMBER "NOTE"       give it back
 know "TEXT"              tell everybody something they would otherwise find out again
@@ -77,6 +88,15 @@ function main([cmd, a = '', ...rest]) {
     return [...by].slice(0, 8).map(([f, w]) => `Also changing ${f} right now: ${w.map(x => x.who).join(', ')}. Share small steps soon.`).join('\n')
   }
   const cut = (s, n) => s.length > n ? `${s.slice(0, n)}...` : s
+  /** Nobody notices alone that two titles mean the same, so it is shown before a task is added. */
+  const fresh = x => {
+    if (rest.includes('--new') || board.db.prepare('SELECT 1 FROM task WHERE title = ?').get(x)) return
+    const same = board.like(x)
+    if (!same.length) return
+    board.log(me, 'similar')
+    say('Not added yet. These may be about the same:', ...same.map(t => `  ${t.id} ${t.title} (${t.state === 'taken' ? `in work by ${t.who === me ? 'you' : t.who}` : t.state})`), 'If one of them covers it, leave it to that one, or take that one if it is open. If yours is really something else, run the same again with --new at the end.')
+    process.exit(1)
+  }
   const find = x => /^#?\d+$/.test(x) ? board.db.prepare('SELECT * FROM task WHERE id = ?').get(Number(x.replace('#', ''))) : board.add(me, x)
   const say = (...x) => console.log(x.filter(Boolean).join('\n'))
   const need = x => { if (!x.trim()) { say(HELP); process.exit(1) } return x.trim() }
@@ -86,8 +106,9 @@ function main([cmd, a = '', ...rest]) {
       'In work:', ...taken.map(t => `  ${t.id} ${t.title}: ${t.who === me ? 'you' : t.who}, ${Math.round((Date.now() - t.at) / 60_000)} min`),
       `Done: ${done.length}`, ...done.slice(-40).map(t => `  ${t.id} ${cut(t.title, 100)}${t.note ? `: ${cut(t.note, 160)}` : ''}`),
       'Newest knowledge:', ...board.knows().slice(0, 12).map(k => `  ${k.who}: ${cut(k.text, 400)}`), overlap())
-  } else if (cmd === 'add') { const t = board.add(me, need(a)); say(`Task ${t.id} is ${t.state}`) }
+  } else if (cmd === 'add') { fresh(need(a)); const t = board.add(me, need(a)); say(`Task ${t.id} is ${t.state}`) }
   else if (cmd === 'take') {
+    if (!/^#?\d+$/.test(need(a))) fresh(a.trim())
     const t = find(need(a))
     if (!t) { say('There is no such task'); process.exit(1) }
     if (!board.take(me, t.id)) { const n = find(String(t.id)); say(`Task ${t.id} is ${n.state === 'done' ? 'done' : `in work by ${n.who === me ? 'you' : n.who}`}. Take another one.`); process.exit(1) }
