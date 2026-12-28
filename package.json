@@ -1,6 +1,6 @@
 {
   "name": "anest",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "One person leading a self-organising fleet of agents around a shared goal map.",
   "license": "MIT",

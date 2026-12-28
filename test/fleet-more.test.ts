@@ -51,10 +51,10 @@ test('a Bash command of an agent that waits for input ends at once, and pipes in
   const command = `cat > empty; printf fed | bash -c cat > fed; printf 'cat\\n' > s.sh; printf script | bash s.sh > script; echo \\$OWN > own`
   const cli = fakeCli(`const { spawn } = await import('node:child_process')
 const c = spawn(${JSON.stringify(bash)}, ['-c', ${JSON.stringify(command.replaceAll('\\$', '$'))}], { cwd: process.cwd(), stdio: ['pipe', 'inherit', 'inherit'] })
-setTimeout(() => c.kill(), 20000).unref()`), dir = mkdtempSync(join(tmpdir(), 'copy-')), own = join(dir, 'own.sh'), before = process.env.BASH_ENV
-  writeFileSync(own, 'OWN=kept\n'); process.env.BASH_ENV = own
+setTimeout(() => c.kill(), 20000).unref()`), dir = mkdtempSync(join(tmpdir(), 'copy-')), own = join(dir, 'own.sh'), before = process.env.BASH_ENV, level = process.env.SHLVL
+  writeFileSync(own, 'OWN=kept\n'); process.env.BASH_ENV = own; delete process.env.SHLVL
   const start = Date.now()
-  try { await new OpenCodeExecutor('v/m', cli.command).run('x', dir).catch(() => {}) } finally { if (before === undefined) delete process.env.BASH_ENV; else process.env.BASH_ENV = before }
+  try { await new OpenCodeExecutor('v/m', cli.command).run('x', dir).catch(() => {}) } finally { if (before === undefined) delete process.env.BASH_ENV; else process.env.BASH_ENV = before; if (level !== undefined) process.env.SHLVL = level }
   assert.ok(Date.now() - start < 15_000, 'it waited for input')
   assert.deepEqual(['empty', 'fed', 'script', 'own'].map(f => readFileSync(join(dir, f), 'utf8').trim()), ['', 'fed', 'script', 'kept'])
 })

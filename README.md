@@ -2,16 +2,13 @@
 
 ![The Anest panel in Orca, with an example project](assets/panel.png)
 
-One person leading a self-organising fleet of agents. Public beta.
+**Change the model. Keep the memory.** Claude Code, Codex and OpenCode share one memory and work on your project together. Public beta.
 
-Agents have no fixed roles and no manager. One agent begins alone. When much is left to write and every part
-is clear, it **divides** into copies that remember everything it learned, and they go on side by side.
+- **Shared memory.** Agents from different vendors read and write the same facts, dead ends, decisions and handoffs, and can take over unfinished files. Another model carries on without the conversation, also when one plan runs out.
+- **A swarm without a manager.** One agent begins alone. When much is left to write and every part is clear, it **divides** into copies that remember everything it learned, and they go on side by side.
+- **Only what passes its check is merged.** What is wanted, what is still missing and how it is checked stay on a shared **goal map**. Agents work in isolation.
 
-What is wanted, what is known, what is still missing and the check that proves each piece is done stay on a
-shared **goal map**. Agents work in isolation, and only work that passes its check reaches the result.
-
-The map is also a **shared memory** for agents from different vendors: facts, dead ends, decisions and
-handoffs, plus the files of unfinished work. Another model can continue without the conversation.
+Agents of different vendors have taken over from each other on small tasks only, not on large ones yet: see [docs/vendors.md](docs/vendors.md) (Chinese).
 
 - [中文说明](README.zh-CN.md)
 - Design (Chinese): [docs/design.md](docs/design.md)

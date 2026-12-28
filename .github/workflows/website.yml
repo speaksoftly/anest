@@ -1,6 +1,6 @@
 name: website
 on:
-  push: { branches: [main], paths: ['website/**', '.github/workflows/website.yml'] }
+  # The site is hosted elsewhere for now. To use GitHub Pages, choose GitHub Actions as its source and run this by hand.
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: false }

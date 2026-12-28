@@ -56,6 +56,15 @@
           return [x + (side < 2 ? v : w), y + (side < 2 ? w : v), 0, .3, 0, -1]
         }
       },
+      /** 分裂：中间一个，周围五个一模一样的分身，光从中间流向它们。 */
+      split() {
+        const small = FORMS.dot(), at = Array.from({ length: 5 }, (_, n) => [.88 * cos((n + .2) / 5 * PI * 2), .88 * sin((n + .2) / 5 * PI * 2)])
+        return i => {
+          if (i % 9 === 0) { const [x, z] = at[floor(rnd() * 5)], u = rnd(); return [x * u, .16 * sin(u * PI) + gauss() * .004, z * u, .5, 0, u] }
+          const n = i % 6, [x, z] = n === 5 ? [0, 0] : at[n], k = n === 5 ? .42 : .34, [a, b, c, light, accent, u] = small(floor(i / 6))
+          return [x + a * k, b * k, z + c * k, light * .9 + .1, accent, u]
+        }
+      },
       /** 合并：所有小块严丝合缝，成为一个立方体。 */
       cube() {
         const g = Math.round(Math.cbrt(COUNT * 1.02)), h = .56
@@ -71,13 +80,13 @@
       },
       /** 两根柱子：高度就是实测的秒数。 */
       bars() {
-        const top = 1.55, high = [top, top * 182 / 273], total = high[0] + high[1]
+        const top = 1.55, high = [top, top * 439 / 1034], total = high[0] + high[1]
         return i => { const b = rnd() * total < high[0] ? 0 : 1, y = rnd() * high[b]; return [(b ? .42 : -.42) + (rnd() - .5) * .4, -.78 + floor(y / .022) * .022, (rnd() - .5) * .4, b ? .95 : .62, b, -1] }
       },
     }
-    const make = { nest: () => FORMS.nest(false), core: () => FORMS.nest(true), dot: FORMS.dot, map: () => FORMS.map(), claim: () => FORMS.map(4, [4, 5, 6]), cube: FORMS.cube, layers: FORMS.layers, bars: FORMS.bars }
+    const make = { nest: () => FORMS.nest(false), core: () => FORMS.nest(true), dot: FORMS.dot, map: () => FORMS.map(), claim: () => FORMS.map(4, [4, 5, 6]), split: FORMS.split, cube: FORMS.cube, layers: FORMS.layers, bars: FORMS.bars }
     // 形状的转动：spin 每秒转多少，yaw 起始角，tilt 俯视角。
-    const POSE = { nest: [.1, 0, .5], core: [.1, 0, .5], dot: [.25, 0, .42], map: [0, -.42, .3], claim: [0, .36, .3], cube: [.22, .6, .42], layers: [.12, 0, .3], bars: [0, -.3, .12] }
+    const POSE = { nest: [.1, 0, .5], core: [.1, 0, .5], dot: [.25, 0, .42], map: [0, -.42, .3], claim: [0, .36, .3], split: [.1, 0, .62], cube: [.22, .6, .42], layers: [.12, 0, .3], bars: [0, -.3, .12] }
 
     const VERT = `
       attribute vec3 a, b; attribute vec3 la, lb; attribute vec4 seed;

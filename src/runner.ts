@@ -329,6 +329,8 @@ const SILENT_MS = Number(process.env.ANEST_SILENT_MINUTES || 45) * 60_000
  */
 const NO_INPUT = fileURLToPath(new URL('./no-input.sh', import.meta.url)).replaceAll('\\', '/')
 function agentEnv(dir: string) { return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ORCA_.*|PWD|OLDPWD|ANEST_NO_INPUT)$/i.test(k))), PWD: dir,
+  // A first Bash whose input is a socket, as from Node, takes itself for a remote login and leaves BASH_ENV out. So it isn't the first.
+  SHLVL: String(Math.max(1, Number(process.env.SHLVL) || 0)),
   BASH_ENV: NO_INPUT, ...(process.env.BASH_ENV && process.env.BASH_ENV !== NO_INPUT && { ANEST_OWN_BASH_ENV: process.env.BASH_ENV }),
   GIT_AUTHOR_NAME: 'Anest', GIT_AUTHOR_EMAIL: 'anest@localhost', GIT_COMMITTER_NAME: 'Anest', GIT_COMMITTER_EMAIL: 'anest@localhost' } }
 
