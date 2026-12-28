@@ -180,7 +180,7 @@ export class JoinedWorkspace extends GitSide {
   private host: Host
   /** The host's map. Each call is one request. */
   map: Remote<Pick<GoalMap, 'goal' | 'summary' | 'pausedUntil' | 'pause' | 'addTokens' | 'renew' | 'release' | 'notTried' | 'remember'
-    | 'handoff' | 'decide' | 'split' | 'ask' | 'recall' | 'note'>>
+    | 'handoff' | 'decide' | 'split' | 'setCheck' | 'ask' | 'recall' | 'note'>>
 
   constructor(root: string, patience?: Patience) {
     super(root)
@@ -222,7 +222,7 @@ export class JoinedWorkspace extends GitSide {
       this.take(claim.branches, body)
       mkdirSync(path(this.root, '.anest', 'claims'), { recursive: true })
       writeFileSync(this.claimFile(claim.attempt.id), claim.gap.goal_id)
-      const dir = this.open(claim.attempt.id, claim.gap.goal_id)
+      const dir = this.open(claim.attempt.id, claim.gap.goal_id, claim.origin?.laid)
       return { ...claim, dir, setup: setupCommand(claim.goal, dir) }
     } catch (e) {
       this.end(claim.attempt.id)
