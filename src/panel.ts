@@ -43,7 +43,13 @@ export interface ProjectView { root: string; name: string; joined: boolean
 /** Where the owner wants agents to stop, as typed in the panel. Empty means no line. */
 export interface Limits { fiveHour: string; week: string; minutes: string }
 /** What happened to the workspace that shows a result, and how to use what is in it. */
-export interface Opened { how: 'new' | 'again' | 'updated' | 'beside'; page: string; script: string }
+/** Whether a page loads a module of its own, which browsers refuse for a page opened as a file. */
+export const needsServer = (html: string) => [...html.replace(/<!--[^]*?-->/g, '').matchAll(/<script\b([^>]*)>([^]*?)<\/script/gi)].some(([, tag, code]) =>
+  /\btype\s*=\s*["']?module\b/i.test(tag) && (/\bsrc\s*=\s*["']?(?!https?:|\/\/|data:)[^\s"'>]/i.test(tag) || /\b(?:from|import)\s*\(?\s*["']\.{0,2}\//.test(code)))
+
+export interface Opened { how: 'new' | 'again' | 'updated' | 'beside'; page: string; script: string
+  /** The page stays dead when it is opened as a file, because browsers load modules only from a web server. */
+  served: boolean }
 export interface MemoryView { id: number; kind: string; text: string; source: string; gap: string }
 
 const GOALS = 10, GAPS = 40
@@ -113,7 +119,7 @@ export class PanelDesk {
       if (ws.ok(path, 'merge-base', '--is-ancestor', branch, 'HEAD')) how = 'again'
       else if (ws.ok(path, 'merge-base', '--is-ancestor', 'HEAD', branch) && !ws.git(path, 'status', '--porcelain', '-uno') && ws.ok(path, 'merge', '--ff-only', '-q', branch)) how = 'updated'
     }
-    return { how, page, script }
+    return { how, page, script, served: !!page && !script && needsServer(ws.git(root, 'show', `${branch}:${page}`)) }
   }
   archive({ root, goal }: { root: string; goal: string }) { this.workspace(root).map.archive(goal); return null }
   answer({ root, id, text }: { root: string; id: string; text: string }) {

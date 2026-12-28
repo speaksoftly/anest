@@ -4,6 +4,7 @@ import { execSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { git, setup } from './project.ts'
+import { needsServer } from '../src/panel.ts'
 import { Workspace } from '../src/workspace.ts'
 import { GoalMap, LIMITS } from '../src/map.ts'
 import { serve } from '../src/server.ts'
@@ -204,4 +205,11 @@ test('nothing is left lying around: merged branches go, and folders of crashed a
   const now = Date.now
   for (const minutes of [16, 32]) { (ws.map as any).now = () => now() + minutes * 60_000; ws.clearLeftovers() }
   assert.ok(!existsSync(crashed.dir)); assert.equal(git(root, 'show', `${ws.branch(crashed.attempt.id)}:half`), '1')
+})
+
+test('a page that needs a web server is told apart from one that opens with a double-click', () => {
+  for (const html of ['<script type="module" src="app.js"></script>', "<script src='./a.js' type=module></script>", '<script type="module">\nimport { x } from "./x.js"\n</script>', '<SCRIPT TYPE="module">import("../x.js")</SCRIPT>'])
+    assert.equal(needsServer(html), true, html)
+  for (const html of ['<script src="app.js"></script>', '<script type="module">let x = 1</script>', '<script type="module" src="https://cdn.example/x.js"></script>', '<!-- <script type="module" src="app.js"></script> -->', '<p>type="module"</p>', ''])
+    assert.equal(needsServer(html), false, html)
 })

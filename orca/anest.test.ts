@@ -65,7 +65,7 @@ test('from a sentence to a running fleet, a question and an answer', async () =>
     more.push({ id: 'w2', kind: 'worktree', name: 'Page', path: copy, branch: 'mine', hostId: 'local', projectId: 'p1' })
     assert.equal(await look(), 'again')
     const next = join(root, '../next'); git(root, 'worktree', 'add', '-q', next, `anest/${goal}/result`); commit(next, 'index.html')
-    assert.deepEqual(await w.request('look', { goal }), { how: 'updated', page: 'index.html', script: '' }); assert.ok(existsSync(join(copy, 'index.html')))
+    assert.deepEqual(await w.request('look', { goal }), { how: 'updated', page: 'index.html', script: '', served: false }); assert.ok(existsSync(join(copy, 'index.html')))
     assert.equal(h.callsOf('workspace.create').length, 1); assert.equal(h.callsOf('workspace.open').length, 2)
     commit(next, 'more'); writeFileSync(join(copy, 'index.html'), 'my own words')
     // A new goal doesn't start from the result the owner looks at. Elsewhere it starts where they are.

@@ -114,7 +114,7 @@ function Line({ use }: { use: ProjectView['use'] }) {
 
 function shownAs(o: Opened) {
   const t = words()
-  return [t.opened[o.how], o.script ? t.script.replace('$', `npm run ${o.script}`) : o.page ? t.page.replace('$', o.page) : ''].filter(Boolean).join(t.space)
+  return [t.opened[o.how], o.script ? t.script.replace('$', `npm run ${o.script}`) : o.page ? (o.served ? t.served : t.page).replace('$', o.page) : ''].filter(Boolean).join(t.space)
 }
 
 function Goal({ goal, open }: { goal: GoalView; open: boolean }) {
