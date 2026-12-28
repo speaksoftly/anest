@@ -1,6 +1,6 @@
 // Different ways to organise the same work, each from nothing but the goal in words: nobody hands out a split.
 // The score comes from hidden cases that real programs answered (see shapes/). The rules are in shapes/README.md.
-// usage: node bench/shapes.ts <claude model | simulate> <results.jsonl> [runs] [ways] [tasks] [minutes]
+// usage: node bench/shapes.ts <claude model | simulate> <results.jsonl> [runs] [ways] [tasks] [minutes] [agents]
 //        Finished runs are read back from the results file, so it can be stopped and started again.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -10,12 +10,12 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Executor, Turn } from '../src/runner.ts'
 
-const WAYS = ['single', 'eyes', 'helpers', 'map', 'divide', 'briefed'] as const
+const WAYS = ['single', 'eyes', 'helpers', 'map', 'divide', 'briefed', 'board'] as const
 type Way = typeof WAYS[number]
-const [model, file = 'shapes.jsonl', runs = '1', waysArg = 'single,helpers,map,divide', tasksArg = 'python,power,unix,legacy', minutes = '90'] = process.argv.slice(2)
+const [model, file = 'shapes.jsonl', runs = '1', waysArg = 'single,helpers,map,divide', tasksArg = 'python,power,unix,legacy', minutes = '90', agents = '5'] = process.argv.slice(2)
 const ways = waysArg.split(',') as Way[], tasks = tasksArg.split(',')
-if (!model || ways.some(w => !WAYS.includes(w))) { console.error(`usage: node bench/shapes.ts <claude model | simulate> <results.jsonl> [runs] [${WAYS.join(',')}] [python,power,unix,legacy,sql,route] [minutes]`); process.exit(2) }
-const HERE = fileURLToPath(new URL('./shapes/', import.meta.url)), WORKERS = 5
+if (!model || ways.some(w => !WAYS.includes(w))) { console.error(`usage: node bench/shapes.ts <claude model | simulate> <results.jsonl> [runs] [${WAYS.join(',')}] [python,power,unix,legacy,sql,route,big] [minutes] [agents]`); process.exit(2) }
+const HERE = fileURLToPath(new URL('./shapes/', import.meta.url)), WORKERS = Number(agents)
 process.noDeprecation = true
 // Without this Claude Code stops helpers that still work ten minutes after their lead has stopped talking.
 process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '0'
@@ -23,15 +23,17 @@ process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '0'
 const app = mkdtempSync(join(tmpdir(), 'anest-app-'))
 cpSync(fileURLToPath(new URL('../src/', import.meta.url)), join(app, 'src'), { recursive: true })
 cpSync(fileURLToPath(new URL('../package.json', import.meta.url)), join(app, 'package.json'))
+cpSync(join(HERE, 'board.mjs'), join(app, 'board.mjs'))
 process.env.ANEST_HOME = join(app, 'home')
 process.on('exit', () => { try { rmSync(app, { recursive: true, force: true }) } catch {} })
 const load = (f: string) => import(pathToFileURL(join(app, 'src', f)).href)
 const { Workspace } = await load('workspace.ts') as typeof import('../src/workspace.ts')
 const { ClaudeCodeExecutor, UsageLimitError, runFleet } = await load('runner.ts') as typeof import('../src/runner.ts')
+const { Board } = await import(pathToFileURL(join(app, 'board.mjs')).href)
 const { planGoal } = await load('plan.ts') as typeof import('../src/plan.ts')
 
 interface Result {
-  model: string; task: string; way: Way; run: number; score: Record<string, unknown>; seconds: number; cost: number; tokens: number
+  model: string; task: string; way: Way; agents: number; run: number; score: Record<string, unknown>; seconds: number; cost: number; tokens: number
   sessions: number; steps: { name: string; from: number; to: number; cost: number; tokens: number }[]; timedOut: boolean; notes: string[]
   /** What the result was worth on the way, after each step. */
   curve: { after: string; seconds: number; cost: number; score: Record<string, unknown> }[]; void?: string
@@ -78,6 +80,27 @@ ${goal}
 
 You have never seen it, and that is why you are asked: whoever wrote it no longer sees what is missing. Don't trust the code or its tests. Work out from the goal, and from what you know of the original where it names one, what should happen in many different cases, above all the unusual ones, write them down, then try them. If the first forty unusual ones are all right, stop there. Otherwise correct every difference in the code and add a test for it. Go on until many new cases in a row are right. Don't tidy up or rewrite what works. Nobody can answer questions. At the end say how many differences you found.`
 
+/** Everybody gets the same words. What an agent does follows from the board, not from a role. */
+const member = (goal: string, me: string, tool: string) => `${goal}
+
+You are ${me}, one of up to ${WORKERS} equal agents who work on this at the same time. Nobody leads and nobody hands out work. The current directory is your own clone of the project; what is on main is what everybody has. Nobody can answer questions.
+
+You share a board. These commands are all there is to it, so you never need to read how it is made:
+  ${tool} look
+  ${tool} add "TITLE"
+  ${tool} take NUMBER            or take "NEW TITLE"
+  ${tool} share "WHAT CHANGED"   commits, merges the newest main, runs "node --test", and puts it on main
+  ${tool} done NUMBER "NOTE"
+  ${tool} drop NUMBER "NOTE"
+  ${tool} know "TEXT"            something others would otherwise have to find out again
+  ${tool} search "WORDS"
+
+Begin with look. If there is nothing yet, you are the first: make the structure real, with the shared code and names and one path that works from end to end, share it, and only then put tasks on the board, each a part that can be done in files of its own.
+Otherwise take the open task that brings the goal furthest. If none is open, find out what is missing or wrong compared with the goal, above all special cases nobody has tried, and take that as a new task. Say in the title exactly which part it is about, so nobody does it twice. Never work on something you have not taken.
+Share small steps, at least after every part that works, with tests in files of their own. Keep files apart: a part of its own gets a file of its own. Before you change shared code, look who else is changing it.
+After two or three tasks, or when your memory of the beginning gets thin, stop: a new agent takes your place, and knows only what is on main and on the board. End your last answer with one JSON object:
+{"stop": "tired"} when there is more to do, or {"stop": "nothing left"} when you looked for what is missing with many new cases and found nothing worth a task.`
+
 interface Part { key: string; work: string }
 interface Next { divide?: Part[]; done?: boolean }
 function readNext(text: string): Next {
@@ -92,6 +115,21 @@ function simulated(task: string): Executor {
     await new Promise(r => setTimeout(r, 200))
     const plan = /Write the plan as JSON \(UTF-8\) to (\S+),/.exec(prompt)?.[1]
     if (plan) { writeFileSync(join(dir, plan), JSON.stringify({ title: task, gaps: ['one', 'two'].map(key => ({ key, title: key, spec: key, check: `test -s ${key}.txt && node -e 1` })) })); return { text: 'planned', tokens: 1, cost: 0.01, session: 's' } }
+    if (prompt.includes('You share a board')) {
+      const [, tool] = /^  (.+) look$/m.exec(prompt)!, me = /You are (\S+),/.exec(prompt)![1], cli = JSON.parse(`[${/"([^"]+)"/.exec(tool)![0]}]`)[0]
+      const b = (...a: string[]) => spawnSync(process.execPath, ['--no-warnings', cli, ...a], { cwd: dir, encoding: 'utf8' }).stdout
+      // The first lays the ground, then everybody writes files of their own and one line in a file they share.
+      if (/Open: none[\s\S]*Done: 0/.test(b('look'))) { writeFileSync(join(dir, 'shared.txt'), 'start\n'); b('share', 'ground'); for (let i = 1; i <= WORKERS * 3; i++) b('add', `part ${i}`) }
+      for (let i = 0; i < 3; i++) {
+        const id = /^  (\d+) part/m.exec(b('look').split('In work:')[0])?.[1]
+        if (!id) return { text: '{"stop": "nothing left"}', tokens: 1, cost: 0.01, session: 's' }
+        if (!b('take', id).includes('is yours')) continue
+        await new Promise(r => setTimeout(r, 200 + Math.random() * 800))
+        writeFileSync(join(dir, `part-${id}.txt`), me); b('know', `part ${id} was easy`)
+        if (b('share', `part ${id}`).includes('On main')) b('done', id, 'ok')
+      }
+      return { text: '{"stop": "tired"}', tokens: 1, cost: 0.01, session: 's' }
+    }
     const key = /claimed this gap: (\w+)/.exec(prompt)?.[1] ?? /copy "([\w-]+)"/.exec(prompt)?.[1] ?? 'base'
     writeFileSync(join(dir, `${key}.txt`), `${Math.random()}`)
     const sim = join(HERE, task, 'sim'); if (existsSync(sim)) cpSync(sim, dir, { recursive: true })
@@ -169,8 +207,50 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
     if (r.done < r.total) notes.push(`${title}: ${r.done} of ${r.total} parts got through`)
     git(root, 'merge', '-q', '--ff-only', ws.resultBranch(goalId)); mark(title)
   }
+  /** Equal agents, each in a clone of its own, around a board. When one stops a new one takes its place, until nobody finds anything left. */
+  const around = async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'anest-board-')), hub = join(outside, 'main.git'), file = join(outside, 'board.db'), tool = `node --disable-warning=ExperimentalWarning "${join(app, 'board.mjs').replaceAll('\\', '/')}"`
+    git(root, 'clone', '-q', '--bare', root, hub)
+    const board = new Board(file), pull = () => { git(root, 'fetch', '-q', hub, 'main'); git(root, 'merge', '-q', '--ff-only', 'FETCH_HEAD') }
+    peek = () => { git(root, 'fetch', '-q', hub, 'main'); return git(root, 'rev-parse', 'FETCH_HEAD') }
+    let count = 0, ready = false, broken = 0
+    const seat = async (n: number) => {
+      // The others wait until the first has laid the ground, or for five minutes.
+      while (n > 1 && !ready && since() < 300 && !stop.signal.aborted) { ready = board.tasks('open').length > 0; if (!ready) await new Promise(r => setTimeout(r, 1000)) }
+      while (!stop.signal.aborted) {
+        const me = `agent-${++count}`, dir = join(outside, me)
+        git(outside, 'clone', '-q', hub, dir); git(dir, 'config', 'core.autocrlf', 'false')
+        appendFileSync(join(dir, '.git', 'info', 'exclude'), '\n.anest/\nnode_modules/\n')
+        mkdirSync(join(dir, '.anest')); writeFileSync(join(dir, '.anest', 'board.json'), JSON.stringify({ db: file, me }))
+        let left = false
+        try { left = /"stop"\s*:\s*"nothing left"/.test((await agent(me).run(member(goal, me, tool), dir, undefined, stop.signal)).text) }
+        catch { if (++broken > WORKERS) throw new Error('too many agents failed') }
+        finally { board.leave(me); ready = true; try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) } catch {} }
+        if (left) return
+      }
+    }
+    try { await Promise.all(Array.from({ length: WORKERS }, (_, i) => seat(i + 1))) }
+    finally {
+      pull(); peek = null; mark('board')
+      notes.push(`${count} agents, tasks: ${board.tasks('done').length} done, ${board.tasks('open').length} open`, `board: ${JSON.stringify(board.counts())}`)
+      board.close(); try { rmSync(outside, { recursive: true, force: true, maxRetries: 5 }) } catch {}
+    }
+  }
+  /** What there is every five minutes, also of work nobody has committed, so ways can be compared at the same moment. */
+  let peek: (() => string) | null = null
+  const snap = setInterval(() => {
+    try {
+      const index = { ...process.env, GIT_INDEX_FILE: join(root, '.git', 'anest-snapshot') }, run = (...a: string[]) => execFileSync('git', ['-c', 'user.name=Anest', '-c', 'user.email=anest@localhost', '-c', 'core.autocrlf=false', ...a], { cwd: root, env: index, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+      let commit: string
+      if (peek) commit = peek()
+      else { run('add', '-A', '--', '.', ':(exclude,glob)**/node_modules/**'); commit = run('commit-tree', run('write-tree'), '-m', 'Snapshot') }
+      git(root, 'branch', '-f', `snapshot-${since()}`, commit)
+      marks.push({ after: 'time', seconds: since(), cost: 0, commit })
+    } catch { /* A file was being written. The next one is in five minutes. */ }
+  }, model === 'simulate' ? 10_000 : 300_000)
   try {
     try {
+      if (way === 'board') await around()
       if (way === 'single') await alone('single', single(goal))
       if (way === 'helpers') await alone('lead', helpers(goal), { own: true })
       if (way === 'eyes') { await alone('single', single(goal)); for (let i = 1; i <= 3; i++) await alone(`eyes ${i}`, eyes(goal)) }
@@ -188,26 +268,27 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
       }
     } catch (e: any) { if (!stop.signal.aborted) notes.push(`ended early: ${String(e.message).slice(0, 500)}`) }
     const seconds = since()
+    clearInterval(snap)
     if (old) notes.push(`asked the old system ${old.asked()} times`)
     old?.close()
     save(root, 'End')
     // On a clean copy, so nothing that was left lying around helps.
     const dir = mkdtempSync(join(tmpdir(), 'anest-score-'))
     git(root, 'clone', '-q', root, dir)
-    const curve = marks.slice(0, -1).map(({ commit, ...m }) => { git(dir, 'checkout', '-q', '--detach', commit); return { ...m, score: score(task, dir) } })
+    const curve = marks.slice(0, -1).filter((m, i, a) => m.after !== 'time' || m.commit !== a[i - 1]?.commit).map(({ commit, ...m }) => { git(dir, 'checkout', '-q', '--detach', commit); return { ...m, score: score(task, dir) } })
     git(dir, 'checkout', '-q', 'main')
-    const s = score(task, dir), keep = join(dirname(resolve(file)), 'work', `${task}-${way}-${run}`)
+    const s = score(task, dir), keep = join(dirname(resolve(file)), 'work', `${task}-${way}-${WORKERS}-${run}`)
     rmSync(keep, { recursive: true, force: true }); cpSync(dir, keep, { recursive: true, filter: f => !/[\\/]\.git$/.test(f) }); rmSync(dir, { recursive: true, force: true })
     const sum = (f: (s: Result['steps'][number]) => number) => steps.reduce((n, s) => n + f(s), 0)
-    return { model, task, way, run, score: s, curve, seconds, cost: Number(sum(s => s.cost).toFixed(3)), tokens: sum(s => s.tokens), sessions: steps.length, steps, timedOut: stop.signal.aborted && !limit, notes, ...(limit ? { void: `usage limit: ${limit}` } : notes.some(n => FULL.test(n)) && { void: 'the computer ran out of memory' }) }
-  } finally { clearTimeout(timer); old?.close(); ws.map.close(); try { rmSync(root, { recursive: true, force: true, maxRetries: 5 }) } catch {} }
+    return { model, task, way, agents: way === 'single' || way === 'eyes' ? 1 : WORKERS, run, score: s, curve, seconds, cost: Number(sum(s => s.cost).toFixed(3)), tokens: sum(s => s.tokens), sessions: steps.length, steps, timedOut: stop.signal.aborted && !limit, notes, ...(limit ? { void: `usage limit: ${limit}` } : notes.some(n => FULL.test(n)) && { void: 'the computer ran out of memory' }) }
+  } finally { clearTimeout(timer); clearInterval(snap); old?.close(); ws.map.close(); try { rmSync(root, { recursive: true, force: true, maxRetries: 5 }) } catch {} }
 }
 
 mkdirSync(dirname(resolve(file)), { recursive: true })
 const results: Result[] = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []
 for (let run = 1; run <= Number(runs); run++) for (const [i, task] of tasks.entries()) for (let k = 0; k < ways.length; k++) {
   const way = ways[(k + i + run) % ways.length]
-  if (results.some(r => r.model === model && r.task === task && r.way === way && r.run === run && !r.void)) continue
+  if (results.some(r => r.model === model && r.task === task && r.way === way && r.run === run && (r.agents ?? 5) === (way === 'single' || way === 'eyes' ? r.agents ?? 5 : WORKERS) && !r.void)) continue
   console.log(`${task}, ${way}, run ${run}`)
   let r: Result
   try { r = await one(task, way, run) } catch (e: any) { if (!FULL.test(e.message)) throw e; console.error('Stopped: the computer ran out of memory. Start the same command again later.'); process.exit(1) }

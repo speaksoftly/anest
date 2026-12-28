@@ -73,3 +73,17 @@ By the rules `divide` wins on all four tasks, so it is the answer. What that doe
 
 - `unix`: 426 of 427, 607 s, about $4.90. It divided into five, every copy went on from the first agent's session, and everything passed the first time.
 - `power`: 478 of 560, 517 s, about $2.10. It did not divide. That is below the three runs of `divide` above (492 to 512); 48 of the 82 mistakes are the rule about capital letters. One run can't tell whether the product does worse there.
+
+## Next: eight and more agents around a board
+
+`node bench/shapes.ts <claude model> <results.jsonl> [runs] board big [minutes] [agents]`
+
+At most five copies took part so far, and `divide` gave the same quality sooner, not better work. [OpenTeam](https://arxiv.org/abs/2612.31619) reports that teams of small models without a leader get further than one agent when the work is too much for one. This tries it with Claude Code.
+
+- `board`: a new way. Equal agents, each in its own clone, share one main branch, a board of tasks and what they found out. Nobody plans or leads. Taking a task is one step in a database, so two never get the same one, and it becomes free when its agent stops. Only work that passes the tests together with the newest main gets there, unless an agent says the fault is somebody else's. The board says who is changing the same files. After two or three tasks an agent stops and a new one takes its place, which knows only main and the board.
+- `big`: a new task, `unix`, `python` and `sql` in one project. Each counts a third. It should be too much for one agent in the time given.
+- What there is gets saved every five minutes and scored afterwards, so ways can be compared at the same moment.
+
+With `simulate`, 8 and 32 agents did all 24 and 96 tasks, none twice and none lost. That tests the board, not a model.
+
+Nothing has been measured yet. Try-outs with a real model come first and prove nothing; the rules for the runs that count will be written here before the first of them.
