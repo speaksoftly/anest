@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#050506">
 <title>工作方式 · Anest</title>
-<meta name="description" content="看智能体怎样从目标地图上认领缺口、通过检查再合并，怎样一起攻克难题，又怎样共享同一份记忆。">
+<meta name="description" content="看不同厂商的智能体怎样共享同一份记忆，怎样在活多时分裂，又怎样从目标地图上认领缺口、通过检查再合并。">
 <link rel="canonical" href="https://speaksoftly.github.io/anest/how.html">
 <link rel="alternate" hreflang="zh-CN" href="https://speaksoftly.github.io/anest/how.html">
 <link rel="alternate" hreflang="en" href="https://speaksoftly.github.io/anest/en/how.html">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://speaksoftly.github.io/anest/how.html">
 <meta property="og:title" content="工作方式 · Anest">
-<meta property="og:description" content="看智能体怎样从目标地图上认领缺口、通过检查再合并，怎样一起攻克难题，又怎样共享同一份记忆。">
+<meta property="og:description" content="看不同厂商的智能体怎样共享同一份记忆，怎样在活多时分裂，又怎样从目标地图上认领缺口、通过检查再合并。">
 <meta property="og:image" content="https://speaksoftly.github.io/anest/share.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -26,8 +26,28 @@
 
 <main id="main">
   <section class="intro">
-    <h1><span class="phrase">没有经理，</span><span class="phrase">只有一张地图</span></h1>
-    <p class="lead">小目标由一个智能体做完。大目标会拆成几块，画成“目标地图”。还没做的小块叫缺口。智能体自己来认领，检查通过才合并。</p>
+    <h1><span class="phrase">一份记忆，</span><span class="phrase">一张地图</span></h1>
+    <p class="lead">不同厂商的智能体读写同一份记忆。要做成什么、还缺哪几块、怎么检查，都记在一张“目标地图”上，检查通过才合并。</p>
+  </section>
+
+  <section class="band" aria-labelledby="memory">
+    <h2 id="memory"><span class="phrase">换谁接手，</span><span class="phrase">都读同一份记忆</span></h2>
+    <p>Claude Code、Codex、OpenCode 来自不同厂商，在 Anest 里共享四种记录。</p>
+    <dl class="memory">
+      <div><dt>事实</dt><dd>别人也用得上的发现。</dd><dd class="example">例如：金额以“分”为单位保存。</dd></div>
+      <div><dt>死路</dt><dd>试过但行不通的做法，和原因。</dd><dd class="example">例如：一次导出全部账目会卡住，要分批。</dd></div>
+      <div><dt>决定</dt><dd>大家都要遵守的选择。</dd><dd class="example">例如：日期一律写成 2026-01-31。</dd></div>
+      <div><dt>交接</dt><dd>做到哪里，下一步做什么。</dd><dd class="example">例如：表单做好了，还差金额校验。</dd></div>
+    </dl>
+    <p>一家的额度用完时，半成品和这些记录会交给别家的智能体继续做。你不用搬运对话。</p>
+    <p>真实模型里，Claude 和 Codex，以及 Codex、DeepSeek、腾讯混元之间，都在小任务上测过互相接手；大任务还没测。</p>
+  </section>
+
+  <section aria-labelledby="alone">
+    <h2 id="alone"><span class="phrase">先独自开始，</span><span class="phrase">活多就分裂</span></h2>
+    <p>按“直接开始”后，先由一个智能体动手。还在摸索时，它一直独自做。剩下的活多，每一块又都说得清时，它先打好共用的地基，再分成几个分身，各写各的文件。分身记得它读过、决定过、写过的一切，需要时还能再分。</p>
+    <p>目前只有 Claude Code 能这样复制自己。别家的智能体会拿到写好的任务和已有的文件；在一次小规模对照里，质量一样，但用时更长，花费更高。</p>
+    <p>想先看计划，就按“开始规划”。智能体会写好每一块和它的测试，再由大家来认领，就像下面这样。</p>
   </section>
 
   <section aria-label="目标地图演示">
@@ -72,23 +92,11 @@
     </svg>
   </section>
 
-  <section class="band" aria-labelledby="memory">
-    <h2 id="memory"><span class="phrase">换谁接手，</span><span class="phrase">都读同一份记忆</span></h2>
-    <p>Claude Code、Codex、OpenCode 来自不同厂商，在 Anest 里共享四种记录。</p>
-    <dl class="memory">
-      <div><dt>事实</dt><dd>别人也用得上的发现。</dd><dd class="example">例如：金额以“分”为单位保存。</dd></div>
-      <div><dt>死路</dt><dd>试过但行不通的做法，和原因。</dd><dd class="example">例如：一次导出全部账目会卡住，要分批。</dd></div>
-      <div><dt>决定</dt><dd>大家都要遵守的选择。</dd><dd class="example">例如：日期一律写成 2026-01-31。</dd></div>
-      <div><dt>交接</dt><dd>做到哪里，下一步做什么。</dd><dd class="example">例如：表单做好了，还差金额校验。</dd></div>
-    </dl>
-    <p>一家的额度用完时，半成品和这些记录会交给别家的智能体继续做。你不用搬运对话。</p>
-    <p>真实模型里，Claude 和 Codex，以及 Codex、DeepSeek、腾讯混元之间，都在小任务上测过互相接手；大任务还没测。</p>
-  </section>
-
   <section aria-labelledby="when">
-    <h2 id="when"><span class="phrase">活大，</span><span class="phrase">才用多个智能体</span></h2>
-    <p>几十秒能做完的小目标，一个智能体更快也更省，所以规划时只交给一个。活大又能同时做，才拆开。</p>
-    <p>我们用一个十块的任务试过，每种方式六次：一个智能体平均 273 秒，五个智能体平均 182 秒，token 约为三倍，都全部做对。这只是一个任务的结果，<a href="https://github.com/speaksoftly/anest/blob/main/bench/README.md">全部实验</a>都公开。</p>
+    <h2 id="when"><span class="phrase">更快，</span><span class="phrase">不是更好</span></h2>
+    <p>我们用四个任务试过，每种方式各做三次，用的都是 Claude Code（Sonnet），最多五个分身。</p>
+    <p>要写的多时（两个任务），单个智能体平均 1034 秒，会分裂的 439 秒，质量相同，花费约为一倍半。要先摸清规则时（两个任务），它一次也没有分裂，独自做完。</p>
+    <p>要写的多又不赶时间，一个智能体最省。<a href="https://github.com/speaksoftly/anest/blob/main/bench/shapes/README.md">全部数据</a>都公开。</p>
   </section>
 
   <section aria-labelledby="you">
