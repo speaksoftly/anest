@@ -224,8 +224,8 @@ async function one(task: string, way: Way, run: number): Promise<Result> {
     peek = () => { git(root, 'fetch', '-q', hub, 'main'); return git(root, 'rev-parse', 'FETCH_HEAD') }
     let count = 0, ready = false, broken = 0
     const seat = async (n: number) => {
-      // The others wait until there is a plan. Let in without one, all of them would lay the ground.
-      while (n > 1 && !ready && !stop.signal.aborted) { ready = (board.counts().plan ?? 0) > 0; if (!ready) await new Promise(r => setTimeout(r, 1000)) }
+      // The others wait until there is a plan, or somebody has put as many tasks on the board one by one. Let in without one, all of them would lay the ground.
+      while (n > 1 && !ready && !stop.signal.aborted) { ready = (board.counts().plan ?? 0) > 0 || board.tasks('open').length >= WORKERS; if (!ready) await new Promise(r => setTimeout(r, 1000)) }
       while (!stop.signal.aborted) {
         const me = `agent-${++count}`, dir = join(outside, me)
         git(outside, 'clone', '-q', hub, dir); git(dir, 'config', 'core.autocrlf', 'false')

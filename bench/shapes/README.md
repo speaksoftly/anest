@@ -149,3 +149,5 @@ One run each with `claude@haiku` on Windows, 30 minutes at most. **It proves not
 - 32 agents are recommended only if they are better than 8. Otherwise that is said just as plainly.
 - One small model, one task, one time limit, one computer. Three runs can only show large differences.
 - `node bench/shapes/judge-teams.mjs <results.jsonl>` applies these rules.
+
+**A fault found during the runs that count.** In the second run of `board` with 32 agents the first agent put a task for itself on the board before it gave its plan. The board then refused the plan, because it was not empty, and the experiment let nobody else in without one. One agent at a time worked for 30 minutes, and the score was 15.3. This was mended after the score was known: a plan is taken once, whatever is on the board, and the others also come in when there are as many open tasks as agents. The run doesn't count and is done again, but it stays in the results, and the outcome is also given with it. Runs before the fault was mended in which the plan was taken stay valid, because nothing else was changed.

@@ -32,15 +32,14 @@ export class Board {
     const whole = mine.reduce((n, w) => n + worth[w], 0)
     return all.map(({ t, w }) => ({ t, n: mine.reduce((n, x) => n + (w.has(x) ? worth[x] : 0), 0) })).filter(x => whole && x.n / whole >= 0.12).sort((a, b) => b.n - a.n).slice(0, 6).map(x => x.t)
   }
-  /** All or nothing, and only on an empty board, so nobody sees half a plan or adds a second one. */
+  /** All or nothing, and only once, so nobody sees half a plan or adds a second one. Single tasks may be there before. */
   plan(who, titles) {
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      const empty = !this.db.prepare('SELECT 1 FROM task').get()
-      if (empty) { const put = this.db.prepare('INSERT OR IGNORE INTO task (title, at) VALUES (?, ?)'); for (const t of titles) put.run(t, Date.now()) }
+      const first = !this.db.prepare(`SELECT 1 FROM log WHERE what = 'plan'`).get()
+      if (first) { const put = this.db.prepare('INSERT OR IGNORE INTO task (title, at) VALUES (?, ?)'); for (const t of titles) put.run(t, Date.now()); this.log(who, 'plan') }
       this.db.exec('COMMIT')
-      if (empty) this.log(who, 'plan')
-      return empty
+      return first
     } catch (e) { this.db.exec('ROLLBACK'); throw e }
   }
   /** Every few minutes one share runs all tests, so a fault between parts doesn't stay unseen. */
