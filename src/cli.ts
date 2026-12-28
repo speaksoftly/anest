@@ -23,6 +23,10 @@ For you:
                                     let an agent write the plan; with a fleet, start on it at once
                                     --file FILE in place of a long text, --goal <id> to continue a goal,
                                     --from-main to start from the project's main folder and not the worktree you are in
+  anest start "<what you want>" [fleet]
+                                    start at once, without a plan: one agent begins alone and divides into up to
+                                    as many as the fleet has when that is faster (default claude:5).
+                                    Takes --file, --goal, --from-main, --stop-at and --minutes as below
   anest goal <plan.json>            add a goal: {title, protect:[], files:[{path,content}], tokenBudget, setup, gaps:[{key,title,spec,check,needs}]}
                                     with goal:<id> it continues that goal; checks that already pass are refused unless you add --anyway
   anest results [goal]              how each model did: finished, failed its check, gave up, minutes per piece
@@ -62,6 +66,7 @@ For agents:
   anest renew <claim>
   anest submit <claim> [note]       check the work and merge it if it passes
   anest fact|deadend|handoff|decide|split|ask|release <claim> ...    with --file FILE in place of a long text
+  anest check <claim> "<command>"   say what shows that the work is done, where nobody else has
   anest recall <goal> [words]       search the shared memory
   anest mcp                         the shared memory and map as tools, for any agent that supports MCP`
 
@@ -99,12 +104,7 @@ async function main() {
       return print(id)
     }
     case 'plan': {
-      const { stopAt, minutes } = lines(), file = take('--file'), goal = take('--goal'), text = file ? readText(file) : need(0, 'what you want')
-      // The panel's way of passing the owner's words on.
-      if (file && /^ask-[0-9a-f]{8}\.txt$/.test(basename(file))) rmSync(file, { force: true })
-      if (!file) a.shift()
-      const flag = a.indexOf('--from-main'), dir = flag < 0 ? checkout() : root
-      if (flag >= 0) a.splice(flag, 1)
+      const { stopAt, minutes } = lines(), { text, goal, dir } = wanted(root)
       const custom = customAgents(root), [who = 'claude', spec] = a, [planner] = parseFleet(who, custom)
       if (spec) parseFleet(spec, custom) // A typing error should show before the wait, not after it.
       entitle(text)
@@ -126,6 +126,14 @@ async function main() {
       }
       if (!spec) return
       cmd = 'run'; a = [r.id, spec]
+      return main()
+    }
+    case 'start': {
+      lines()
+      const { text, goal, dir } = wanted(root), spec = a[0] ?? 'claude:5'
+      parseFleet(spec, customAgents(root))
+      const id = await ws.start(text, { goal, from: dir })
+      cmd = 'run'; a = [id, spec]
       return main()
     }
     case 'run': {
@@ -243,6 +251,16 @@ const take = (flag: string) => {
   if (i >= 0 && (!a[i + 1] || a[i + 1].startsWith('--'))) throw new MapError('usage', `Nothing was done: ${flag} needs a value after it`)
   return i < 0 ? undefined : a.splice(i, 2)[1]
 }
+/** What the owner asks for, the goal it continues, and the folder it starts from. The agents are left in the command. */
+function wanted(root: string) {
+  const file = take('--file'), goal = take('--goal'), text = file ? readText(file) : need(0, 'what you want')
+  // The panel's way of passing the owner's words on.
+  if (file && /^ask-[0-9a-f]{8}\.txt$/.test(basename(file))) rmSync(file, { force: true })
+  if (!file) a.shift()
+  const flag = a.indexOf('--from-main')
+  if (flag >= 0) a.splice(flag, 1)
+  return { text, goal, dir: flag < 0 ? checkout() : root }
+}
 /** Where the owner wants a run to end, whatever is left to do. */
 let limits: { stopAt?: number | Uses; minutes?: number } | undefined, ends = 0, over = ''
 /** Read once: when a fleet starts right after its plan, both share the same line and the same minutes. */
@@ -289,6 +307,7 @@ function briefing(ws: Workspace, id: string): string {
   return `# ${goal.title}\n\n${s.done} of ${s.total} pieces done${s.done === s.total ? s.owed ? ', a last full round of checks is due' : ', and every check passes on the result' : ''}.${goal.tokens_used ? ` ${goal.tokens_used.toLocaleString('en')} tokens used.` : ''}\n`
     + list('Waiting for you', map.questions(id).map(q => `${q.text}\nAnswer: ${CLI} answer ${q.id} "<text>"`))
     + list('Choices agents made', map.decided(id).map(d => `${d.text} (${d.source}, for "${d.gap}")`))
+    + list('Checks agents chose themselves', map.chosenChecks(id).map(c => `${c.check} (for "${c.gap}")`))
     + list('Notes left with finished pieces', map.handedOver(id, 30).map(h => `**${h.gap}** (${h.source}): ${h.text}`))
     + list('Who did it', map.results(id).map(r => `${r.model}: ${r.accepted} finished, ${r.rejected} failed their check, ${r.unfinished} gave up`))
     + list(`What changed: ${total}`, files.slice(0, 40), files.length > 40 ? `\n- and ${files.length - 40} more files` : '')
@@ -375,6 +394,7 @@ async function worker(ws: Workspace | JoinedWorkspace) {
       return print(now === plain(value) ? 'Settled.' : `Already settled, nothing was changed. Use: ${now}`)
     }
     case 'split': await map.split(need(0, 'claim'), JSON.parse(readText(need(1, 'gaps file')))); await ws.cleanup(a[0]); return print('Split. Claim the next gap.')
+    case 'check': await map.setCheck(need(0, 'claim'), noteText('command')); return print('Set.')
     case 'ask': await map.ask(need(0, 'claim'), noteText('question')); await ws.cleanup(a[0]); return print('Asked. Claim the next gap.')
     case 'release': await ws.giveUp(need(0, 'claim'), a.slice(1).join(' ')); return print('Released')
     default: throw new MapError('usage', `Unknown command here: "${cmd}"\n\n${HELP}`)

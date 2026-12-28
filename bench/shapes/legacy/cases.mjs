@@ -1,0 +1,18 @@
+// Makes the hidden orders, always the same ones: node cases.mjs
+import { writeFileSync } from 'node:fs'
+import { quote } from './oracle.mjs'
+let a = 777
+const r = n => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) % n }
+const of = l => l[r(l.length)], maybe = (n, f) => r(n) ? {} : f(), pad = (n, w) => String(n).padStart(w, '0')
+const date = () => r(6) ? `2026-${pad(1 + r(12), 2)}-${pad(1 + r(28), 2)}` : of(['2026-12-25', '2026-12-24', '2026-05-01', '2026-10-03', '2026-12-23', '2026-11-20', '2026-11-19', '2027-01-01', '2028-02-29', '2026-12-31', '2026-04-30'])
+const to = () => r(8) ? pad(r(100000), 5) : of(['I1234', 'i0001', '98000', '97999', '99999', '88000', '87999', '34400', '34500', '201 45', '29999', '30000', '65000'])
+const parcel = simple => ({ kg: of([0.3, 0.5, 0.8, 1, 1.4, 2, 2.1, 4.9, 5, 7, 10, 10.1, 15, 20, 20.5, 24, 31.5, r(300) / 10 + 0.1]), ...simple ? {} : { ...maybe(2, () => ({ cm: r(5) ? [5 + r(80), 5 + r(60), 3 + r(50)] : of([[121, 20, 20], [120, 30, 30], [30, 30, 30], [30, 30, 31], [70, 65, 61], [150, 10, 10], [100, 20, 10], [100, 21, 10], [200, 40, 40], [201, 5, 5], [90, 80, 60]]) })), ...maybe(2, () => ({ kind: of(['normal', 'fragile', 'cold', 'books', 'tube']) })), ...maybe(3, () => ({ value: of([80, 500, 501, 900, 1000, 1001, 2500, 20000, 50000, r(4000)]) })) } })
+const order = (level, n) => ({ date: date(), to: to(), ...level && { ...maybe(3, () => ({ from: pad(r(100000), 5) })), ...maybe(2, () => ({ service: of(['standard', 'express', 'night', 'saver', 'EXPRESS']) })), ...maybe(3, () => ({ promo: of(['HALLO10', 'FIX5', 'FIX10', 'FIX99', 'BOOKWORM', 'hallo10 ', 'FIX0', 'NIX']) })), ...maybe(3, () => ({ points: of([50, 99, 100, 999, 1000, 4999, 5000, 9000]) })), ...maybe(6, () => ({ vat: 'exempt' })), ...maybe(5, () => ({ cash: true })) }, parcels: Array.from({ length: n }, () => parcel(!level)) })
+const spoil = o => { const p = o.parcels[r(o.parcels.length)]; of([() => o.date = of(['2026-02-30', '10.03.2026', undefined, '2026-1-5']), () => o.to = of(['1234', 'I123', 'ABCDE', '', 123456]), () => o.from = of(['999', 'I1234']), () => o.parcels = of([[], undefined, Array(26).fill({ kg: 1 })]), () => o.service = 'drone', () => p.kg = of([0, -1, 31.6, '2']), () => p.cm = of([[1, 2], [0, 5, 5], [201, 10, 10], [100, 90, 60], 'big']), () => p.kind = 'pet', () => p.value = 50001, () => { o.service = 'night'; o.to = 'I1234' }, () => { o.service = 'saver'; p.kind = 'cold' }])(); if (!r(3)) p.kg = 40; return o }
+const groups = { simple: Array.from({ length: 80 }, () => order(0, 1)), one: Array.from({ length: 200 }, () => order(1, 1)), several: Array.from({ length: 160 }, () => order(1, 2 + r(5))), books: Array.from({ length: 40 }, () => { const o = order(1, 1 + r(3)); o.parcels.forEach(p => p.kind = 'books'); return o }), wrong: Array.from({ length: 80 }, () => spoil(order(1, 1 + r(3)))) }
+const out = {}
+for (const k in groups) out[k] = groups[k].map(o => { const q = JSON.parse(JSON.stringify(o)); return { order: q, answer: quote(q) } })
+writeFileSync(new URL('hidden.json', import.meta.url), JSON.stringify(out, null, 0))
+for (const k in out) console.log(k, out[k].length, 'errors:', out[k].filter(c => c.answer.error).length)
+const count = {}; for (const c of Object.values(out).flat()) for (const x of c.answer.error ? [c.answer.error] : [...c.answer.extras.map(e => e.split(' ')[0]), ...c.answer.lines.flatMap(l => (l.split(' ')[4] ?? '').split('+'))]) count[x] = (count[x] ?? 0) + 1
+console.log(count, out.several[0], out.one[3])

@@ -191,6 +191,7 @@ export function spread(root: GoalMap, folder: string, now: () => number = Date.n
         gaps: all.flatMap(o => o.gaps).sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state)).slice(0, limit),
         recent: [...own.recent, ...all.flatMap(o => o.recent)].sort((a, b) => b.at - a.at).slice(0, 12) }
     },
+    chosenChecks: (goalId: string) => parts(goalId).length ? parts(goalId).flatMap(a => a.map.chosenChecks(a.area_goal)) : at(goalId).chosenChecks(goalId),
     handedOver(goalId: string, limit = 200): Memory[] {
       return parts(goalId).length ? parts(goalId).flatMap(a => a.map.handedOver(a.area_goal, limit)).slice(0, limit) : at(goalId).handedOver(goalId, limit)
     },
