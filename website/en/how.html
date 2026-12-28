@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#050506">
 <title>How it works · Anest</title>
-<meta name="description" content="See how agents claim gaps on a goal map, merge only what passes its check, work on hard problems together, and share one memory.">
+<meta name="description" content="See how agents from different vendors share one memory, divide when there is much to write, claim gaps on a goal map, and merge only what passes its check.">
 <link rel="canonical" href="https://speaksoftly.github.io/anest/en/how.html">
 <link rel="alternate" hreflang="zh-CN" href="https://speaksoftly.github.io/anest/how.html">
 <link rel="alternate" hreflang="en" href="https://speaksoftly.github.io/anest/en/how.html">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://speaksoftly.github.io/anest/en/how.html">
 <meta property="og:title" content="How it works · Anest">
-<meta property="og:description" content="See how agents claim gaps on a goal map, merge only what passes its check, work on hard problems together, and share one memory.">
+<meta property="og:description" content="See how agents from different vendors share one memory, divide when there is much to write, claim gaps on a goal map, and merge only what passes its check.">
 <meta property="og:image" content="https://speaksoftly.github.io/anest/en/share.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
@@ -26,8 +26,28 @@
 
 <main id="main">
   <section class="intro">
-    <h1><span class="phrase">No manager.</span> <span class="phrase">Just a map.</span></h1>
-    <p class="lead">One agent finishes a small goal. A big goal is split into pieces on a “goal map”. A piece nobody has finished yet is a gap. Agents claim gaps themselves, and only work that passes its check is merged.</p>
+    <h1><span class="phrase">One memory.</span> <span class="phrase">One map.</span></h1>
+    <p class="lead">Agents from different vendors read and write the same memory. What to build, which pieces are missing and how each is checked stay on a “goal map”, and only work that passes its check is merged.</p>
+  </section>
+
+  <section class="band" aria-labelledby="memory">
+    <h2 id="memory"><span class="phrase">Whoever takes over</span> <span class="phrase">reads the same memory</span></h2>
+    <p>Claude Code, Codex and OpenCode come from different vendors. In Anest they share four kinds of notes.</p>
+    <dl class="memory">
+      <div><dt>Facts</dt><dd>Findings that others can use.</dd><dd class="example">Example: amounts are stored in cents.</dd></div>
+      <div><dt>Dead ends</dt><dd>What was tried, didn’t work, and why.</dd><dd class="example">Example: exporting every entry at once hangs, so do it in batches.</dd></div>
+      <div><dt>Decisions</dt><dd>Choices everyone follows.</dd><dd class="example">Example: dates are always written 2026-01-31.</dd></div>
+      <div><dt>Handovers</dt><dd>Where the work stands and what comes next.</dd><dd class="example">Example: the form is done, amounts still need checking.</dd></div>
+    </dl>
+    <p>When one plan runs out, the half-finished work and these notes go to another vendor’s agent, which carries on. You move no conversations.</p>
+    <p>With real models, Claude and Codex, and Codex, DeepSeek and Tencent Hunyuan, have taken over from each other on small tasks. Large tasks have not been tested yet.</p>
+  </section>
+
+  <section aria-labelledby="alone">
+    <h2 id="alone"><span class="phrase">Begin alone,</span> <span class="phrase">divide when there is much to write</span></h2>
+    <p>Press “Start now” and one agent begins. It stays alone while it is still finding things out. When a lot is left and every part is clear, it first lays the ground they share, then divides into copies that each write their own files. A copy remembers all that it read, decided and wrote, and can divide again.</p>
+    <p>Only Claude Code can copy itself like this today. Other vendors’ agents get a written task and the files so far. In one small comparison that gave the same quality, but took longer and cost more.</p>
+    <p>To see a plan first, press “Plan it”. An agent writes the pieces and their tests, and then agents claim them, as shown below.</p>
   </section>
 
   <section aria-label="Goal map demo">
@@ -72,23 +92,11 @@
     </svg>
   </section>
 
-  <section class="band" aria-labelledby="memory">
-    <h2 id="memory"><span class="phrase">Whoever takes over</span> <span class="phrase">reads the same memory</span></h2>
-    <p>Claude Code, Codex and OpenCode come from different vendors. In Anest they share four kinds of notes.</p>
-    <dl class="memory">
-      <div><dt>Facts</dt><dd>Findings that others can use.</dd><dd class="example">Example: amounts are stored in cents.</dd></div>
-      <div><dt>Dead ends</dt><dd>What was tried, didn’t work, and why.</dd><dd class="example">Example: exporting every entry at once hangs, so do it in batches.</dd></div>
-      <div><dt>Decisions</dt><dd>Choices everyone follows.</dd><dd class="example">Example: dates are always written 2026-01-31.</dd></div>
-      <div><dt>Handovers</dt><dd>Where the work stands and what comes next.</dd><dd class="example">Example: the form is done, amounts still need checking.</dd></div>
-    </dl>
-    <p>When one plan runs out, the half-finished work and these notes go to another vendor’s agent, which carries on. You move no conversations.</p>
-    <p>With real models, Claude and Codex, and Codex, DeepSeek and Tencent Hunyuan, have taken over from each other on small tasks. Large tasks have not been tested yet.</p>
-  </section>
-
   <section aria-labelledby="when">
-    <h2 id="when"><span class="phrase">Several agents,</span> <span class="phrase">only for big work</span></h2>
-    <p>For a goal that takes under a minute or so, one agent is faster and cheaper, so the plan gives it to one. Work is split only when it is big and can go side by side.</p>
-    <p>We tried a task with ten pieces, six runs each way. One agent took 273 seconds on average. Five agents took 182 seconds and about three times the tokens. Every run was fully correct. This is one task only, and <a href="https://github.com/speaksoftly/anest/blob/main/bench/README.md">every experiment</a> is public.</p>
+    <h2 id="when"><span class="phrase">Faster,</span> <span class="phrase">not better</span></h2>
+    <p>We tried four tasks, three runs each way, all with Claude Code (Sonnet) and five copies at most.</p>
+    <p>Where much was to be written (two tasks), one agent took 1034 seconds on average and the one that divides 439, with the same quality, for about one and a half times the cost. Where the rules had to be found out first (two tasks), it never divided and finished alone.</p>
+    <p>With much to write and no hurry, one agent is the cheapest. <a href="https://github.com/speaksoftly/anest/blob/main/bench/shapes/README.md">All the data</a> is public.</p>
   </section>
 
   <section aria-labelledby="you">
