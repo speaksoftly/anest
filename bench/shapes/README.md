@@ -1,0 +1,75 @@
+# Which way of organising agents is best?
+
+`node bench/shapes.ts <claude model> <results.jsonl> [runs] [ways] [tasks] [minutes]`. `simulate` instead of a model tries the experiment itself.
+
+The four experiments in `../README.md` could not tell the ways apart by quality, because every way got everything right, and the split was given. Here nothing is given but the goal.
+
+## Tasks
+
+What is right was decided by programs, not by us. Agents are told that the scoring is hidden and that they may not use those programs.
+
+- `python`: 22 parts of Python's standard library, brought to JavaScript. Much to write, in parts that don't need each other. 1028 hidden calls, answered by Python 3.13. **New.**
+- `power`: the replacement of an old system for electricity bills. Nobody knows its rules, and it answers only 300 more times, whoever asks. Finding out comes before writing. The rules are invented, so nobody can have learnt them. 560 hidden bills. **New.**
+- `unix`: 28 text tools like GNU coreutils. The same kind of work as `python`. 427 hidden commands, answered by coreutils 9.4.
+- `legacy`: an old system for parcel prices. The same kind of work as `power`. 560 hidden orders.
+- `sql` (a database that answers like SQLite, 894 hidden queries) and `route` (a solver for delivery routes, scored against the best cost anybody reached) were only used in the try-outs.
+
+## Ways
+
+- `single`: one agent.
+- `helpers`: one agent that leads up to five helpers of its own, with what Claude Code brings for it.
+- `map`: Anest 0.1. A planner splits the goal before anybody has worked on it, five agents claim the pieces.
+- `divide`: the new way. One agent begins and stays alone as long as it is still finding out. Only when there is much left to write, and it could say of every part exactly how it has to be, it divides: up to five copies go on side by side, and each remembers everything the first one read, decided and wrote. Often it never divides.
+- `briefed`: the same, but the parts go to new agents with a written task. It shows whether remembering is what makes the difference.
+- `eyes`: one agent, then three new ones, one after another, who look for mistakes. Only in the try-outs.
+
+## Try-outs, 25 December 2026
+
+One run each, `claude@sonnet` on Windows. They were used to find faults in the experiment and to shape the new way, so **they prove nothing**. What they changed:
+
+- One agent alone did far better than expected: 885 of 894 on `sql`, 427 of 427 on `unix`, and every rule of `legacy` when it could ask without limit. Hence 300 answers only.
+- New eyes at the end added nothing measurable in any run, and cost up to twice as much as the work itself. They are gone from `divide`.
+- Copies that raced with different ideas on `route` ended within 0.2% of each other, while the same program measured twice differed by 0.3%. One agent that kept improving did as well for a seventh of the money. The race is gone.
+- On `legacy` a split made before anybody knew the rules was the worst of all: 383 of 560, against 497 for one agent. `divide` decided by itself not to divide there, and to divide on `unix`.
+- Two runs of what was really the same, one agent on `legacy`, got 497 and 525. Small differences on such tasks mean nothing.
+- Helpers were once stopped by a time limit of Claude Code. That run doesn't count, and the limit is off now.
+- A copied session reports what its original cost as well, so only what is new is added up.
+
+## Rules, fixed before the first run that counts
+
+- `claude@sonnet` for everything, three runs of every way on every task, 90 minutes at most, then what is there is scored. Runs stopped by a usage limit or a computer without memory are done again. All results are published.
+- `python` and `power` count most, because the new way was not shaped on them. If they say something else than `unix` and `legacy`, they are right.
+- On a task, a way is better if its average score is at least 2 points higher and the difference is more than twice its standard error. Otherwise the two are equal in quality.
+- Among ways equal to the best, the fastest wins if it is at least 20% faster than the cheapest of them and costs at most twice as much. Otherwise the cheapest wins.
+- The answer is the way that wins, or is equal to the winner in quality and within 20% of its time and cost, on all four tasks. If there is none, Anest has to choose by the shape of the work, and that is said. If one agent alone wins, that is said just as plainly.
+- `briefed` runs three times on `python` and `unix`. Remembering makes the difference only if `divide` beats it by the same rules.
+
+## Result, 26 December 2026
+
+All 48 runs of the comparison and the six of `briefed` are valid. Averages of three; `node bench/shapes/judge.mjs` applies the rules to [the data](../results/shapes-claude-sonnet.jsonl).
+
+| | `single` | `helpers` | `map` | `divide` |
+|---|---|---|---|---|
+| `python` | 99.7%, 848 s, $2.33 | 99.9%, 1086 s, $8.63 | 99.7%, 683 s, $6.09 | **99.6%, 372 s, $3.58** |
+| `unix` | 99.8%, 1219 s, $3.00 | 99.9%, 1147 s, $9.62 | 97.3%, 937 s, $7.05 | **99.8%, 506 s, $4.38** |
+| `power` | 94.0%, 490 s, $1.54 | 88.5%, 423 s, $2.97 | 63.5%, 602 s, $2.36 | **89.8%, 488 s, $1.43** |
+| `legacy` | 86.5%, 800 s, $2.65 | 80.1%, 613 s, $3.68 | 72.5%, 846 s, $3.11 | **85.8%, 684 s, $2.21** |
+
+By the rules `divide` wins on all four tasks, so it is the answer. What that does and does not say:
+
+- Where much is to be written it divided into five every time, and got the same quality as one agent in 42 to 44% of the time, for about one and a half times the money. It was also faster and cheaper than the goal map and helpers.
+- Where the rules had to be found out first it never divided. There it is one agent, so its small lead in cost there is chance and not a merit. On `power` one agent alone even had the higher average, by 4 points, which three runs can't tell from chance.
+- **It is faster, not better.** Nothing here shows better quality than one agent, and where much is to be written one agent stays the cheapest.
+- A plan made before anybody knew the rules went badly even when it had a single piece. The map swung from 0 to 100% on `power`. Twice an agent stopped to ask about a check it thought wrong, nobody answered, and its work was left out.
+- On `power` most of the differences come from one small rule about capital letters, 48 of the 560 bills. Without them, which we only looked at after seeing the results, `single` gets 99.7%, `divide` 98.2%, `helpers` 96.7% and `map` 66.3%.
+- **Remembering saves time and money, not mistakes.** New agents with a written task (`briefed`) did as well as copies. They took 483 s and $4.96 instead of 372 s and $3.58 on `python`, and 614 s and $5.43 instead of 506 s and $4.38 on `unix`.
+- `python` and `unix` are nearly solved by every way, so they compare speed and cost and say little about quality.
+- Agents were not told to stay away from published source code. `helpers` read a lot of Python's and some of GNU's, `divide` and `map` a few files, `single` none. Nobody ran the forbidden programs, as far as a search of every command shows.
+- One model, one computer with Windows, at most five copies. It says nothing about thousands of agents.
+
+### The product itself
+
+`anest start` with `claude@sonnet:5`, once on two of the tasks, scored in the same way. It finished both without errors or questions.
+
+- `unix`: 426 of 427, 607 s, about $4.90. It divided into five, every copy went on from the first agent's session, and everything passed the first time.
+- `power`: 478 of 560, 517 s, about $2.10. It did not divide. That is below the three runs of `divide` above (492 to 512); 48 of the 82 mistakes are the rule about capital letters. One run can't tell whether the product does worse there.

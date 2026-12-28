@@ -132,7 +132,7 @@ export class PanelDesk {
   }
   remember({ root, text }: { root: string; text: string }) { this.workspace(root).map.note('owner', text); return null }
   always({ text }: { text: string }) { setAlways(text); return null }
-  /** The command that lets an agent plan the owner's words, and then starts the fleet when go is set. */
+  /** The command that starts on the owner's words when go is set, or else only lets an agent plan them. */
   plan({ root, text, agents, planner = '', goal, go, limits, fromMain }: { root: string; text: string; agents: string; planner?: string; goal?: string; go?: boolean; limits?: Limits; fromMain?: boolean }) {
     if (!text.trim()) throw new MapError('empty', 'Describe the goal first')
     const ws = this.workspace(root)
@@ -142,7 +142,9 @@ export class PanelDesk {
     // In a file, because every shell treats quotes and line breaks differently.
     const file = join(root, '.anest', `ask-${randomBytes(4).toString('hex')}.txt`)
     writeFileSync(file, text.trim())
-    return { command: `${CLI} plan --file "${file.replaceAll('\\', '/')}" "${who}"${go ? ` "${spec}"` : ''}${goal ? ` --goal ${ws.map.goal(goal).id}` : fromMain ? ' --from-main' : ''}${stop}` }
+    // Without a planner of the owner's choice nobody plans first: one agent begins, and divides when that is faster.
+    const how = go && !planner.trim() ? 'start' : 'plan', whom = how === 'start' ? `"${spec}"` : `"${who}"${go ? ` "${spec}"` : ''}`
+    return { command: `${CLI} ${how} --file "${file.replaceAll('\\', '/')}" ${whom}${goal ? ` --goal ${ws.map.goal(goal).id}` : fromMain ? ' --from-main' : ''}${stop}` }
   }
 }
 

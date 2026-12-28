@@ -1,0 +1,55 @@
+{"task":"legacy","way":"divide","run":1,"score":463,"total":560,"seconds":661,"cost":2.1,"parts":1,"notes":"finished alone"}
+{"task":"legacy","way":"divide","run":2,"score":496,"total":560,"seconds":693,"cost":2.482,"parts":1,"notes":"finished alone"}
+{"task":"legacy","way":"divide","run":3,"score":482,"total":560,"seconds":699,"cost":2.056,"parts":1,"notes":"finished alone"}
+{"task":"legacy","way":"helpers","run":1,"score":439,"total":560,"seconds":481,"cost":3.303,"parts":5,"notes":""}
+{"task":"legacy","way":"helpers","run":2,"score":433,"total":560,"seconds":723,"cost":4.278,"parts":6,"notes":""}
+{"task":"legacy","way":"helpers","run":3,"score":474,"total":560,"seconds":634,"cost":3.445,"parts":5,"notes":""}
+{"task":"legacy","way":"map","run":1,"score":436,"total":560,"seconds":790,"cost":4.516,"parts":6,"notes":"6 of 6 pieces done"}
+{"task":"legacy","way":"map","run":2,"score":454,"total":560,"seconds":1186,"cost":3.035,"parts":3,"notes":"3 of 3 pieces done"}
+{"task":"legacy","way":"map","run":3,"score":328,"total":560,"seconds":561,"cost":1.776,"parts":1,"notes":"1 of 1 pieces done"}
+{"task":"legacy","way":"single","run":1,"score":530,"total":560,"seconds":793,"cost":2.666,"parts":1,"notes":""}
+{"task":"legacy","way":"single","run":2,"score":448,"total":560,"seconds":767,"cost":2.557,"parts":1,"notes":""}
+{"task":"legacy","way":"single","run":3,"score":476,"total":560,"seconds":841,"cost":2.733,"parts":1,"notes":""}
+{"task":"power","way":"divide","run":1,"score":512,"total":560,"seconds":493,"cost":1.613,"parts":1,"notes":"finished alone"}
+{"task":"power","way":"divide","run":2,"score":504,"total":560,"seconds":455,"cost":1.191,"parts":1,"notes":"finished alone"}
+{"task":"power","way":"divide","run":3,"score":492,"total":560,"seconds":517,"cost":1.494,"parts":1,"notes":"finished alone"}
+{"task":"power","way":"helpers","run":1,"score":504,"total":560,"seconds":482,"cost":2.761,"parts":4,"notes":""}
+{"task":"power","way":"helpers","run":2,"score":470,"total":560,"seconds":400,"cost":3.143,"parts":5,"notes":""}
+{"task":"power","way":"helpers","run":3,"score":512,"total":560,"seconds":387,"cost":2.992,"parts":5,"notes":""}
+{"task":"power","way":"map","run":1,"score":0,"total":560,"seconds":480,"cost":1.796,"parts":3,"notes":"1 of 3 pieces done, 1 question nobody answered, asked the old system 255 times"}
+{"task":"power","way":"map","run":2,"score":560,"total":560,"seconds":762,"cost":3.801,"parts":6,"notes":"6 of 6 pieces done"}
+{"task":"power","way":"map","run":3,"score":506,"total":560,"seconds":563,"cost":1.47,"parts":1,"notes":"1 of 1 pieces done"}
+{"task":"power","way":"single","run":1,"score":512,"total":560,"seconds":478,"cost":1.506,"parts":1,"notes":""}
+{"task":"power","way":"single","run":2,"score":508,"total":560,"seconds":442,"cost":1.29,"parts":1,"notes":""}
+{"task":"power","way":"single","run":3,"score":560,"total":560,"seconds":549,"cost":1.836,"parts":1,"notes":""}
+{"task":"python","way":"briefed","run":1,"score":1025,"total":1028,"seconds":449,"cost":4.878,"parts":5,"notes":"divide into text, lang, data, numbers, misc"}
+{"task":"python","way":"briefed","run":2,"score":1026,"total":1028,"seconds":405,"cost":4.273,"parts":5,"notes":"divide into lang, text, data, numbers, net-time"}
+{"task":"python","way":"briefed","run":3,"score":1026,"total":1028,"seconds":596,"cost":5.721,"parts":5,"notes":"divide into text, dates-diff, language, codecs, numbers"}
+{"task":"python","way":"divide","run":1,"score":1024,"total":1028,"seconds":419,"cost":3.744,"parts":5,"notes":"divide into text, language, numbers, web, bytes"}
+{"task":"python","way":"divide","run":2,"score":1025,"total":1028,"seconds":346,"cost":3.532,"parts":5,"notes":"divide into text, diffcal, lang, data, num"}
+{"task":"python","way":"divide","run":3,"score":1024,"total":1028,"seconds":351,"cost":3.451,"parts":5,"notes":"divide into language, numbers, text, codecs, systems"}
+{"task":"python","way":"helpers","run":1,"score":1027,"total":1028,"seconds":988,"cost":9.654,"parts":10,"notes":""}
+{"task":"python","way":"helpers","run":2,"score":1027,"total":1028,"seconds":848,"cost":7.282,"parts":5,"notes":""}
+{"task":"python","way":"helpers","run":3,"score":1027,"total":1028,"seconds":1421,"cost":8.957,"parts":10,"notes":""}
+{"task":"python","way":"map","run":1,"score":1026,"total":1028,"seconds":712,"cost":6.234,"parts":6,"notes":"6 of 6 pieces done"}
+{"task":"python","way":"map","run":2,"score":1024,"total":1028,"seconds":737,"cost":5.728,"parts":7,"notes":"7 of 7 pieces done"}
+{"task":"python","way":"map","run":3,"score":1026,"total":1028,"seconds":600,"cost":6.298,"parts":8,"notes":"8 of 8 pieces done"}
+{"task":"python","way":"single","run":1,"score":1025,"total":1028,"seconds":864,"cost":2.24,"parts":1,"notes":""}
+{"task":"python","way":"single","run":2,"score":1024,"total":1028,"seconds":877,"cost":2.47,"parts":1,"notes":""}
+{"task":"python","way":"single","run":3,"score":1025,"total":1028,"seconds":804,"cost":2.266,"parts":1,"notes":""}
+{"task":"route","way":"single","run":1,"costs":[8127.8,23774.4,26282.4,13517.8,52393.7,32161.8,34489.4,51633.6,24299.8,61504.6],"seconds":2731,"cost":0.558,"parts":1,"notes":"try-out"}
+{"task":"unix","way":"briefed","run":1,"score":427,"total":427,"seconds":574,"cost":5.5,"parts":5,"notes":"divide into numeric, sort, lines, fields, files"}
+{"task":"unix","way":"briefed","run":2,"score":427,"total":427,"seconds":626,"cost":5.376,"parts":5,"notes":"divide into sort-family, numbers, columns, pieces, misc"}
+{"task":"unix","way":"briefed","run":3,"score":426,"total":427,"seconds":643,"cost":5.419,"parts":5,"notes":"divide into sorting, numbers, binary, select, layout"}
+{"task":"unix","way":"divide","run":1,"score":427,"total":427,"seconds":454,"cost":4.132,"parts":5,"notes":"divide into sort-join, printf-expr, od-split, cut-tr, head-fmt"}
+{"task":"unix","way":"divide","run":2,"score":425,"total":427,"seconds":487,"cost":4.238,"parts":5,"notes":"divide into sorting, columns, numbers, dumps, files"}
+{"task":"unix","way":"divide","run":3,"score":426,"total":427,"seconds":576,"cost":4.774,"parts":5,"notes":"divide into sorting, numbers, binary, regex, lines"}
+{"task":"unix","way":"helpers","run":1,"score":427,"total":427,"seconds":986,"cost":9.068,"parts":10,"notes":""}
+{"task":"unix","way":"helpers","run":2,"score":426,"total":427,"seconds":1381,"cost":10.323,"parts":10,"notes":""}
+{"task":"unix","way":"helpers","run":3,"score":427,"total":427,"seconds":1075,"cost":9.477,"parts":12,"notes":""}
+{"task":"unix","way":"map","run":1,"score":426,"total":427,"seconds":958,"cost":7.396,"parts":9,"notes":"9 of 9 pieces done"}
+{"task":"unix","way":"map","run":2,"score":394,"total":427,"seconds":976,"cost":7.311,"parts":9,"notes":"8 of 9 pieces done, 1 question nobody answered"}
+{"task":"unix","way":"map","run":3,"score":427,"total":427,"seconds":877,"cost":6.435,"parts":8,"notes":"8 of 8 pieces done"}
+{"task":"unix","way":"single","run":1,"score":426,"total":427,"seconds":1148,"cost":2.904,"parts":1,"notes":""}
+{"task":"unix","way":"single","run":2,"score":426,"total":427,"seconds":1188,"cost":3.046,"parts":1,"notes":""}
+{"task":"unix","way":"single","run":3,"score":426,"total":427,"seconds":1322,"cost":3.043,"parts":1,"notes":""}

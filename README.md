@@ -4,9 +4,11 @@
 
 One person leading a self-organising fleet of agents. Public beta.
 
-Agents have no fixed roles and no manager. They share a **goal map**: what is wanted, what is known,
-what is still missing, and the check that proves each missing piece is done. Agents claim gaps, work in
-isolation, and only work that passes its check reaches the shared result.
+Agents have no fixed roles and no manager. One agent begins alone. When much is left to write and every part
+is clear, it **divides** into copies that remember everything it learned, and they go on side by side.
+
+What is wanted, what is known, what is still missing and the check that proves each piece is done stay on a
+shared **goal map**. Agents work in isolation, and only work that passes its check reaches the result.
 
 The map is also a **shared memory** for agents from different vendors: facts, dead ends, decisions and
 handoffs, plus the files of unfinished work. Another model can continue without the conversation.
@@ -26,8 +28,8 @@ orca plugin install /path/to/anest      # or a folder
 ```
 
 Open the Anest panel in the right sidebar, write what you want, name the agents to use, for example
-`claude:2,codex+low` or `opencode/some-model:2`, and press Plan it. The first of them plans it with tests, in pieces when it is big.
-Every test is tried first, and one that already passes goes back to be corrected. Press Start to let the fleet work. Questions only you
+`claude:2,codex+low` or `opencode/some-model:2`, and press Start now. One of them begins, and divides when that is faster.
+To see a plan first, press Plan it: an agent writes tests and pieces, every test is tried, and one that already passes goes back to be corrected. Then press Start. Questions only you
 can answer show up in the panel and as notifications. In a project that uses
 Anest, every agent you start in Orca also gets the shared memory as tools. Other projects are left alone. When a goal is done you can open the result, or write what should change and go on.
 
@@ -36,7 +38,10 @@ Other programs that support MCP can use the same memory: run `node /path/to/anes
 ## From the command line
 
 ```sh
-# From a sentence: an agent writes the plan, then two work on it
+# From a sentence: one agent begins, and divides into up to five when that is faster
+/path/to/anest/bin/anest start "A landing page for my bakery" claude:5
+
+# With a plan first: an agent writes it with tests, then two work on it
 /path/to/anest/bin/anest plan "A landing page for my bakery" claude claude:2
 
 # Or with a plan you wrote
@@ -75,18 +80,22 @@ With real models, Claude and Codex, and Codex, DeepSeek and Tencent Hunyuan, hav
 
 ## When several agents are worth it
 
-We gave the same task to one agent, to a manager with five workers, and to five agents around the goal map, six times
-each, all Claude Code with Sonnet. It has ten pieces, some of them large and able to go side by side. All got everything right.
+We gave four tasks to one agent, to one agent with helpers, to a goal map planned beforehand, and to an agent that may
+divide, three times each, all Claude Code with Sonnet. The rules for judging were fixed beforehand.
 
-| | average time | tokens |
+| average time and cost at list prices | much to write (2 tasks) | rules to find out first (2 tasks) |
 |---|---|---|
-| one agent | 273 s | 119,000 |
-| manager and five workers | 205 s | 361,000 |
-| goal map, five agents | 182 s | 347,000 |
+| one agent | 1034 s, $2.66 | 645 s, $2.10 |
+| one agent with helpers | 1117 s, $9.13 | 518 s, $3.32 |
+| goal map, planned beforehand | 810 s, $6.57 | 724 s, $2.73 |
+| **an agent that may divide** | **439 s, $3.98** | **586 s, $1.82** |
 
-Several agents are faster on large work that can go side by side, for about three times the tokens. One agent is faster and
-cheaper on work of a minute or so, so planning gives a small goal to a single agent. This is one task only.
-[All four experiments](bench/README.md) are public, also those the goal map did not win.
+Where much was to be written it divided every time, and was as good as one agent in less than half the time, for about one
+and a half times the money. Where the rules had to be found out first it never divided, and planning beforehand did worst.
+Dividing makes work faster, not better, and one agent stays the cheapest where much is to be written. This is one model and at most five copies.
+[This experiment](bench/shapes/README.md) and [the four before it](bench/README.md) are public with all their data.
+
+Only Claude Code can copy itself so far. Other agents take a part with a written task and the files, which was as good in our test, but took about a fifth to a third longer and cost more.
 
 ## Develop
 

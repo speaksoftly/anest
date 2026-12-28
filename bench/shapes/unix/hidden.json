@@ -1,0 +1,5014 @@
+{
+ "sort": [
+  {
+   "argv": [
+    "a"
+   ],
+   "stdin": "",
+   "out": "\nPear 1\napple 10\napple 2\nbanana 10\nfig 2\npear 3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-r",
+    "a"
+   ],
+   "stdin": "",
+   "out": "pear 3\nfig 2\nbanana 10\napple 2\napple 10\nPear 1\n\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n",
+    "n"
+   ],
+   "stdin": "",
+   "out": "-3\n\n+4\nabc\n1e3\n2.5\n9\n0010\n10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-g",
+    "n"
+   ],
+   "stdin": "",
+   "out": "\nabc\n-3\n2.5\n+4\n9\n0010\n10\n1e3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-h",
+    "h"
+   ],
+   "stdin": "",
+   "out": "10\n500\n1.5K\n2K\n1M\n3G\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-u",
+    "a"
+   ],
+   "stdin": "",
+   "out": "\nPear 1\napple 10\napple 2\nbanana 10\nfig 2\npear 3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-f",
+    "a"
+   ],
+   "stdin": "",
+   "out": "\napple 10\napple 2\nbanana 10\nfig 2\nPear 1\npear 3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-fu",
+    "a"
+   ],
+   "stdin": "",
+   "out": "\napple 10\napple 2\nbanana 10\nfig 2\nPear 1\npear 3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-k2n",
+    "a"
+   ],
+   "stdin": "",
+   "out": "\nPear 1\napple 2\nfig 2\npear 3\napple 10\nbanana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-k2,2n",
+    "-k1,1",
+    "a"
+   ],
+   "stdin": "",
+   "out": "\nPear 1\napple 2\nfig 2\npear 3\napple 10\nbanana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-k2nr,2",
+    "-k1r",
+    "a"
+   ],
+   "stdin": "",
+   "out": "banana 10\napple 10\npear 3\nfig 2\napple 2\nPear 1\n\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s",
+    "-k2,2n",
+    "a"
+   ],
+   "stdin": "",
+   "out": "\nPear 1\nfig 2\napple 2\npear 3\napple 10\nbanana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-t,",
+    "-k2",
+    "csv"
+   ],
+   "stdin": "",
+   "out": "nocomma\n2,\"al\",\n3,,z\n1,bob,q\nid,name,x\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-t",
+    ",",
+    "-k3,3r",
+    "-k1,1n",
+    "csv"
+   ],
+   "stdin": "",
+   "out": "3,,z\nid,name,x\n1,bob,q\nnocomma\n2,\"al\",\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-V",
+    "ver"
+   ],
+   "stdin": "",
+   "out": "v1.2\nv1.2.3\nv1.9\nv1.10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-M",
+    "mon"
+   ],
+   "stdin": "",
+   "out": "xyz 0\nJan 5\nfeb 1\nMar 3\nDec 9\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c",
+    "a"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c",
+    "b"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-C",
+    "a"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-m",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "apple\nbanana\nbanana\ncherry\ncherry\ndate\nelder\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "b",
+    "c",
+    "-u"
+   ],
+   "stdin": "",
+   "out": "apple\nbanana\ncherry\ndate\nelder\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-b",
+    "-k1.2,1.3",
+    "a"
+   ],
+   "stdin": "",
+   "out": "\nbanana 10\nPear 1\npear 3\nfig 2\napple 10\napple 2\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-k1.2",
+    "a"
+   ],
+   "stdin": "",
+   "out": "\nbanana 10\nPear 1\npear 3\nfig 2\napple 10\napple 2\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d",
+    "a"
+   ],
+   "stdin": "",
+   "out": "\nPear 1\napple 10\napple 2\nbanana 10\nfig 2\npear 3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-i",
+    "a"
+   ],
+   "stdin": "",
+   "out": "\nPear 1\napple 10\napple 2\nbanana 10\nfig 2\npear 3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-nr"
+   ],
+   "stdin": "n",
+   "out": "10\n0010\n9\n2.5\n1e3\nabc\n+4\n\n-3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-",
+    "b"
+   ],
+   "stdin": "c",
+   "out": "apple\nbanana\nbanana\ncherry\ncherry\ndate\nelder\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-o",
+    "out",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "out": "apple\nbanana\nbanana\ncherry\ncherry\ndate\nelder\n"
+   }
+  },
+  {
+   "argv": [
+    "-k0",
+    "a"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 2,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--reverse",
+    "--key=2,2",
+    "--numeric-sort",
+    "a"
+   ],
+   "stdin": "",
+   "out": "banana 10\napple 10\npear 3\nfig 2\napple 2\nPear 1\n\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-z",
+    "a"
+   ],
+   "stdin": "",
+   "out": "pear 3\napple 10\nfig 2\napple 2\nPear 1\n\nbanana 10\n\u0000",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-R",
+    "-k9",
+    "--random-source=a",
+    "empty"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "nosuch"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 2,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-uk1,1",
+    "a"
+   ],
+   "stdin": "",
+   "out": "\nPear 1\napple 10\nbanana 10\nfig 2\npear 3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-k2,2",
+    "-k1,1",
+    "-t ",
+    "cn"
+   ],
+   "stdin": "",
+   "out": "x 1 5\ny 1 3\nx 2 1\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-k3n",
+    "-k1",
+    "cn"
+   ],
+   "stdin": "",
+   "out": "x 2 1\ny 1 3\nx 1 5\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "uniq": [
+  {
+   "argv": [
+    "dup"
+   ],
+   "stdin": "",
+   "out": "a\nA\nb\nc\na\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "      2 a\n      1 A\n      3 b\n      1 c\n      1 a\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "a\nb\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-u",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "A\nc\na\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-i",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "a\nb\nc\na\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-ic",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "      3 a\n      3 b\n      1 c\n      1 a\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-D",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "a\na\nb\nb\nb\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--all-repeated=separate",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "a\na\n\nb\nb\nb\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--all-repeated=prepend",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "\na\na\n\nb\nb\nb\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--group",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "a\na\n\nA\n\nb\nb\nb\n\nc\n\na\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--group=both",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "\na\na\n\nA\n\nb\nb\nb\n\nc\n\na\n\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-f1",
+    "uni"
+   ],
+   "stdin": "",
+   "out": "aa 1\ncc 2\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s1",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "a\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w1",
+    "-c",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "     12 line1\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "dup",
+    "out"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "out": "a\nA\nb\nc\na\n"
+   }
+  },
+  {
+   "argv": [
+    "-cd",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "      2 a\n      3 b\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-f1",
+    "-c",
+    "cn"
+   ],
+   "stdin": "",
+   "out": "      1 x 1 5\n      1 y 1 3\n      1 x 2 1\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [],
+   "stdin": "dup",
+   "out": "a\nA\nb\nc\na\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "cut": [
+  {
+   "argv": [
+    "-d,",
+    "-f2",
+    "csv"
+   ],
+   "stdin": "",
+   "out": "name\nbob\n\"al\"\n\nnocomma\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d,",
+    "-f1,3",
+    "csv"
+   ],
+   "stdin": "",
+   "out": "id,x\n1,q\n2,\n3,z\nnocomma\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d,",
+    "-f2-",
+    "csv"
+   ],
+   "stdin": "",
+   "out": "name,x\nbob,q\n\"al\",\n,z\nnocomma\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d,",
+    "-f-2",
+    "-s",
+    "csv"
+   ],
+   "stdin": "",
+   "out": "id,name\n1,bob\n2,\"al\"\n3,\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c1-3",
+    "a"
+   ],
+   "stdin": "",
+   "out": "pea\napp\nfig\napp\nPea\n\nban\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c2,4-",
+    "a"
+   ],
+   "stdin": "",
+   "out": "er 3\nple 10\ni 2\nple 2\ner 1\n\naana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-b1",
+    "b"
+   ],
+   "stdin": "",
+   "out": "a\nb\nc\nd\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-f2",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "b\nx\ny\n  sp\n        eight\n    four\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d ",
+    "-f1",
+    "--complement",
+    "cn"
+   ],
+   "stdin": "",
+   "out": "1 5\n1 3\n2 1\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d,",
+    "-f1,3",
+    "--output-delimiter=:",
+    "csv"
+   ],
+   "stdin": "",
+   "out": "id:x\n1:q\n2:\n3:z\nnocomma\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c1,3-4",
+    "--output-delimiter=_",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "l_ne\nl_ne\nl_ne\nl_ne\nl_ne\nl_ne\nl_ne\nl_ne\nl_ne\nl_ne\nl_ne\nl_ne\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-f0",
+    "a"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-f3-1",
+    "a"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c-2",
+    "-f1",
+    "a"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d",
+    "-f1",
+    "a"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-f1,1-2",
+    "-d ",
+    "cn"
+   ],
+   "stdin": "",
+   "out": "x 1\ny 1\nx 2\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c5-",
+    "nonl"
+   ],
+   "stdin": "",
+   "out": "\n\ne\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d",
+    "xy",
+    "-f1",
+    "a"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  }
+ ],
+ "tr": [
+  {
+   "argv": [
+    "a-z",
+    "A-Z"
+   ],
+   "stdin": "a",
+   "out": "PEAR 3\nAPPLE 10\nFIG 2\nAPPLE 2\nPEAR 1\n\nBANANA 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d",
+    "aeiou"
+   ],
+   "stdin": "a",
+   "out": "pr 3\nppl 10\nfg 2\nppl 2\nPr 1\n\nbnn 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s",
+    "a"
+   ],
+   "stdin": "dup",
+   "out": "a\na\nA\nb\nb\nb\nc\na\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-cd",
+    "0-9\\n"
+   ],
+   "stdin": "a",
+   "out": "3\n10\n2\n2\n1\n\n10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "[:lower:]",
+    "[:upper:]"
+   ],
+   "stdin": "a",
+   "out": "PEAR 3\nAPPLE 10\nFIG 2\nAPPLE 2\nPEAR 1\n\nBANANA 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s",
+    "\\n"
+   ],
+   "stdin": "sq",
+   "out": "a\nb\nc\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "abc",
+    "xy"
+   ],
+   "stdin": "b",
+   "out": "xpple\nyxnxnx\nyherry\ndxte\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-t",
+    "abc",
+    "xy"
+   ],
+   "stdin": "b",
+   "out": "xpple\nyxnxnx\ncherry\ndxte\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c",
+    "a-z\\n",
+    "_"
+   ],
+   "stdin": "a",
+   "out": "pear__\napple___\nfig__\napple__\n_ear__\n\nbanana___\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "[:space:]",
+    "[_*]"
+   ],
+   "stdin": "a",
+   "out": "pear_3_apple_10_fig_2_apple_2_Pear_1__banana_10_",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a-c",
+    "[x*2]z"
+   ],
+   "stdin": "b",
+   "out": "xpple\nxxnxnx\nzherry\ndxte\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-ds",
+    "a",
+    "n"
+   ],
+   "stdin": "b",
+   "out": "pple\nbn\ncherry\ndte\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "\\141",
+    "Z"
+   ],
+   "stdin": "a",
+   "out": "peZr 3\nZpple 10\nfig 2\nZpple 2\nPeZr 1\n\nbZnZnZ 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "[=a=]",
+    "b"
+   ],
+   "stdin": "b",
+   "out": "bpple\nbbnbnb\ncherry\ndbte\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "z-a",
+    "x"
+   ],
+   "stdin": "a",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a"
+   ],
+   "stdin": "a",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d",
+    "a",
+    "b"
+   ],
+   "stdin": "a",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "[:digit:]",
+    "x"
+   ],
+   "stdin": "a",
+   "out": "pear x\napple xx\nfig x\napple x\nPear x\n\nbanana xx\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s",
+    "[:alpha:]",
+    "X"
+   ],
+   "stdin": "a",
+   "out": "X 3\nX 10\nX 2\nX 2\nX 1\n\nX 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-C",
+    "[:alnum:]",
+    "\\n"
+   ],
+   "stdin": "cn",
+   "out": "x\n1\n5\ny\n1\n3\nx\n2\n1\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "\\n",
+    " "
+   ],
+   "stdin": "b",
+   "out": "apple banana cherry date ",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "comm": [
+  {
+   "argv": [
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "apple\n\t\tbanana\n\t\tcherry\ndate\n\telder\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-12",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "banana\ncherry\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-3",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "apple\ndate\n\telder\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-23",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "apple\ndate\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--output-delimiter=,",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "apple\n,,banana\n,,cherry\ndate\n,elder\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--total",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "apple\n\t\tbanana\n\t\tcherry\ndate\n\telder\n2\t1\t2\ttotal\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a",
+    "b"
+   ],
+   "stdin": "",
+   "out": "\tapple\n\tbanana\n\tcherry\n\tdate\npear 3\napple 10\nfig 2\napple 2\nPear 1\n\nbanana 10\n",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--nocheck-order",
+    "a",
+    "b"
+   ],
+   "stdin": "",
+   "out": "\tapple\n\tbanana\n\tcherry\n\tdate\npear 3\napple 10\nfig 2\napple 2\nPear 1\n\nbanana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-1",
+    "b",
+    "-"
+   ],
+   "stdin": "c",
+   "out": "\tbanana\n\tcherry\nelder\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "b"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-123",
+    "--total",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "2\t1\t2\ttotal\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "join": [
+  {
+   "argv": [
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "1 a x A\n2 b y B\n2 b y BB\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a1",
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "1 a x A\n2 b y B\n2 b y BB\n3 c z\n5 e v\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a1",
+    "-a2",
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "1 a x A\n2 b y B\n2 b y BB\n3 c z\n4 D\n5 e v\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-v1",
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "3 c z\n5 e v\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-v2",
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "4 D\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a1",
+    "-a2",
+    "-e-",
+    "-o0,1.2,2.2",
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "1 a A\n2 b B\n2 b BB\n3 c -\n4 - D\n5 e -\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-o",
+    "auto",
+    "-a1",
+    "-e",
+    "X",
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "1 a x A\n2 b y B\n2 b y BB\n3 c z X\n5 e v X\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-o1.3,2.1",
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "x 1\ny 2\ny 2\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-t,",
+    "csv",
+    "csv"
+   ],
+   "stdin": "",
+   "out": "id,name,x,name,x\n1,bob,q,bob,q\n2,\"al\",,\"al\",\n3,,z,,z\nnocomma\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-1",
+    "2",
+    "-2",
+    "1",
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-i",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "banana\ncherry\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--header",
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "1 a x A\n2 b y B\n2 b y BB\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a3",
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--check-order",
+    "a",
+    "b"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-j1",
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "1 a x A\n2 b y B\n2 b y BB\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-1",
+    "1",
+    "-2",
+    "1",
+    "j1",
+    "-"
+   ],
+   "stdin": "j2",
+   "out": "1 a x A\n2 b y B\n2 b y BB\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a2",
+    "-o",
+    "1.1 2.2",
+    "j1",
+    "j2"
+   ],
+   "stdin": "",
+   "out": "1 A\n2 B\n2 BB\n D\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "paste": [
+  {
+   "argv": [
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "apple\tbanana\nbanana\tcherry\ncherry\telder\ndate\t\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d,",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "apple,banana\nbanana,cherry\ncherry,elder\ndate,\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s",
+    "b"
+   ],
+   "stdin": "",
+   "out": "apple\tbanana\tcherry\tdate\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s",
+    "-d,;",
+    "b"
+   ],
+   "stdin": "",
+   "out": "apple,banana;cherry,date\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-",
+    "-"
+   ],
+   "stdin": "ten",
+   "out": "line1\tline2\nline3\tline4\nline5\tline6\nline7\tline8\nline9\tline10\nline11\tline12\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d\\n",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "apple\nbanana\nbanana\ncherry\ncherry\nelder\ndate\n\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d\\0",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "applebanana\nbananacherry\ncherryelder\ndate\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s",
+    "-d,",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "apple,banana,cherry,date\nbanana,cherry,elder\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "b",
+    "nonl"
+   ],
+   "stdin": "",
+   "out": "apple\tone\nbanana\ttwo\ncherry\tthree\ndate\t\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d, ",
+    "b",
+    "c",
+    "b"
+   ],
+   "stdin": "",
+   "out": "apple,banana apple\nbanana,cherry banana\ncherry,elder cherry\ndate, date\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-",
+    "b",
+    "-"
+   ],
+   "stdin": "c",
+   "out": "banana\tapple\tcherry\nelder\tbanana\t\n\tcherry\t\n\tdate\t\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "empty",
+    "b"
+   ],
+   "stdin": "",
+   "out": "\tapple\n\tbanana\n\tcherry\n\tdate\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-z",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "apple\nbanana\ncherry\ndate\n\tbanana\ncherry\nelder\n\u0000",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "fold": [
+  {
+   "argv": [
+    "-w20",
+    "f"
+   ],
+   "stdin": "",
+   "out": "The quick brown fox \njumps over the lazy \ndog and then it goes\n back home to sleep \nfor a very long time\n.\nShort line.\n\n  Indented paragraph\n starts here and it \ncontinues for quite \nsome while so that i\nt needs to be wrappe\nd.\n  Second line of it.\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s",
+    "-w20",
+    "f"
+   ],
+   "stdin": "",
+   "out": "The quick brown fox \njumps over the lazy \ndog and then it \ngoes back home to \nsleep for a very \nlong time.\nShort line.\n\n  Indented \nparagraph starts \nhere and it \ncontinues for quite \nsome while so that \nit needs to be \nwrapped.\n  Second line of it.\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w5",
+    "b"
+   ],
+   "stdin": "",
+   "out": "apple\nbanan\na\ncherr\ny\ndate\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-5",
+    "b"
+   ],
+   "stdin": "",
+   "out": "apple\nbanan\na\ncherr\ny\ndate\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-b",
+    "-w4",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a\tb\t\nc\n\tx\n1234\n5678\n\ty\n  sp\n    \n    \neigh\nt\n    \nfour\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w10",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a\tb\n\tc\n\tx\n12345678\n\ty\n  sp\n        ei\nght\n    four\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-sw30",
+    "f"
+   ],
+   "stdin": "",
+   "out": "The quick brown fox jumps \nover the lazy dog and then it \ngoes back home to sleep for a \nvery long time.\nShort line.\n\n  Indented paragraph starts \nhere and it continues for \nquite some while so that it \nneeds to be wrapped.\n  Second line of it.\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w0",
+    "b"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "nonl",
+    "-w2"
+   ],
+   "stdin": "",
+   "out": "on\ne\ntw\no\nth\nre\ne",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "expand": [
+  {
+   "argv": [
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a       b       c\n        x\n12345678        y\n  sp\n        eight\n    four\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-t4",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a   b   c\n    x\n12345678    y\n  sp\n        eight\n    four\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-i",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a\tb\tc\n        x\n12345678\ty\n  sp\n        eight\n    four\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-t2,6,12",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a b   c\n  x\n12345678    y\n  sp\n        eight\n    four\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-t",
+    "4,/8",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a   b   c\n    x\n12345678        y\n  sp\n        eight\n    four\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-t",
+    "4,+3",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a   b  c\n    x\n12345678  y\n  sp\n        eight\n    four\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-3",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a  b  c\n   x\n12345678 y\n  sp\n        eight\n    four\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-t0",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  }
+ ],
+ "unexpand": [
+  {
+   "argv": [
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a\tb\tc\n\tx\n12345678\ty\n  sp\n\teight\n    four\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a\tb\tc\n\tx\n12345678\ty\n  sp\n\teight\n    four\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-t4",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a\tb\tc\n\tx\n12345678\ty\n  sp\n\t\teight\n\tfour\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--first-only",
+    "-t4",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a\tb\tc\n\tx\n12345678\ty\n  sp\n\t\teight\n\tfour\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a",
+    "-t2",
+    "f"
+   ],
+   "stdin": "",
+   "out": "The quick brown fox jumps over the lazy dog and then it goes back home to sleep for a very long time.\nShort line.\n\n\tIndented paragraph starts here and it continues for quite some while so that it needs to be wrapped.\n\tSecond line of it.\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-t",
+    "3,7",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "a\tb\tc\n\tx\n12345678\ty\n  sp\n\t\t eight\n\t four\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "nl": [
+  {
+   "argv": [
+    "a"
+   ],
+   "stdin": "",
+   "out": "     1\tpear 3\n     2\tapple 10\n     3\tfig 2\n     4\tapple 2\n     5\tPear 1\n       \n     6\tbanana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-ba",
+    "a"
+   ],
+   "stdin": "",
+   "out": "     1\tpear 3\n     2\tapple 10\n     3\tfig 2\n     4\tapple 2\n     5\tPear 1\n     6\t\n     7\tbanana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-bn",
+    "a"
+   ],
+   "stdin": "",
+   "out": "       pear 3\n       apple 10\n       fig 2\n       apple 2\n       Pear 1\n       \n       banana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-bp^a",
+    "a"
+   ],
+   "stdin": "",
+   "out": "       pear 3\n     1\tapple 10\n       fig 2\n     2\tapple 2\n       Pear 1\n       \n       banana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w3",
+    "-s:",
+    "a"
+   ],
+   "stdin": "",
+   "out": "  1:pear 3\n  2:apple 10\n  3:fig 2\n  4:apple 2\n  5:Pear 1\n    \n  6:banana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-nrz",
+    "a"
+   ],
+   "stdin": "",
+   "out": "000001\tpear 3\n000002\tapple 10\n000003\tfig 2\n000004\tapple 2\n000005\tPear 1\n       \n000006\tbanana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-nln",
+    "a"
+   ],
+   "stdin": "",
+   "out": "1     \tpear 3\n2     \tapple 10\n3     \tfig 2\n4     \tapple 2\n5     \tPear 1\n       \n6     \tbanana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-v5",
+    "-i5",
+    "a"
+   ],
+   "stdin": "",
+   "out": "     5\tpear 3\n    10\tapple 10\n    15\tfig 2\n    20\tapple 2\n    25\tPear 1\n       \n    30\tbanana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-ba",
+    "-l2",
+    "sq"
+   ],
+   "stdin": "",
+   "out": "     1\ta\n       \n     2\t\n       \n     3\tb\n       \n     4\tc\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s",
+    "b"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-v-1",
+    "b"
+   ],
+   "stdin": "",
+   "out": "    -1\tapple\n     0\tbanana\n     1\tcherry\n     2\tdate\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "     1\tapple\n     2\tbanana\n     3\tcherry\n     4\tdate\n     5\tbanana\n     6\tcherry\n     7\telder\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-bx",
+    "a"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  }
+ ],
+ "head": [
+  {
+   "argv": [
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n3",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line1\nline2\nline3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-3",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line1\nline2\nline3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n-3",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c5",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line1",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c-5",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\nline11\nli",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n1",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "==> b <==\napple\n\n==> c <==\nbanana\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-q",
+    "-n1",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "apple\nbanana\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-v",
+    "-n1",
+    "b"
+   ],
+   "stdin": "",
+   "out": "==> b <==\napple\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n1",
+    "nosuch",
+    "b"
+   ],
+   "stdin": "",
+   "out": "==> b <==\napple\n",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c1K",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\nline11\nline12\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n0",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-z",
+    "-n1",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\nline11\nline12\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n2x",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c2b",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\nline11\nline12\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "tail": [
+  {
+   "argv": [
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\nline11\nline12\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n3",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line10\nline11\nline12\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-3",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line10\nline11\nline12\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n+10",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line10\nline11\nline12\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c5",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "ne12\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c+5",
+    "b"
+   ],
+   "stdin": "",
+   "out": "e\nbanana\ncherry\ndate\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "+11",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line11\nline12\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n1",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "==> b <==\ndate\n\n==> c <==\nelder\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-q",
+    "-n1",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "date\nelder\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-v",
+    "-n1",
+    "b"
+   ],
+   "stdin": "",
+   "out": "==> b <==\ndate\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n1",
+    "nonl"
+   ],
+   "stdin": "",
+   "out": "three",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n0",
+    "b"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n1",
+    "nosuch",
+    "b"
+   ],
+   "stdin": "",
+   "out": "==> b <==\ndate\n",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c-3",
+    "b"
+   ],
+   "stdin": "",
+   "out": "te\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-1c",
+    "b"
+   ],
+   "stdin": "",
+   "out": "\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "wc": [
+  {
+   "argv": [
+    "a"
+   ],
+   "stdin": "",
+   "out": " 7 12 48 a\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-l",
+    "a"
+   ],
+   "stdin": "",
+   "out": "7 a\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w",
+    "a",
+    "b"
+   ],
+   "stdin": "",
+   "out": "12 a\n 4 b\n16 total\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c",
+    "a"
+   ],
+   "stdin": "",
+   "out": "48 a\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-m",
+    "bin"
+   ],
+   "stdin": "",
+   "out": "10 bin\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-L",
+    "f"
+   ],
+   "stdin": "",
+   "out": "102 f\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-lc",
+    "a"
+   ],
+   "stdin": "",
+   "out": " 7 48 a\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [],
+   "stdin": "a",
+   "out": "      7      12      48\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-l"
+   ],
+   "stdin": "a",
+   "out": "7\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": " 7 12 48 a\n 4  4 25 b\n 3  3 20 c\n14 19 93 total\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--total=always",
+    "a"
+   ],
+   "stdin": "",
+   "out": " 7 12 48 a\n 7 12 48 total\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--total=only",
+    "a",
+    "b"
+   ],
+   "stdin": "",
+   "out": "11 16 73\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--total=never",
+    "a",
+    "b"
+   ],
+   "stdin": "",
+   "out": " 7 12 48 a\n 4  4 25 b\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "nosuch",
+    "a"
+   ],
+   "stdin": "",
+   "out": " 7 12 48 a\n 7 12 48 total\n",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "empty"
+   ],
+   "stdin": "",
+   "out": "0 0 0 empty\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-L",
+    "tab"
+   ],
+   "stdin": "",
+   "out": "17 tab\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-"
+   ],
+   "stdin": "a",
+   "out": "      7      12      48 -\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "seq": [
+  {
+   "argv": [
+    "5"
+   ],
+   "stdin": "",
+   "out": "1\n2\n3\n4\n5\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "2",
+    "5"
+   ],
+   "stdin": "",
+   "out": "2\n3\n4\n5\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "1",
+    "2",
+    "10"
+   ],
+   "stdin": "",
+   "out": "1\n3\n5\n7\n9\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "5",
+    "-1",
+    "1"
+   ],
+   "stdin": "",
+   "out": "5\n4\n3\n2\n1\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "0",
+    ".5",
+    "2"
+   ],
+   "stdin": "",
+   "out": "0.0\n0.5\n1.0\n1.5\n2.0\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s,",
+    "5"
+   ],
+   "stdin": "",
+   "out": "1,2,3,4,5\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w",
+    "8",
+    "11"
+   ],
+   "stdin": "",
+   "out": "08\n09\n10\n11\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w",
+    "-2",
+    "1"
+   ],
+   "stdin": "",
+   "out": "-2\n-1\n00\n01\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-f",
+    "%03g",
+    "3"
+   ],
+   "stdin": "",
+   "out": "001\n002\n003\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-f",
+    "x%.2fy",
+    "1",
+    "3"
+   ],
+   "stdin": "",
+   "out": "x1.00y\nx2.00y\nx3.00y\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "1",
+    "0"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "1",
+    "0",
+    "3"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "1.0",
+    "3"
+   ],
+   "stdin": "",
+   "out": "1.0\n2.0\n3.0\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "0.1",
+    "0.1",
+    "0.5"
+   ],
+   "stdin": "",
+   "out": "0.1\n0.2\n0.3\n0.4\n0.5\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w",
+    "1",
+    ".5",
+    "3"
+   ],
+   "stdin": "",
+   "out": "1.0\n1.5\n2.0\n2.5\n3.0\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "1e2",
+    "101"
+   ],
+   "stdin": "",
+   "out": "100\n101\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-5",
+    "-3"
+   ],
+   "stdin": "",
+   "out": "-5\n-4\n-3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-f",
+    "%d",
+    "3"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "1",
+    ".25",
+    "2"
+   ],
+   "stdin": "",
+   "out": "1.00\n1.25\n1.50\n1.75\n2.00\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "999998",
+    "1000001"
+   ],
+   "stdin": "",
+   "out": "999998\n999999\n1000000\n1000001\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "printf": [
+  {
+   "argv": [
+    "%s\\n",
+    "a",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "a\nb\nc\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%d %d\\n",
+    "1",
+    "2",
+    "3"
+   ],
+   "stdin": "",
+   "out": "1 2\n3 0\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%5.2f",
+    "3.14159"
+   ],
+   "stdin": "",
+   "out": " 3.14",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%-5s|\\n",
+    "ab"
+   ],
+   "stdin": "",
+   "out": "ab   |\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%05d\\n",
+    "-42"
+   ],
+   "stdin": "",
+   "out": "-0042\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%x %X %o\\n",
+    "255",
+    "255",
+    "8"
+   ],
+   "stdin": "",
+   "out": "ff FF 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "\\t\\x41\\101\\n"
+   ],
+   "stdin": "",
+   "out": "\tAA\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%b",
+    "a\\nb\\tc"
+   ],
+   "stdin": "",
+   "out": "a\nb\tc",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%b",
+    "ab\\cde",
+    "x"
+   ],
+   "stdin": "",
+   "out": "ab",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%q\\n",
+    "a b"
+   ],
+   "stdin": "",
+   "out": "'a b'\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%q\\n",
+    "it's"
+   ],
+   "stdin": "",
+   "out": "\"it's\"\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%c%c\\n",
+    "hello",
+    "w"
+   ],
+   "stdin": "",
+   "out": "hw\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%d\\n",
+    "'A"
+   ],
+   "stdin": "",
+   "out": "65\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%d\\n",
+    "0x1f",
+    "010"
+   ],
+   "stdin": "",
+   "out": "31\n8\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%d\\n",
+    "abc"
+   ],
+   "stdin": "",
+   "out": "0\n",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%d\\n",
+    "12x"
+   ],
+   "stdin": "",
+   "out": "12\n",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%*d\\n",
+    "6",
+    "42"
+   ],
+   "stdin": "",
+   "out": "    42\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%.3s\\n",
+    "abcdef"
+   ],
+   "stdin": "",
+   "out": "abc\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%e\\n",
+    "12345.678"
+   ],
+   "stdin": "",
+   "out": "1.234568e+04\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%g %g\\n",
+    "0.00001",
+    "1e10"
+   ],
+   "stdin": "",
+   "out": "1e-05 1e+10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%s %s\\n",
+    "a"
+   ],
+   "stdin": "",
+   "out": "a \n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "hi",
+    "x"
+   ],
+   "stdin": "",
+   "out": "hi",
+   "code": 0,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%%\\n"
+   ],
+   "stdin": "",
+   "out": "%\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%i\\n",
+    "-7"
+   ],
+   "stdin": "",
+   "out": "-7\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%u\\n",
+    "7"
+   ],
+   "stdin": "",
+   "out": "7\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%+d % d\\n",
+    "5",
+    "5"
+   ],
+   "stdin": "",
+   "out": "+5  5\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%#x %#o\\n",
+    "255",
+    "8"
+   ],
+   "stdin": "",
+   "out": "0xff 010\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "%z"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a\\cb"
+   ],
+   "stdin": "",
+   "out": "a",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "tac": [
+  {
+   "argv": [
+    "b"
+   ],
+   "stdin": "",
+   "out": "date\ncherry\nbanana\napple\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "nonl"
+   ],
+   "stdin": "",
+   "out": "threetwo\none\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "date\ncherry\nbanana\napple\nelder\ncherry\nbanana\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s.",
+    "ver"
+   ],
+   "stdin": "",
+   "out": "2\n3\nv1.2.9\nv1.10\nv1.v1.",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-b",
+    "-s",
+    "l",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "line12\nline11\nline10\nline9\nline8\nline7\nline6\nline5\nline4\nline3\nline2\nline1\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-r",
+    "-s",
+    "[0-9]",
+    "ver"
+   ],
+   "stdin": "",
+   "out": "\n.2\nv1.3.2\nv1.9\nv10.1v1",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "empty"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [],
+   "stdin": "b",
+   "out": "date\ncherry\nbanana\napple\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "fmt": [
+  {
+   "argv": [
+    "f"
+   ],
+   "stdin": "",
+   "out": "The quick brown fox jumps over the lazy dog and then it goes back home\nto sleep for a very long time.  Short line.\n\n  Indented paragraph starts here and it continues for quite some while\n  so that it needs to be wrapped.  Second line of it.\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w40",
+    "f"
+   ],
+   "stdin": "",
+   "out": "The quick brown fox jumps over the lazy\ndog and then it goes back home to sleep\nfor a very long time.  Short line.\n\n  Indented paragraph starts here and\n  it continues for quite some while\n  so that it needs to be wrapped.\n  Second line of it.\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-40",
+    "f"
+   ],
+   "stdin": "",
+   "out": "The quick brown fox jumps over the lazy\ndog and then it goes back home to sleep\nfor a very long time.  Short line.\n\n  Indented paragraph starts here and\n  it continues for quite some while\n  so that it needs to be wrapped.\n  Second line of it.\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s",
+    "-w30",
+    "f"
+   ],
+   "stdin": "",
+   "out": "The quick brown fox jumps\nover the lazy dog and then it\ngoes back home to sleep for\na very long time.\nShort line.\n\n  Indented paragraph starts\n  here and it continues for\n  quite some while so that it\n  needs to be wrapped.\n  Second line of it.\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-u",
+    "b"
+   ],
+   "stdin": "",
+   "out": "apple banana cherry date\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-t",
+    "f"
+   ],
+   "stdin": "",
+   "out": "The quick brown fox jumps over the lazy dog and then it goes back home\n   to sleep for a very long time.\nShort line.\n\n  Indented paragraph starts here and it continues for quite some while\n   so that it needs to be wrapped.\n  Second line of it.\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c",
+    "f"
+   ],
+   "stdin": "",
+   "out": "The quick brown fox jumps over the lazy dog and then it goes back home\nto sleep for a very long time.  Short line.\n\n  Indented paragraph starts here and it continues for quite some while\n  so that it needs to be wrapped.  Second line of it.\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w20",
+    "b"
+   ],
+   "stdin": "",
+   "out": "apple banana\ncherry date\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-p#",
+    "sec"
+   ],
+   "stdin": "",
+   "out": "intro\n# one\nx\ny\n# two\nz\n# three\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w50",
+    "-g40",
+    "f"
+   ],
+   "stdin": "",
+   "out": "The quick brown fox jumps over the lazy\ndog and then it goes back home to sleep\nfor a very long time.  Short line.\n\n  Indented paragraph starts here and it\n  continues for quite some while so that\n  it needs to be wrapped.  Second line of it.\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "od": [
+  {
+   "argv": [
+    "b"
+   ],
+   "stdin": "",
+   "out": "0000000 070141 066160 005145 060542 060556 060556 061412 062550\n0000020 071162 005171 060544 062564 000012\n0000031\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-c",
+    "bin"
+   ],
+   "stdin": "",
+   "out": "0000000   A   B 001  \\n 177 303 251  \\t   z   \\\n0000012\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-x",
+    "b"
+   ],
+   "stdin": "",
+   "out": "0000000 7061 6c70 0a65 6162 616e 616e 630a 6568\n0000020 7272 0a79 6164 6574 000a\n0000031\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-An",
+    "-tx1",
+    "b"
+   ],
+   "stdin": "",
+   "out": " 61 70 70 6c 65 0a 62 61 6e 61 6e 61 0a 63 68 65\n 72 72 79 0a 64 61 74 65 0a\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-tc",
+    "-An",
+    "b"
+   ],
+   "stdin": "",
+   "out": "   a   p   p   l   e  \\n   b   a   n   a   n   a  \\n   c   h   e\n   r   r   y  \\n   d   a   t   e  \\n\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-Ad",
+    "-tu1",
+    "b"
+   ],
+   "stdin": "",
+   "out": "0000000  97 112 112 108 101  10  98  97 110  97 110  97  10  99 104 101\n0000016 114 114 121  10 100  97 116 101  10\n0000025\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-Ax",
+    "-tx1z",
+    "b"
+   ],
+   "stdin": "",
+   "out": "000000 61 70 70 6c 65 0a 62 61 6e 61 6e 61 0a 63 68 65  >apple.banana.che<\n000010 72 72 79 0a 64 61 74 65 0a                       >rry.date.<\n000019\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-j2",
+    "-N4",
+    "-c",
+    "b"
+   ],
+   "stdin": "",
+   "out": "0000002   p   l   e  \\n\n0000006\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-td2",
+    "b"
+   ],
+   "stdin": "",
+   "out": "0000000  28769  27760   2661  24930  24942  24942  25354  25960\n0000020  29298   2681  24932  25972     10\n0000031\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-b",
+    "b"
+   ],
+   "stdin": "",
+   "out": "0000000 141 160 160 154 145 012 142 141 156 141 156 141 012 143 150 145\n0000020 162 162 171 012 144 141 164 145 012\n0000031\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-tx1",
+    "-w8",
+    "b"
+   ],
+   "stdin": "",
+   "out": "0000000 61 70 70 6c 65 0a 62 61\n0000010 6e 61 6e 61 0a 63 68 65\n0000020 72 72 79 0a 64 61 74 65\n0000030 0a\n0000031\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-to1",
+    "-v",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "0000000 154 151 156 145 061 012 154 151 156 145 062 012 154 151 156 145\n0000020 063 012 154 151 156 145 064 012 154 151 156 145 065 012 154 151\n0000040 156 145 066 012 154 151 156 145 067 012 154 151 156 145 070 012\n0000060 154 151 156 145 071 012 154 151 156 145 061 060 012 154 151 156\n0000100 145 061 061 012 154 151 156 145 061 062 012\n0000113\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a",
+    "bin"
+   ],
+   "stdin": "",
+   "out": "0000000   A   B soh  nl del   C   )  ht   z   \\\n0000012\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-tx4",
+    "b"
+   ],
+   "stdin": "",
+   "out": "0000000 6c707061 61620a65 616e616e 6568630a\n0000020 0a797272 65746164 0000000a\n0000031\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-An",
+    "-td4",
+    "b"
+   ],
+   "stdin": "",
+   "out": "  1819308129  1633815141  1634623854  1701339914\n   175731314  1702125924          10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-N0",
+    "b"
+   ],
+   "stdin": "",
+   "out": "0000000\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-tx1",
+    "sq",
+    "dup"
+   ],
+   "stdin": "",
+   "out": "0000000 61 0a 0a 0a 0a 62 0a 0a 63 0a 61 0a 61 0a 41 0a\n0000020 62 0a 62 0a 62 0a 63 0a 61 0a\n0000032\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-tf4",
+    "-N8",
+    "b"
+   ],
+   "stdin": "",
+   "out": "0000000   1.1626916e+27   2.6060707e+20\n0000010\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "numfmt": [
+  {
+   "argv": [
+    "--to=iec",
+    "1024"
+   ],
+   "stdin": "",
+   "out": "1.0K\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--to=si",
+    "1500",
+    "999",
+    "1000000"
+   ],
+   "stdin": "",
+   "out": "1.5K\n999\n1.0M\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--from=iec",
+    "2K",
+    "1M"
+   ],
+   "stdin": "",
+   "out": "2048\n1048576\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--from=si",
+    "1.5K"
+   ],
+   "stdin": "",
+   "out": "1500\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--to=iec-i",
+    "4096"
+   ],
+   "stdin": "",
+   "out": "4.0Ki\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--from=auto",
+    "1Ki",
+    "1K"
+   ],
+   "stdin": "",
+   "out": "1024\n1000\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--from=iec"
+   ],
+   "stdin": "h",
+   "out": "2048\n1048576\n500\n3221225472\n1536\n10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--field=2",
+    "--to=si"
+   ],
+   "stdin": "a",
+   "out": "pear 3\napple 10\nfig 2\napple 2\nPear 1\n\nbanana 10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--to=iec",
+    "--suffix=B",
+    "2048"
+   ],
+   "stdin": "",
+   "out": "2.0KB\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--format=%.2f",
+    "3.14159"
+   ],
+   "stdin": "",
+   "out": "3.15\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--format=%10d",
+    "5"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--padding=8",
+    "5"
+   ],
+   "stdin": "",
+   "out": "       5\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--padding=-8",
+    "--to=si",
+    "5000"
+   ],
+   "stdin": "",
+   "out": "5.0K    \n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--round=down",
+    "--to=si",
+    "1999"
+   ],
+   "stdin": "",
+   "out": "1.9K\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--grouping",
+    "1234567"
+   ],
+   "stdin": "",
+   "out": "1234567\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--header",
+    "--from=iec"
+   ],
+   "stdin": "h",
+   "out": "2K\n1048576\n500\n3221225472\n1536\n10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "abc"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 2,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--invalid=ignore",
+    "--to=si",
+    "abc",
+    "2000"
+   ],
+   "stdin": "",
+   "out": "abc\n2.0K\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--to-unit=1000",
+    "5000"
+   ],
+   "stdin": "",
+   "out": "5\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--from-unit=512",
+    "4"
+   ],
+   "stdin": "",
+   "out": "2048\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d,",
+    "--field=1",
+    "--to=si",
+    "--invalid=warn"
+   ],
+   "stdin": "csv",
+   "out": "id,name,x\n1,bob,q\n2,\"al\",\n3,,z\nnocomma\n",
+   "code": 0,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "--to=iec",
+    "1025",
+    "10000",
+    "1048575"
+   ],
+   "stdin": "",
+   "out": "1.1K\n9.8K\n1.0M\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "tsort": [
+  {
+   "argv": [
+    "dag"
+   ],
+   "stdin": "",
+   "out": "a\nd\nb\nc\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "cyc"
+   ],
+   "stdin": "",
+   "out": "a\nb\n",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "empty"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "b"
+   ],
+   "stdin": "",
+   "out": "apple\ncherry\nbanana\ndate\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [],
+   "stdin": "dag",
+   "out": "a\nd\nb\nc\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "csplit": [
+  {
+   "argv": [
+    "sec",
+    "/^#/"
+   ],
+   "stdin": "",
+   "out": "6\n26\n",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xx00": "intro\n",
+    "xx01": "# one\nx\ny\n# two\nz\n# three\n"
+   }
+  },
+  {
+   "argv": [
+    "sec",
+    "/^#/",
+    "{*}"
+   ],
+   "stdin": "",
+   "out": "6\n10\n8\n8\n",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xx00": "intro\n",
+    "xx01": "# one\nx\ny\n",
+    "xx02": "# two\nz\n",
+    "xx03": "# three\n"
+   }
+  },
+  {
+   "argv": [
+    "-s",
+    "sec",
+    "3"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xx00": "intro\n# one\n",
+    "xx01": "x\ny\n# two\nz\n# three\n"
+   }
+  },
+  {
+   "argv": [
+    "-f",
+    "part",
+    "-n3",
+    "sec",
+    "/two/"
+   ],
+   "stdin": "",
+   "out": "16\n16\n",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "part000": "intro\n# one\nx\ny\n",
+    "part001": "# two\nz\n# three\n"
+   }
+  },
+  {
+   "argv": [
+    "sec",
+    "%two%"
+   ],
+   "stdin": "",
+   "out": "16\n",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xx00": "# two\nz\n# three\n"
+   }
+  },
+  {
+   "argv": [
+    "sec",
+    "/^#/+1"
+   ],
+   "stdin": "",
+   "out": "12\n20\n",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xx00": "intro\n# one\n",
+    "xx01": "x\ny\n# two\nz\n# three\n"
+   }
+  },
+  {
+   "argv": [
+    "-z",
+    "sec",
+    "/^#/",
+    "{1}"
+   ],
+   "stdin": "",
+   "out": "6\n10\n16\n",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xx00": "intro\n",
+    "xx01": "# one\nx\ny\n",
+    "xx02": "# two\nz\n# three\n"
+   }
+  },
+  {
+   "argv": [
+    "sec",
+    "99"
+   ],
+   "stdin": "",
+   "out": "32\n",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-k",
+    "sec",
+    "3",
+    "99"
+   ],
+   "stdin": "",
+   "out": "12\n20\n",
+   "code": 1,
+   "complains": true,
+   "made": {
+    "xx00": "intro\n# one\n",
+    "xx01": "x\ny\n# two\nz\n# three\n"
+   }
+  },
+  {
+   "argv": [
+    "-b",
+    "%d.txt",
+    "sec",
+    "2",
+    "4"
+   ],
+   "stdin": "",
+   "out": "6\n8\n18\n",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xx0.txt": "intro\n",
+    "xx1.txt": "# one\nx\n",
+    "xx2.txt": "y\n# two\nz\n# three\n"
+   }
+  },
+  {
+   "argv": [
+    "--suppress-matched",
+    "sec",
+    "/^#/",
+    "{*}"
+   ],
+   "stdin": "",
+   "out": "6\n4\n2\n0\n",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xx00": "intro\n",
+    "xx01": "x\ny\n",
+    "xx02": "z\n",
+    "xx03": ""
+   }
+  }
+ ],
+ "split": [
+  {
+   "argv": [
+    "-l5",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xaa": "line1\nline2\nline3\nline4\nline5\n",
+    "xab": "line6\nline7\nline8\nline9\nline10\n",
+    "xac": "line11\nline12\n"
+   }
+  },
+  {
+   "argv": [
+    "-l5",
+    "ten",
+    "p-"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "p-aa": "line1\nline2\nline3\nline4\nline5\n",
+    "p-ab": "line6\nline7\nline8\nline9\nline10\n",
+    "p-ac": "line11\nline12\n"
+   }
+  },
+  {
+   "argv": [
+    "-b10",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xaa": "line1\nline",
+    "xab": "2\nline3\nli",
+    "xac": "ne4\nline5\n",
+    "xad": "line6\nline",
+    "xae": "7\nline8\nli",
+    "xaf": "ne9\nline10",
+    "xag": "\nline11\nli",
+    "xah": "ne12\n"
+   }
+  },
+  {
+   "argv": [
+    "-d",
+    "-l4",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "x00": "line1\nline2\nline3\nline4\n",
+    "x01": "line5\nline6\nline7\nline8\n",
+    "x02": "line9\nline10\nline11\nline12\n"
+   }
+  },
+  {
+   "argv": [
+    "-a3",
+    "-l6",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xaaa": "line1\nline2\nline3\nline4\nline5\nline6\n",
+    "xaab": "line7\nline8\nline9\nline10\nline11\nline12\n"
+   }
+  },
+  {
+   "argv": [
+    "-n3",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xaa": "line1\nline2\nline3\nline4\nl",
+    "xab": "ine5\nline6\nline7\nline8\nli",
+    "xac": "ne9\nline10\nline11\nline12\n"
+   }
+  },
+  {
+   "argv": [
+    "-n",
+    "l/3",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xaa": "line1\nline2\nline3\nline4\nline5\n",
+    "xab": "line6\nline7\nline8\nline9\n",
+    "xac": "line10\nline11\nline12\n"
+   }
+  },
+  {
+   "argv": [
+    "-n2/3",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "ine5\nline6\nline7\nline8\nli",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-C20",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xaa": "line1\nline2\nline3\n",
+    "xab": "line4\nline5\nline6\n",
+    "xac": "line7\nline8\nline9\n",
+    "xad": "line10\nline11\n",
+    "xae": "line12\n"
+   }
+  },
+  {
+   "argv": [
+    "--additional-suffix=.txt",
+    "-l6",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xaa.txt": "line1\nline2\nline3\nline4\nline5\nline6\n",
+    "xab.txt": "line7\nline8\nline9\nline10\nline11\nline12\n"
+   }
+  },
+  {
+   "argv": [
+    "--numeric-suffixes=5",
+    "-l6",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "x05": "line1\nline2\nline3\nline4\nline5\nline6\n",
+    "x06": "line7\nline8\nline9\nline10\nline11\nline12\n"
+   }
+  },
+  {
+   "argv": [
+    "-x",
+    "-l6",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "x00": "line1\nline2\nline3\nline4\nline5\nline6\n",
+    "x01": "line7\nline8\nline9\nline10\nline11\nline12\n"
+   }
+  },
+  {
+   "argv": [
+    "-5",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xaa": "line1\nline2\nline3\nline4\nline5\n",
+    "xab": "line6\nline7\nline8\nline9\nline10\n",
+    "xac": "line11\nline12\n"
+   }
+  },
+  {
+   "argv": [
+    "-l0",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-n",
+    "r/2",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xaa": "line1\nline3\nline5\nline7\nline9\nline11\n",
+    "xab": "line2\nline4\nline6\nline8\nline10\nline12\n"
+   }
+  },
+  {
+   "argv": [
+    "-t",
+    "l",
+    "-l3",
+    "ten"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {
+    "xaa": "line1\nline2\nl",
+    "xab": "ine3\nline4\nline5\nl",
+    "xac": "ine6\nline7\nline8\nl",
+    "xad": "ine9\nline10\nline11\nl",
+    "xae": "ine12\n"
+   }
+  }
+ ],
+ "cksum": [
+  {
+   "argv": [
+    "b"
+   ],
+   "stdin": "",
+   "out": "3064777568 25 b\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "3064777568 25 b\n2117661275 20 c\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [],
+   "stdin": "b",
+   "out": "3064777568 25\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a",
+    "md5",
+    "b"
+   ],
+   "stdin": "",
+   "out": "MD5 (b) = ca4ab6b3e6bdc3e5cf556a12049090a8\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a",
+    "sha256",
+    "b"
+   ],
+   "stdin": "",
+   "out": "SHA256 (b) = e9fcb817f8b335b9bbdf3ac8459b9876aaccc97d15740b23cbbf9acd09586650\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a",
+    "sha1",
+    "--untagged",
+    "b"
+   ],
+   "stdin": "",
+   "out": "ee3e3513bda3049ec8080cd9a3f05ea7de842198  b\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a",
+    "bsd",
+    "b"
+   ],
+   "stdin": "",
+   "out": "47926     1 b\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a",
+    "sysv",
+    "b"
+   ],
+   "stdin": "",
+   "out": "2246 1 b\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "nosuch"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a",
+    "sha256",
+    "--base64",
+    "b"
+   ],
+   "stdin": "",
+   "out": "SHA256 (b) = 6fy4F/izNbm73zrIRZuYdqrMyX0VdAsjy7+azQlYZlA=\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "empty"
+   ],
+   "stdin": "",
+   "out": "4294967295 0 empty\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a",
+    "bsd",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "47926     1 b\n07505     1 c\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "base32": [
+  {
+   "argv": [
+    "b"
+   ],
+   "stdin": "",
+   "out": "MFYHA3DFBJRGC3TBNZQQUY3IMVZHE6IKMRQXIZIK\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w10",
+    "b"
+   ],
+   "stdin": "",
+   "out": "MFYHA3DFBJ\nRGC3TBNZQQ\nUY3IMVZHE6\nIKMRQXIZIK\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-w0",
+    "b"
+   ],
+   "stdin": "",
+   "out": "MFYHA3DFBJRGC3TBNZQQUY3IMVZHE6IKMRQXIZIK",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "empty"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-d",
+    "nope"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [],
+   "stdin": "nonl",
+   "out": "N5XGKCTUO5XQU5DIOJSWK===\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "basename": [
+  {
+   "argv": [
+    "/usr/lib/x.so"
+   ],
+   "stdin": "",
+   "out": "x.so\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "/usr/lib/x.so",
+    ".so"
+   ],
+   "stdin": "",
+   "out": "x\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "/"
+   ],
+   "stdin": "",
+   "out": "/\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a/b/"
+   ],
+   "stdin": "",
+   "out": "b\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-a",
+    "a/b",
+    "c/d"
+   ],
+   "stdin": "",
+   "out": "b\nd\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-s",
+    ".c",
+    "a.c",
+    "b/d.c"
+   ],
+   "stdin": "",
+   "out": "a\nd\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    ".so",
+    ".so"
+   ],
+   "stdin": "",
+   "out": ".so\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a",
+    "b",
+    "c"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-z",
+    "a/b"
+   ],
+   "stdin": "",
+   "out": "b\u0000",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    ""
+   ],
+   "stdin": "",
+   "out": "\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "//a//"
+   ],
+   "stdin": "",
+   "out": "a\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "dirname": [
+  {
+   "argv": [
+    "/usr/lib/"
+   ],
+   "stdin": "",
+   "out": "/usr\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a"
+   ],
+   "stdin": "",
+   "out": ".\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "/"
+   ],
+   "stdin": "",
+   "out": "/\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a/b",
+    "c/d/e"
+   ],
+   "stdin": "",
+   "out": "a\nc/d\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "//a"
+   ],
+   "stdin": "",
+   "out": "/\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a//b//"
+   ],
+   "stdin": "",
+   "out": "a\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [],
+   "stdin": "",
+   "out": "",
+   "code": 1,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-z",
+    "a/b"
+   ],
+   "stdin": "",
+   "out": "a\u0000",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ],
+ "expr": [
+  {
+   "argv": [
+    "1",
+    "+",
+    "2"
+   ],
+   "stdin": "",
+   "out": "3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "2",
+    "*",
+    "3",
+    "+",
+    "4"
+   ],
+   "stdin": "",
+   "out": "10\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "7",
+    "/",
+    "2"
+   ],
+   "stdin": "",
+   "out": "3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "7",
+    "%",
+    "4"
+   ],
+   "stdin": "",
+   "out": "3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "1",
+    "-",
+    "5"
+   ],
+   "stdin": "",
+   "out": "-4\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "3",
+    "<",
+    "10"
+   ],
+   "stdin": "",
+   "out": "1\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "abc",
+    "<",
+    "abd"
+   ],
+   "stdin": "",
+   "out": "1\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "10",
+    "=",
+    "10"
+   ],
+   "stdin": "",
+   "out": "1\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "abcabc",
+    ":",
+    "a.*b"
+   ],
+   "stdin": "",
+   "out": "5\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "abc",
+    ":",
+    "a\\(.\\)c"
+   ],
+   "stdin": "",
+   "out": "b\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "length",
+    "hello"
+   ],
+   "stdin": "",
+   "out": "5\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "substr",
+    "hello",
+    "2",
+    "3"
+   ],
+   "stdin": "",
+   "out": "ell\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "index",
+    "hello",
+    "lo"
+   ],
+   "stdin": "",
+   "out": "3\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "0"
+   ],
+   "stdin": "",
+   "out": "0\n",
+   "code": 1,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    ""
+   ],
+   "stdin": "",
+   "out": "\n",
+   "code": 1,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "1",
+    "/",
+    "0"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 2,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "a",
+    "+",
+    "1"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 2,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "(",
+    "1",
+    "+",
+    "2",
+    ")",
+    "*",
+    "3"
+   ],
+   "stdin": "",
+   "out": "9\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "5",
+    "|",
+    "0"
+   ],
+   "stdin": "",
+   "out": "5\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "0",
+    "|",
+    "0"
+   ],
+   "stdin": "",
+   "out": "0\n",
+   "code": 1,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "1",
+    "&",
+    "2"
+   ],
+   "stdin": "",
+   "out": "1\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "0",
+    "&",
+    "2"
+   ],
+   "stdin": "",
+   "out": "0\n",
+   "code": 1,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [],
+   "stdin": "",
+   "out": "",
+   "code": 2,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "1",
+    "+"
+   ],
+   "stdin": "",
+   "out": "",
+   "code": 2,
+   "complains": true,
+   "made": {}
+  },
+  {
+   "argv": [
+    "match",
+    "abc",
+    "b"
+   ],
+   "stdin": "",
+   "out": "0\n",
+   "code": 1,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "+",
+    "length"
+   ],
+   "stdin": "",
+   "out": "length\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "9999999999999999999",
+    "+",
+    "1"
+   ],
+   "stdin": "",
+   "out": "10000000000000000000\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "abc",
+    ":",
+    "x\\(.\\)"
+   ],
+   "stdin": "",
+   "out": "\n",
+   "code": 1,
+   "complains": false,
+   "made": {}
+  },
+  {
+   "argv": [
+    "-5",
+    "%",
+    "3"
+   ],
+   "stdin": "",
+   "out": "-2\n",
+   "code": 0,
+   "complains": false,
+   "made": {}
+  }
+ ]
+}
