@@ -91,7 +91,11 @@ divide, three times each, all Claude Code with Sonnet. The rules for judging wer
 
 Where much was to be written it divided every time, and was as good as one agent in less than half the time, for about one
 and a half times the money. Where the rules had to be found out first it never divided, and planning beforehand did worst.
-Dividing makes work faster, not better, and one agent stays the cheapest where much is to be written. This is one model and at most five copies.
+Dividing makes such work faster, not better, and one agent stays the cheapest where much is to be written. This is one model and at most five copies.
+
+A later test had a task too big for one agent in 30 minutes. Dividing into 8 scored 89.8 points of 100 on average, one agent 65.6, for about four times the money.
+This is one small model (Haiku), one task and three runs each, so don't expect the same of every task.
+
 [This experiment](bench/shapes/README.md) and [the four before it](bench/README.md) are public with all their data.
 
 Only Claude Code can copy itself so far. Other agents take a part with a written task and the files, which was as good in our test, but took about a fifth to a third longer and cost more.
