@@ -151,3 +151,26 @@ One run each with `claude@haiku` on Windows, 30 minutes at most. **It proves not
 - `node bench/shapes/judge-teams.mjs <results.jsonl>` applies these rules.
 
 **A fault found during the runs that count.** In the second run of `board` with 32 agents the first agent put a task for itself on the board before it gave its plan. The board then refused the plan, because it was not empty, and the experiment let nobody else in without one. One agent at a time worked for 30 minutes, and the score was 15.3. This was mended after the score was known: a plan is taken once, whatever is on the board, and the others also come in when there are as many open tasks as agents. The run doesn't count and is done again, but it stays in the results, and the outcome is also given with it. Runs before the fault was mended in which the plan was taken stay valid, because nothing else was changed.
+
+### Result, 29 December 2026
+
+Three runs of each way count, one more is void. `node bench/shapes/judge-teams.mjs` applies the rules to [the data](../results/teams-claude-haiku.jsonl).
+
+| | average | the three runs | seconds | cost |
+|---|---|---|---|---|
+| `relay` | 65.6 | 57.3, 81.7, 58.0 | out of time | $1.54 |
+| **`divide`, 8 copies** | **89.8** | 90.3, 89.6, 89.4 | 1285, finished | $6.28 |
+| `board`, 8 agents | 92.5 | 92.6, 92.7, 92.1 | out of time | $8.64 |
+| `board`, 32 agents | 93.7 | 93.9, 93.1, 94.0 | out of time | $17.36 |
+
+**By the rules the board stays out of Anest, and `divide` stays.** With 8 agents the board was 2.7 points better than `divide`, in all three runs, but the line fixed beforehand was 3 points. So they count as equal, and the cheaper one stays. `divide` was also done sooner. 32 agents are not better than 8 and cost twice as much. The outcome is the same when the void run counts and its repetition doesn't.
+
+- **On work too big for one agent in the time, both ways with several agents got much further than one**, for four to six times the money. `relay` left the database to the end in two of three runs and got nothing for it. With more time it would have got further; this says what fits into 30 minutes.
+- In the first half the board was ahead of one agent, 59.5 and 67.1 points after 15 minutes against 27.0. The low scores of `divide` on the way mean nothing, because this experiment puts its parts together only at the end.
+- `divide` had one or two parts turned back in every run, always of the database, whose parts need each other. All got through in the end.
+- With 32 agents the computer was often full, partly with a virus scanner. A bigger computer may give another result.
+- `relay` handed over in only one of three runs, so it is mostly one agent alone.
+- Requests with more than 100,000 tokens cost five times as much with this model, [by its price list](https://platform.claude.com/docs/en/about-claude/pricing). Short sessions were cheaper for that reason. It is not so with every model.
+- The costs of `relay` were worked out from its session records afterwards, because stopped agents don't report any. For the other ways the part of stopped agents is an estimate.
+- A search of all session records found nobody who looked up or ran the originals. The records were not read line by line.
+- One small model, one task, one time limit, one computer. It says nothing about thousands of agents.
