@@ -1,6 +1,6 @@
 # Comparing ways of working
 
-The newest experiment, which decided how agents work now, is in [shapes](shapes/README.md). The four here came before it.
+The newest experiment, which decided how agents work now, is in [shapes](shapes/README.md). It also has the comparison with teams of 8 and 32 agents. The four here came before it.
 
 `node bench/compare.ts <agent> [results.jsonl] [runs] [minutes] [tasks] [workers] [seconds]` gives the same work to one agent, to a manager with
 three workers, and to three agents around the goal map. `simulate` tries the experiment without a model.
