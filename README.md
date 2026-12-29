@@ -30,6 +30,8 @@ To see a plan first, press Plan it: an agent writes tests and pieces, every test
 can answer show up in the panel and as notifications. In a project that uses
 Anest, every agent you start in Orca also gets the shared memory as tools. Other projects are left alone. When a goal is done you can open the result, or write what should change and go on.
 
+If Orca says the panel stopped responding, turn the plugin off and on again in Orca's settings. We have seen this once, right after Orca started.
+
 Other programs that support MCP can use the same memory: run `node /path/to/anest/src/cli.ts mcp` in the project folder.
 
 ## From the command line

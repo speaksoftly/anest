@@ -30,6 +30,8 @@ orca plugin install /path/to/anest      # 或者从文件夹安装
 
 在用过 Anest 的项目里，从 Orca 启动的每个智能体都会带上共享记忆工具。其他项目不受影响。
 
+如果 Orca 提示面板停止响应，在 Orca 的设置里停用 Anest，再启用就好。我们遇到过一次，是在 Orca 刚启动时。
+
 ## 用命令行
 
 ```sh
